@@ -83,11 +83,13 @@ class DigiGymIlluminatedGlyph extends StatelessWidget {
   final Widget child;
   final bool enabled;
   final double intensity;
+  final bool solid;
   const DigiGymIlluminatedGlyph({
     super.key,
     required this.child,
     this.enabled = true,
     this.intensity = 1,
+    this.solid = false,
   });
 
   @override
@@ -105,9 +107,10 @@ class DigiGymIlluminatedGlyph extends StatelessWidget {
           child: DigiGymGlyphGlow(intensity: intensity, child: child),
         ),
         child,
-        Positioned.fill(
-          child: DigiGymGlyphHighlight(intensity: intensity, child: child),
-        ),
+        if (!solid)
+          Positioned.fill(
+            child: DigiGymGlyphHighlight(intensity: intensity, child: child),
+          ),
       ],
     );
   }
@@ -118,12 +121,14 @@ class DigiGymIlluminatedGlyph extends StatelessWidget {
 /// The fixed slot preserves card alignment; decoration never intercepts taps.
 class SoftGlowIcon extends StatelessWidget {
   static const warmAmber = Color(0xFFFFD35B);
+  static const lightCalorieFlame = Color(0xFFC45412);
 
   final IconData icon;
   final Color color;
   final double size;
   final double? iconSize;
   final double glowIntensity;
+  final bool solid;
 
   /// Optional glyph-shaped separation shadow; ignored by the dark renderer.
   final Shadow? lightShadow;
@@ -135,6 +140,7 @@ class SoftGlowIcon extends StatelessWidget {
     this.size = 32,
     this.iconSize,
     this.glowIntensity = .82,
+    this.solid = false,
     this.lightShadow,
   }) : assert(glowIntensity >= 0 && glowIntensity <= 1);
 
@@ -143,6 +149,7 @@ class SoftGlowIcon extends StatelessWidget {
     if (Theme.of(context).brightness == Brightness.light) {
       final glyph = DigiGymIlluminatedGlyph(
         intensity: glowIntensity,
+        solid: solid,
         child: Icon(icon, size: iconSize ?? size * .64, color: color),
       );
       return IgnorePointer(
@@ -158,8 +165,7 @@ class SoftGlowIcon extends StatelessWidget {
                       children: [
                         Positioned.fill(
                           child: Center(
-                            // Paint only the native glyph shadow, once, behind
-                            // the existing illumination and unchanged yellow.
+                            // Paint the separation shadow behind the glyph illumination.
                             child: Icon(
                               icon,
                               size: iconSize ?? size * .64,

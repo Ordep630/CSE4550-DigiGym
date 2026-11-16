@@ -28,6 +28,20 @@ class WorkoutOverview extends StatelessWidget {
     this.startPreference,
   });
 
+  static const _cardPadding = 20.0;
+
+  static double minimumCountdownCardWidth(BuildContext context) {
+    final height = MediaQuery.textScalerOf(context)
+        .scale(DigiGymDotTypography.workoutHeight);
+    // Reserve room for the overtime sign and up to four minute digits before
+    // committing to a narrow column. No countdown glyph is resized to fit it.
+    const digits = '0000:00.00';
+    const wholeLength = 7;
+    return height * _WorkoutCountdown.signWidthFactor +
+        _WorkoutTimerDigits.measure(digits, height, wholeLength) +
+        2 * _cardPadding;
+  }
+
   @override
   Widget build(BuildContext context) {
     final controller = session;
@@ -74,7 +88,7 @@ class WorkoutOverview extends StatelessWidget {
     );
     return RecommendedWorkoutGlassCard(
       key: const ValueKey('workout-featured'),
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(_cardPadding),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -168,6 +182,7 @@ class WorkoutOverview extends StatelessWidget {
 class _WorkoutCountdown extends StatefulWidget {
   final WorkoutSessionController session;
   final bool running;
+  static const signWidthFactor = .55;
 
   const _WorkoutCountdown({
     super.key,
@@ -242,7 +257,7 @@ class _WorkoutCountdownState extends State<_WorkoutCountdown>
         children: [
           // Keep the same leading space at zero and in overtime.
           SizedBox(
-            width: height * .55,
+            width: height * _WorkoutCountdown.signWidthFactor,
             height: height,
             child: value.overtime
                 ? Center(
@@ -282,21 +297,37 @@ class _WorkoutTimerDigits extends StatelessWidget {
     this.hundredthsStart,
   });
 
+  static const _spacing = .20;
+  static const _hundredthsScale = .85;
+  static const _fillRatio = .84;
+
+  static double measure(String text, double height, int hundredthsStart) {
+    var width = (text.length - 1) * height * _spacing;
+    for (var index = 0; index < text.length; index++) {
+      width += DotMatrixPainter.widthFor(
+        text[index],
+        index < hundredthsStart ? height : height * _hundredthsScale,
+        fillRatio: _fillRatio,
+      );
+    }
+    return width;
+  }
+
   @override
   Widget build(BuildContext context) {
     final color = DigiGymSurfaces.of(context).numeralInk;
     return Row(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.end,
-      spacing: height * .20,
+      spacing: height * _spacing,
       children: [
         for (var i = 0; i < text.length; i++)
           DotMatrixText.standard(
             text: text[i],
             height: i < (hundredthsStart ?? text.length)
                 ? height
-                : height * .85,
-            fillRatio: .84,
+                : height * _hundredthsScale,
+            fillRatio: _fillRatio,
             color: color,
             scaleWithText: false,
           ),

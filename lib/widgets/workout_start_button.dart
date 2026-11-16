@@ -10,6 +10,7 @@ import 'digigym_dialog.dart';
 import 'weekly_workout_schedule.dart';
 
 class WorkoutStartButton extends StatefulWidget {
+  static const diameter = 53.0;
   final WorkoutPlan plan;
   final WorkoutSessionController session;
   final WorkoutStartPreference? preference;
@@ -133,27 +134,50 @@ class _WorkoutStartButtonState extends State<WorkoutStartButton> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final accent = Theme.of(context).colorScheme.primary;
-    return SizedBox.square(
-      dimension: 53,
-      child: DecoratedBox(
-        decoration: WeeklyWorkoutSchedule.dayBadgeDecoration(
-          context,
-          selected: true,
-          currentDayColor: accent,
-        ),
-        child: IconButton(
-          key: const ValueKey('start-live-workout'),
-          tooltip: 'Start Workout',
-          onPressed: _starting ? null : _start,
-          style: IconButton.styleFrom(
-            foregroundColor: accent,
-            shape: const CircleBorder(),
-          ),
-          icon: const Icon(Icons.play_arrow_rounded),
-        ),
+  Widget build(BuildContext context) => WorkoutCircularAction(
+    buttonKey: const ValueKey('start-live-workout'),
+    tooltip: 'Start Workout',
+    onPressed: _starting ? null : _start,
+    color: Theme.of(context).colorScheme.primary,
+    icon: Icons.play_arrow_rounded,
+  );
+}
+
+class WorkoutCircularAction extends StatelessWidget {
+  final Key buttonKey;
+  final String tooltip;
+  final VoidCallback? onPressed;
+  final Color color;
+  final IconData icon;
+
+  const WorkoutCircularAction({
+    super.key,
+    required this.buttonKey,
+    required this.tooltip,
+    required this.onPressed,
+    required this.color,
+    required this.icon,
+  });
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: WorkoutStartButton.diameter,
+    child: DecoratedBox(
+      decoration: WeeklyWorkoutSchedule.dayBadgeDecoration(
+        context,
+        selected: true,
+        currentDayColor: color,
       ),
-    );
-  }
+      child: IconButton(
+        key: buttonKey,
+        tooltip: tooltip,
+        onPressed: onPressed,
+        style: IconButton.styleFrom(
+          foregroundColor: color,
+          shape: const CircleBorder(),
+        ),
+        icon: Icon(icon),
+      ),
+    ),
+  );
 }

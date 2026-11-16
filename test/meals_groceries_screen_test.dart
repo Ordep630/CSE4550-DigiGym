@@ -565,9 +565,14 @@ void main() {
             await tab(tester, name);
             expect(tester.takeException(), isNull, reason: name);
             if (name == 'Meals') {
-              final flame = tester.getRect(
-                find.byKey(const ValueKey('meal-target-flame')),
+              final flameFinder = find.byKey(
+                const ValueKey('meal-target-flame'),
               );
+              expect(
+                tester.widget<SoftGlowIcon>(flameFinder).color,
+                SoftGlowIcon.lightCalorieFlame,
+              );
+              final flame = tester.getRect(flameFinder);
               final card = tester.getRect(
                 find.byKey(const ValueKey('daily-nutrition')),
               );

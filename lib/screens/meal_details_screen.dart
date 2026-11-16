@@ -26,74 +26,117 @@ class MealDetailsScreen extends StatelessWidget {
             showBack: true,
             theme: theme,
           ),
-          body: SafeArea(
-            top: false,
-            child: ListView(
-              padding: const EdgeInsets.all(20),
-              children: [
-                Text(
-                  meal.name,
-                  style: theme.textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Text(meal.description),
-                const SizedBox(height: 20),
-                DashboardGlassCard(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 14,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      DashboardNumber(
-                        value: CalorieFormat.format(meal.calories),
-                        dotted: false,
-                        fontSize: 38,
-                        fitToWidth: true,
-                      ),
-                      const SizedBox(height: 10),
-                      MealNutritionSummary(meal: meal),
-                      const SizedBox(height: 12),
-                      Text('Serving: ${meal.serving}'),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Approximate nutrition per serving.',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 24),
-                Text('Ingredients', style: theme.textTheme.titleLarge),
-                const SizedBox(height: 12),
-                DashboardGlassCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (final item in meal.ingredients)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          child: Text(
-                            '${item.quantity.label} · ${item.ingredient.name}',
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  'Ingredient quantities are based on one serving.',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
+          body: SafeArea(top: false, child: MealDetailsContent(meal: meal)),
+        ),
+      ),
+    );
+  }
+}
+
+/// Shares the same recipe and nutrition presentation between both layouts.
+class MealDetailsContent extends StatelessWidget {
+  final Meal meal;
+  final bool embedded;
+  final EdgeInsets padding;
+
+  const MealDetailsContent({
+    super.key,
+    required this.meal,
+    this.embedded = false,
+    this.padding = const EdgeInsets.all(20),
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final title = Text(
+      meal.name,
+      style: theme.textTheme.headlineSmall?.copyWith(
+        fontWeight: FontWeight.w700,
+      ),
+    );
+    final details = [
+      const SizedBox(height: 12),
+      Text(meal.description),
+      const SizedBox(height: 20),
+      DashboardGlassCard(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            DashboardNumber(
+              value: CalorieFormat.format(meal.calories),
+              dotted: false,
+              fontSize: 38,
+              fitToWidth: true,
             ),
+            const SizedBox(height: 10),
+            MealNutritionSummary(meal: meal),
+            const SizedBox(height: 12),
+            Text('Serving: ${meal.serving}'),
+            const SizedBox(height: 8),
+            Text(
+              'Approximate nutrition per serving.',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 24),
+      Text('Ingredients', style: theme.textTheme.titleLarge),
+      const SizedBox(height: 12),
+      DashboardGlassCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final item in meal.ingredients)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Text('${item.quantity.label} · ${item.ingredient.name}'),
+              ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 16),
+      Text(
+        'Ingredient quantities are based on one serving.',
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+      ),
+    ];
+    if (!embedded) {
+      return ListView(padding: padding, children: [title, ...details]);
+    }
+    return SingleChildScrollView(
+      primary: false,
+      padding: padding,
+      child: Focus(
+        debugLabel: 'Meal details',
+        child: Builder(
+          builder: (context) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Semantics(
+                header: true,
+                liveRegion: true,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    border: Focus.of(context).hasPrimaryFocus
+                        ? Border(
+                            bottom: BorderSide(
+                              color: theme.colorScheme.primary,
+                            ),
+                          )
+                        : null,
+                  ),
+                  child: title,
+                ),
+              ),
+              ...details,
+            ],
           ),
         ),
       ),

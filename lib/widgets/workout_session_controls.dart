@@ -3,50 +3,12 @@ import 'package:flutter/material.dart';
 import '../services/workout_session_controller.dart';
 import '../theme/digigym_dashboard_theme.dart';
 import 'digigym_dialog.dart';
+import 'workout_start_button.dart';
 
 class WorkoutSessionControls extends StatelessWidget {
   final WorkoutSessionController session;
 
   const WorkoutSessionControls({super.key, required this.session});
-
-  Future<void> _discard(BuildContext context) async {
-    final unconfirmed = session.phase == WorkoutSessionPhase.unconfirmed;
-    final confirmed = await showDialog<bool>(
-      context: Navigator.of(context, rootNavigator: true).context,
-      builder: (dialogContext) {
-        final theme = DigiGymDashboardTheme.resolve(Theme.of(dialogContext));
-        final light = theme.brightness == Brightness.light;
-        return DigiGymDialog.workoutConfirmation(
-          title: 'Discard workout?',
-          content: Text(
-            unconfirmed
-                ? 'This clears the local session. If the save reached the server, the entry will still appear in History.'
-                : 'Your unsaved workout and its timer will be cleared.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Keep Workout'),
-            ),
-            FilledButton(
-              key: const ValueKey('confirm-workout-discard'),
-              style: FilledButton.styleFrom(
-                backgroundColor: light
-                    ? theme.colorScheme.error
-                    : DigiGymDarkColors.destructive,
-                foregroundColor: light
-                    ? theme.colorScheme.onError
-                    : DigiGymDarkColors.graphite,
-              ),
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('Discard'),
-            ),
-          ],
-        );
-      },
-    );
-    if (context.mounted && confirmed == true) await session.discard();
-  }
 
   // Both side actions reserve the wider label so the primary stays centered.
   Widget _sideLabel(String label) => Stack(
@@ -78,20 +40,12 @@ class WorkoutSessionControls extends StatelessWidget {
       WorkoutSessionPhase.unconfirmed => 'Workout save unconfirmed',
       WorkoutSessionPhase.saved => 'Workout saved',
     };
-    final theme = Theme.of(context);
-    final discardColor = theme.brightness == Brightness.light
-        ? theme.colorScheme.error
-        : DigiGymDarkColors.destructive;
-    final discard = TextButton(
-      key: const ValueKey('discard-workout'),
-      onPressed: session.canDiscard ? () => _discard(context) : null,
-      style: TextButton.styleFrom(
-        foregroundColor: discardColor,
-        padding: hasTimerControls
-            ? const EdgeInsets.symmetric(horizontal: 12)
-            : null,
-      ),
-      child: hasTimerControls ? _sideLabel('Discard') : const Text('Discard'),
+    final discard = WorkoutDiscardButton(
+      session: session,
+      label: hasTimerControls ? _sideLabel('Discard') : const Text('Discard'),
+      padding: hasTimerControls
+          ? const EdgeInsets.symmetric(horizontal: 12)
+          : null,
     );
     const timerActionStyle = ButtonStyle(
       padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 12)),
@@ -175,6 +129,102 @@ class WorkoutSessionControls extends StatelessWidget {
             ],
           ),
       ],
+    );
+  }
+}
+
+/// Reuses the existing unsaved-workout confirmation from either control.
+class WorkoutDiscardButton extends StatefulWidget {
+  final WorkoutSessionController session;
+  final Widget? label;
+  final EdgeInsetsGeometry? padding;
+
+  const WorkoutDiscardButton({
+    super.key,
+    required this.session,
+    this.label,
+    this.padding,
+  });
+
+  @override
+  State<WorkoutDiscardButton> createState() => _WorkoutDiscardButtonState();
+}
+
+class _WorkoutDiscardButtonState extends State<WorkoutDiscardButton> {
+  bool _confirming = false;
+
+  Future<void> _discard() async {
+    final session = widget.session;
+    if (_confirming || !session.canDiscard) return;
+    _confirming = true;
+    try {
+      final unconfirmed = session.phase == WorkoutSessionPhase.unconfirmed;
+      final confirmed = await showDialog<bool>(
+        context: Navigator.of(context, rootNavigator: true).context,
+        builder: (dialogContext) {
+          final theme = DigiGymDashboardTheme.resolve(Theme.of(dialogContext));
+          final light = theme.brightness == Brightness.light;
+          return DigiGymDialog.workoutConfirmation(
+            title: 'Discard workout?',
+            content: Text(
+              unconfirmed
+                  ? 'This clears the local session. If the save reached the server, the entry will still appear in History.'
+                  : 'Your unsaved workout and its timer will be cleared.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('Keep Workout'),
+              ),
+              FilledButton(
+                key: const ValueKey('confirm-workout-discard'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: light
+                      ? theme.colorScheme.error
+                      : DigiGymDarkColors.destructive,
+                  foregroundColor: light
+                      ? theme.colorScheme.onError
+                      : DigiGymDarkColors.graphite,
+                ),
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: const Text('Discard'),
+              ),
+            ],
+          );
+        },
+      );
+      if (mounted && widget.session == session && confirmed == true) {
+        await session.discard();
+      }
+    } finally {
+      _confirming = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = theme.brightness == Brightness.light
+        ? theme.colorScheme.error
+        : DigiGymDarkColors.destructive;
+    final onPressed = widget.session.canDiscard ? _discard : null;
+    if (widget.label case final label?) {
+      return TextButton(
+        key: const ValueKey('discard-workout'),
+        onPressed: onPressed,
+        style: TextButton.styleFrom(
+          foregroundColor: color,
+          padding: widget.padding,
+        ),
+        child: label,
+      );
+    }
+    return WorkoutCircularAction(
+      buttonKey: const ValueKey('stop-live-workout'),
+      tooltip: 'Stop Workout',
+      onPressed: onPressed,
+      color: color,
+      icon: Icons.stop_rounded,
     );
   }
 }

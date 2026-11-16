@@ -16,11 +16,13 @@ import 'screens/grocery_screen.dart';
 import 'screens/verify_email_screen.dart';
 import 'widgets/digigym_page_shell.dart';
 import 'widgets/digigym_form_components.dart';
+import 'widgets/duo_layout.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  final deviceProfile = DeviceLayoutProfile.detect();
   await initializeClient();
-  runApp(const DigiGymApp());
+  runApp(DigiGymApp(deviceProfile: await deviceProfile));
 }
 
 class DigiGymApp extends StatefulWidget {
@@ -28,6 +30,7 @@ class DigiGymApp extends StatefulWidget {
   final DashboardPersonalization? personalization;
   final DateTime Function()? clock;
   final AppearanceController? appearance;
+  final DeviceLayoutProfile deviceProfile;
 
   const DigiGymApp({
     super.key,
@@ -35,6 +38,7 @@ class DigiGymApp extends StatefulWidget {
     this.personalization,
     this.clock,
     this.appearance,
+    this.deviceProfile = DeviceLayoutProfile.standard,
   });
 
   @override
@@ -210,6 +214,7 @@ class _DigiGymAppState extends State<DigiGymApp> with WidgetsBindingObserver {
         onLogout: _logout,
         onUpdateProfile: _updateProfile,
         api: widget.api,
+        deviceProfile: widget.deviceProfile,
       );
     }
 

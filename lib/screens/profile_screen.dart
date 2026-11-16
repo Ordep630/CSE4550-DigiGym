@@ -9,6 +9,7 @@ import '../widgets/dashboard_glass_card.dart';
 import '../widgets/digigym_dialog.dart';
 import '../widgets/profile_components.dart';
 import '../widgets/workout_app_bar.dart';
+import '../widgets/duo_layout.dart';
 import 'app_appearance_screen.dart';
 import 'change_password_screen.dart';
 import 'coming_soon_screen.dart';
@@ -172,6 +173,7 @@ class _ProfilePageState extends State<ProfilePage> {
           context,
           title: 'Profile',
           large: true,
+          centerTitle: DuoLayout.hasSideNavigation(context) ? false : null,
           theme: theme,
         ),
         body: SizedBox.expand(
@@ -185,105 +187,104 @@ class _ProfilePageState extends State<ProfilePage> {
                 20,
                 20 + MediaQuery.paddingOf(context).bottom,
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      ProfileUpperLighting(
-                        child: DashboardGlassCard(
-                          key: const ValueKey('profile-user-card'),
-                          padding: EdgeInsets.zero,
-                          child: ProfileGlassLighting(
-                            child: Semantics(
-                              button: true,
-                              enabled: !isLoggingOut,
-                              onTap: isLoggingOut ? null : openDetails,
-                              label:
-                                  'View profile details for ${widget.user.name}, ${widget.user.email}',
-                              excludeSemantics: true,
-                              child: Material(
-                                type: MaterialType.transparency,
-                                child: InkWell(
-                                  excludeFromSemantics: true,
-                                  onTap: isLoggingOut ? null : openDetails,
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 16,
-                                      vertical: 21,
-                                    ),
-                                    child: LayoutBuilder(
-                                      builder: (context, constraints) {
-                                        final identity = Column(
+              child: DuoColumns(
+                firstMin: 320,
+                secondMin: 320,
+                stackedGap: 24,
+                first: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ProfileUpperLighting(
+                      child: DashboardGlassCard(
+                        key: const ValueKey('profile-user-card'),
+                        padding: EdgeInsets.zero,
+                        child: ProfileGlassLighting(
+                          child: Semantics(
+                            button: true,
+                            enabled: !isLoggingOut,
+                            onTap: isLoggingOut ? null : openDetails,
+                            label:
+                                'View profile details for ${widget.user.name}, ${widget.user.email}',
+                            excludeSemantics: true,
+                            child: Material(
+                              type: MaterialType.transparency,
+                              child: InkWell(
+                                excludeFromSemantics: true,
+                                onTap: isLoggingOut ? null : openDetails,
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                    vertical: 21,
+                                  ),
+                                  child: LayoutBuilder(
+                                    builder: (context, constraints) {
+                                      final identity = Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            widget.user.name,
+                                            style: const TextStyle(
+                                              fontSize: 19,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            widget.user.email,
+                                            style: TextStyle(
+                                              fontSize: 13,
+                                              color: theme
+                                                  .colorScheme
+                                                  .onSurfaceVariant,
+                                            ),
+                                          ),
+                                        ],
+                                      );
+                                      final chevron = Icon(
+                                        Icons.chevron_right_rounded,
+                                        size: 20,
+                                        color:
+                                            theme.colorScheme.onSurfaceVariant,
+                                      );
+                                      // Give account text the full width at accessible
+                                      // scales instead of squeezing it beside an avatar.
+                                      if (MediaQuery.textScalerOf(context)
+                                                  .scale(19) >
+                                              28 &&
+                                          constraints.maxWidth < 400) {
+                                        return Column(
                                           crossAxisAlignment:
-                                              CrossAxisAlignment.start,
+                                              CrossAxisAlignment.stretch,
                                           children: [
-                                            Text(
-                                              widget.user.name,
-                                              style: const TextStyle(
-                                                fontSize: 19,
-                                                fontWeight: FontWeight.w600,
-                                              ),
+                                            Row(
+                                              children: [
+                                                ProfileAvatar(
+                                                  name: widget.user.name,
+                                                  size: 74,
+                                                ),
+                                                Spacer(),
+                                                chevron,
+                                              ],
                                             ),
-                                            const SizedBox(height: 4),
-                                            Text(
-                                              widget.user.email,
-                                              style: TextStyle(
-                                                fontSize: 13,
-                                                color: theme
-                                                    .colorScheme
-                                                    .onSurfaceVariant,
-                                              ),
-                                            ),
+                                            const SizedBox(height: 12),
+                                            identity,
                                           ],
                                         );
-                                        final chevron = Icon(
-                                          Icons.chevron_right_rounded,
-                                          size: 20,
-                                          color: theme
-                                              .colorScheme
-                                              .onSurfaceVariant,
-                                        );
-                                        // Give account text the full width at accessible
-                                        // scales instead of squeezing it beside an avatar.
-                                        if (MediaQuery.textScalerOf(context)
-                                                    .scale(19) >
-                                                28 &&
-                                            constraints.maxWidth < 400) {
-                                          return Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.stretch,
-                                            children: [
-                                              Row(
-                                                children: [
-                                                  ProfileAvatar(
-                                                    name: widget.user.name,
-                                                    size: 74,
-                                                  ),
-                                                  Spacer(),
-                                                  chevron,
-                                                ],
-                                              ),
-                                              const SizedBox(height: 12),
-                                              identity,
-                                            ],
-                                          );
-                                        }
-                                        return Row(
-                                          children: [
-                                            ProfileAvatar(
-                                              name: widget.user.name,
-                                              size: 74,
-                                            ),
-                                            const SizedBox(width: 16),
-                                            Expanded(child: identity),
-                                            const SizedBox(width: 8),
-                                            chevron,
-                                          ],
-                                        );
-                                      },
-                                    ),
+                                      }
+                                      return Row(
+                                        children: [
+                                          ProfileAvatar(
+                                            name: widget.user.name,
+                                            size: 74,
+                                          ),
+                                          const SizedBox(width: 16),
+                                          Expanded(child: identity),
+                                          const SizedBox(width: 8),
+                                          chevron,
+                                        ],
+                                      );
+                                    },
                                   ),
                                 ),
                               ),
@@ -291,97 +292,102 @@ class _ProfilePageState extends State<ProfilePage> {
                           ),
                         ),
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 24),
-                  DashboardGlassCard(
-                    key: const ValueKey('profile-settings-menu'),
-                    padding: EdgeInsets.zero,
-                    child: Column(
-                      children: [
-                        ProfileMenuRow(
-                          label: 'Edit Profile',
-                          icon: Icons.edit_outlined,
-                          onTap: isLoggingOut
-                              ? null
-                              : () => editProfile(context),
-                        ),
-                        const Divider(height: 1, indent: 16, endIndent: 16),
-                        ProfileMenuRow(
-                          label: 'Preferences',
-                          icon: Icons.tune_rounded,
-                          onTap: isLoggingOut ? null : openPreferences,
-                        ),
-                        const Divider(height: 1, indent: 16, endIndent: 16),
-                        ProfileMenuRow(
-                          label: 'Notifications',
-                          icon: Icons.notifications_none_rounded,
-                          onTap: isLoggingOut
-                              ? null
-                              : () => openComingSoon('Notifications'),
-                        ),
-                        const Divider(height: 1, indent: 16, endIndent: 16),
-                        ProfileMenuRow(
-                          label: 'App Appearance',
-                          icon: Icons.dark_mode_outlined,
-                          onTap: isLoggingOut
-                              ? null
-                              : () {
-                                  Navigator.push<void>(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) =>
-                                          const AppAppearanceScreen(),
-                                    ),
-                                  );
-                                },
-                        ),
-                        const Divider(height: 1, indent: 16, endIndent: 16),
-                        if (widget.user.accountId != null &&
-                            !widget.user.isDemo &&
-                            widget.api.authenticatedAccountId ==
-                                widget.user.accountId) ...[
+                    ),
+                  ],
+                ),
+                second: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    DashboardGlassCard(
+                      key: const ValueKey('profile-settings-menu'),
+                      padding: EdgeInsets.zero,
+                      child: Column(
+                        children: [
                           ProfileMenuRow(
-                            key: const ValueKey('profile-change-password'),
-                            label: 'Change Password',
-                            icon: Icons.lock_outline_rounded,
+                            label: 'Edit Profile',
+                            icon: Icons.edit_outlined,
                             onTap: isLoggingOut
                                 ? null
-                                : () => Navigator.of(context).push<void>(
-                                    MaterialPageRoute(
-                                      builder: (_) =>
-                                          ChangePasswordScreen(api: widget.api),
-                                    ),
-                                  ),
+                                : () => editProfile(context),
                           ),
                           const Divider(height: 1, indent: 16, endIndent: 16),
+                          ProfileMenuRow(
+                            label: 'Preferences',
+                            icon: Icons.tune_rounded,
+                            onTap: isLoggingOut ? null : openPreferences,
+                          ),
+                          const Divider(height: 1, indent: 16, endIndent: 16),
+                          ProfileMenuRow(
+                            label: 'Notifications',
+                            icon: Icons.notifications_none_rounded,
+                            onTap: isLoggingOut
+                                ? null
+                                : () => openComingSoon('Notifications'),
+                          ),
+                          const Divider(height: 1, indent: 16, endIndent: 16),
+                          ProfileMenuRow(
+                            label: 'App Appearance',
+                            icon: Icons.dark_mode_outlined,
+                            onTap: isLoggingOut
+                                ? null
+                                : () {
+                                    Navigator.push<void>(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) =>
+                                            const AppAppearanceScreen(),
+                                      ),
+                                    );
+                                  },
+                          ),
+                          const Divider(height: 1, indent: 16, endIndent: 16),
+                          if (widget.user.accountId != null &&
+                              !widget.user.isDemo &&
+                              widget.api.authenticatedAccountId ==
+                                  widget.user.accountId) ...[
+                            ProfileMenuRow(
+                              key: const ValueKey('profile-change-password'),
+                              label: 'Change Password',
+                              icon: Icons.lock_outline_rounded,
+                              onTap: isLoggingOut
+                                  ? null
+                                  : () => Navigator.of(context).push<void>(
+                                      MaterialPageRoute(
+                                        builder: (_) => ChangePasswordScreen(
+                                          api: widget.api,
+                                        ),
+                                      ),
+                                    ),
+                            ),
+                            const Divider(height: 1, indent: 16, endIndent: 16),
+                          ],
+                          ProfileMenuRow(
+                            label: 'Help & Support',
+                            icon: Icons.help_outline_rounded,
+                            onTap: isLoggingOut
+                                ? null
+                                : () => openComingSoon('Help & Support'),
+                          ),
                         ],
-                        ProfileMenuRow(
-                          label: 'Help & Support',
-                          icon: Icons.help_outline_rounded,
-                          onTap: isLoggingOut
-                              ? null
-                              : () => openComingSoon('Help & Support'),
-                        ),
-                      ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                  DashboardGlassCard(
-                    padding: EdgeInsets.zero,
-                    child: ProfileMenuRow(
-                      key: const ValueKey('profile-logout'),
-                      label: 'Log Out',
-                      icon: Icons.logout_rounded,
-                      color: light
-                          ? theme.colorScheme.error
-                          : DigiGymDarkColors.destructive,
-                      glow: !light,
-                      loading: isLoggingOut,
-                      onTap: isLoggingOut ? null : logout,
+                    const SizedBox(height: 16),
+                    DashboardGlassCard(
+                      padding: EdgeInsets.zero,
+                      child: ProfileMenuRow(
+                        key: const ValueKey('profile-logout'),
+                        label: 'Log Out',
+                        icon: Icons.logout_rounded,
+                        color: light
+                            ? theme.colorScheme.error
+                            : DigiGymDarkColors.destructive,
+                        glow: !light,
+                        loading: isLoggingOut,
+                        onTap: isLoggingOut ? null : logout,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

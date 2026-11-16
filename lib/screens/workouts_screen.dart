@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -15,6 +16,8 @@ import '../widgets/workout_week_view.dart';
 import '../widgets/workout_exercise_list.dart';
 import '../widgets/workout_glass_card.dart';
 import '../widgets/workout_app_bar.dart';
+import '../widgets/duo_layout.dart';
+import '../widgets/weekly_workout_schedule.dart';
 import 'workout_exercises_screen.dart';
 import 'workout_history_screen.dart';
 
@@ -175,6 +178,7 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
             : DigiGymFitnessLevelColors.forLevel(widget.user.fitnessLevel),
       ),
     );
+    final duoLandscape = DuoLayout.hasSideNavigation(context);
     Widget heading(String text) => Text(
       text,
       style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
@@ -190,6 +194,7 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
             context,
             title: 'Workout',
             large: true,
+            centerTitle: duoLandscape ? false : null,
             theme: theme,
           ),
           body: SafeArea(
@@ -237,31 +242,52 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
                   WorkoutView.myPlan => Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      WorkoutOverview(
-                        plan: plan,
-                        session: widget.session,
-                        startPreference: widget.startPreference,
-                        onViewExercises: () =>
-                            _openExercises(plan, offersWalkthrough: true),
-                      ),
-                      const SizedBox(height: 20),
-                      WorkoutWeekView(
-                        key: _scheduleKey,
-                        user: widget.user,
-                        controller: _schedule,
-                        clock: widget.clock,
-                      ),
-                      if (plan.exercises.isNotEmpty) ...[
-                        const SizedBox(height: 20),
-                        heading('Exercise preview'),
-                        const SizedBox(height: 12),
-                        WorkoutExerciseList(plan: plan, limit: 3),
-                        OutlinedButton(
-                          key: const ValueKey('workout-preview-all'),
-                          onPressed: () => _openExercises(plan),
-                          child: const Text('View all exercises'),
+                      DuoColumns(
+                        firstMin: math.max(
+                          380,
+                          WorkoutOverview.minimumCountdownCardWidth(context),
                         ),
-                      ],
+                        secondMin: 310,
+                        firstFraction: .55,
+                        first: WorkoutOverview(
+                          plan: plan,
+                          session: widget.session,
+                          startPreference: widget.startPreference,
+                          onViewExercises: () =>
+                              _openExercises(plan, offersWalkthrough: true),
+                        ),
+                        second: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            WorkoutWeekView(
+                              key: _scheduleKey,
+                              user: widget.user,
+                              controller: _schedule,
+                              clock: widget.clock,
+                              showDayHint: !duoLandscape,
+                            ),
+                            if (plan.exercises.isNotEmpty) ...[
+                              SizedBox(height: duoLandscape ? 16 : 20),
+                              if (duoLandscape)
+                                Text(
+                                  'Exercise preview',
+                                  style: WeeklyWorkoutSchedule.headingStyle(
+                                    theme,
+                                  ),
+                                )
+                              else
+                                heading('Exercise preview'),
+                              const SizedBox(height: 12),
+                              WorkoutExerciseList(plan: plan, limit: 3),
+                              OutlinedButton(
+                                key: const ValueKey('workout-preview-all'),
+                                onPressed: () => _openExercises(plan),
+                                child: const Text('View all exercises'),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
                       const SizedBox(height: 12),
                       Text(
                         'Estimates include a 2-minute warm-up, 1-minute cool-down, set rests and transitions. Your pace may vary.',

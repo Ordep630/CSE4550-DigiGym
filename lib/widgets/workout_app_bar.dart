@@ -10,6 +10,7 @@ AppBar workoutAppBar(
   required String title,
   bool showBack = false,
   bool large = false,
+  bool? centerTitle,
   ThemeData? theme,
   List<Widget> actions = const [],
 }) {
@@ -34,6 +35,7 @@ AppBar workoutAppBar(
   final height = math.max(kToolbarHeight, painter.height + 16);
   painter.dispose();
   return AppBar(
+    centerTitle: centerTitle,
     automaticallyImplyLeading: showBack,
     leading: showBack
         ? BackButton(

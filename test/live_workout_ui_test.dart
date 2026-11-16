@@ -159,9 +159,13 @@ void main() {
         final startDecoration = find
             .ancestor(of: start, matching: find.byType(DecoratedBox))
             .first;
+        final playDecoration =
+            tester.widget<DecoratedBox>(startDecoration).decoration
+                as BoxDecoration;
+        final dayDecoration = badge.decoration! as BoxDecoration;
         expect(
-          tester.widget<DecoratedBox>(startDecoration).decoration,
-          badge.decoration,
+          playDecoration,
+          dayDecoration.copyWith(color: playDecoration.color),
         );
         final play = find.descendant(
           of: start,

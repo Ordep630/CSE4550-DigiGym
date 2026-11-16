@@ -13,11 +13,13 @@ class WorkoutWeekView extends StatelessWidget {
   final UserProfile user;
   final WorkoutScheduleController controller;
   final DateTime Function()? clock;
+  final bool showDayHint;
   const WorkoutWeekView({
     super.key,
     required this.user,
     required this.controller,
     this.clock,
+    this.showDayHint = true,
   });
 
   @override
@@ -64,7 +66,8 @@ class WorkoutWeekView extends StatelessWidget {
                   : null,
             ),
           ),
-          const SizedBox(height: 10),
+          if (controller.loading || !controller.configured || showDayHint)
+            const SizedBox(height: 10),
           if (controller.loading)
             const Text('Loading your saved schedule…')
           else if (!controller.configured)
@@ -88,7 +91,7 @@ class WorkoutWeekView extends StatelessWidget {
                 ],
               ),
             )
-          else
+          else if (showDayHint)
             Text(
               'Tap a day to view its workout or rest day.',
               style: Theme.of(context).textTheme.bodySmall,

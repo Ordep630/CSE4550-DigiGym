@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:serverpod_auth_idp_flutter/serverpod_auth_idp_flutter.dart'
     show KeyValueStorage;
@@ -22,6 +22,7 @@ import '../services/workout_scheduling.dart';
 import '../models/workout_schedule_day.dart';
 import '../widgets/workout_schedule_details.dart';
 import '../widgets/workout_streak_dialog.dart';
+import '../widgets/duo_layout.dart';
 import 'dashboard_screen.dart';
 import 'workouts_screen.dart';
 import 'workout_history_screen.dart';
@@ -41,6 +42,8 @@ class HomeScreen extends StatefulWidget {
   final KeyValueStorage? workoutSessionStorage;
   final KeyValueStorage? workoutPreferenceStorage;
   final Duration Function()? workoutMonotonicNow;
+  final DeviceLayoutProfile deviceProfile;
+  final DuoNavigationRegions? navigationRegions;
 
   const HomeScreen({
     super.key,
@@ -54,6 +57,8 @@ class HomeScreen extends StatefulWidget {
     this.workoutSessionStorage,
     this.workoutPreferenceStorage,
     this.workoutMonotonicNow,
+    this.deviceProfile = DeviceLayoutProfile.standard,
+    this.navigationRegions,
   });
 
   @override
@@ -62,6 +67,8 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   int selectedIndex = 0;
+  StreamSubscription<DuoNavigationRegions?>? _duoRegionsSubscription;
+  DuoNavigationRegions? _duoRegions;
   GroceryListController? _groceries;
   late WorkoutScheduleController _schedule;
   WorkoutSessionController? _workoutSession;
@@ -167,6 +174,23 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
+  void _observeDuoRegions() {
+    if (widget.deviceProfile != DeviceLayoutProfile.iPhoneDuo ||
+        widget.navigationRegions != null ||
+        kIsWeb ||
+        defaultTargetPlatform != TargetPlatform.iOS) {
+      return;
+    }
+    _duoRegionsSubscription = DuoNavigationRegions.observe().listen(
+      (regions) {
+        if (mounted) setState(() => _duoRegions = regions);
+      },
+      onError: (Object _) {
+        if (mounted) setState(() => _duoRegions = null);
+      },
+    );
+  }
+
   @override
   void initState() {
     super.initState();
@@ -174,6 +198,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _bindWorkoutSession();
     _bindWorkoutStartPreference();
     WidgetsBinding.instance.addObserver(this);
+    _observeDuoRegions();
     unawaited(_loadStreak());
   }
 
@@ -276,6 +301,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   void didUpdateWidget(HomeScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.deviceProfile != oldWidget.deviceProfile ||
+        (widget.navigationRegions == null) !=
+            (oldWidget.navigationRegions == null)) {
+      unawaited(_duoRegionsSubscription?.cancel());
+      _duoRegionsSubscription = null;
+      _duoRegions = null;
+      _observeDuoRegions();
+    }
     final workoutSessionChanged =
         oldWidget.user.accountId != widget.user.accountId ||
         oldWidget.user.isDemo != widget.user.isDemo ||
@@ -319,6 +352,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    unawaited(_duoRegionsSubscription?.cancel());
     _invalidateStreakPopup();
     _groceries?.dispose();
     _workoutSession?.dispose();
@@ -367,6 +401,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         onSeeWeek: _openSchedule,
         onScheduleDay: _openDay,
         session: _workoutSession,
+        startPreference: _workoutStartPreference,
         onActivitySelected: _openActivity,
         onActivityDayChanged: () {
           if (mounted) setState(() {});
@@ -404,17 +439,44 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       selectedIndex >= 2 ? DigiGymScreenTheme.lightControls(theme) : theme,
     );
 
+    final pillFrame = widget.deviceProfile == DeviceLayoutProfile.iPhoneDuo
+        ? (widget.navigationRegions ?? _duoRegions)?.pillFrame(
+            MediaQuery.of(context),
+          )
+        : null;
+    final sideNavigation = pillFrame != null;
+    final navigation = FloatingBottomNavigationBar(
+      selectedIndex: selectedIndex,
+      onDestinationSelected: selectTab,
+      vertical: sideNavigation,
+    );
+
     return Theme(
       data: theme,
       child: DigiGymAtmosphericBackground(
         child: Scaffold(
           backgroundColor: Colors.transparent,
-          extendBody: true,
-          body: Theme(data: contentTheme, child: pages[selectedIndex]),
-          bottomNavigationBar: FloatingBottomNavigationBar(
-            selectedIndex: selectedIndex,
-            onDestinationSelected: selectTab,
+          extendBody: !sideNavigation,
+          body: Stack(
+            fit: StackFit.expand,
+            children: [
+              // Keep page content in its native safe width while the pill
+              // occupies the clear part of the system's side strip.
+              SafeArea(
+                left: sideNavigation,
+                right: sideNavigation,
+                top: false,
+                bottom: false,
+                child: DuoLayout(
+                  sideNavigation: sideNavigation,
+                  child: Theme(data: contentTheme, child: pages[selectedIndex]),
+                ),
+              ),
+              if (pillFrame != null)
+                Positioned.fromRect(rect: pillFrame, child: navigation),
+            ],
           ),
+          bottomNavigationBar: sideNavigation ? null : navigation,
         ),
       ),
     );

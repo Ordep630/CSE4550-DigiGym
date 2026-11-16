@@ -17,6 +17,8 @@ class MonthlyActivityCalendar extends StatefulWidget {
   final Color? highlightColor;
   final ValueChanged<DateTime>? onCompletedDate;
   final VoidCallback? onTodayChanged;
+  final bool expandCard;
+  final TextStyle? headingStyle;
 
   const MonthlyActivityCalendar({
     super.key,
@@ -25,6 +27,8 @@ class MonthlyActivityCalendar extends StatefulWidget {
     this.highlightColor,
     this.onCompletedDate,
     this.onTodayChanged,
+    this.expandCard = false,
+    this.headingStyle,
   });
 
   static List<DateTime?> monthDates(DateTime date) {
@@ -144,18 +148,17 @@ class _MonthlyActivityCalendarState extends State<MonthlyActivityCalendar>
         widget.onCompletedDate != null && (canGoBack || !showingToday);
     final heading = Text(
       'Monthly Activity',
-      style: theme.textTheme.titleMedium?.copyWith(
-        fontSize: 20,
-        height: 1.25,
-        fontWeight: FontWeight.w600,
-        letterSpacing: -0.3,
-      ),
+      style:
+          widget.headingStyle ??
+          theme.textTheme.titleMedium?.copyWith(
+            fontSize: 20,
+            height: 1.25,
+            fontWeight: FontWeight.w600,
+            letterSpacing: -0.3,
+          ),
     );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (canNavigate)
-          Row(
+    final header = canNavigate
+        ? Row(
             children: [
               Expanded(child: heading),
               IconButton(
@@ -186,90 +189,112 @@ class _MonthlyActivityCalendarState extends State<MonthlyActivityCalendar>
               ),
             ],
           )
-        else
-          heading,
-        const SizedBox(height: 8),
-        DashboardGlassCard(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final scaler = MediaQuery.textScalerOf(context);
-              final stacked =
-                  constraints.maxWidth < 280 || scaler.scale(11) > 15.4;
-              final date = Semantics(
-                label: showingToday
-                    ? 'Today, ${_monthNames[_today.month - 1]} ${_today.day}, ${_today.year}'
-                    : '${_monthNames[display.month - 1]} ${display.year}',
-                excludeSemantics: true,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      _months[display.month - 1],
-                      key: const ValueKey('activity-month'),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        fontSize: 11,
-                        letterSpacing: 1.1,
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 7),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Transform.scale(
-                        scale: surfaces.numberScale,
-                        child: DotMatrixText.standard(
-                          key: const ValueKey('activity-date'),
-                          text: showingToday
-                              ? '${_today.day}'
-                              : '${display.year}',
-                          height: DigiGymDotTypography.calendarHeight,
-                          color:
-                              widget.highlightColor ??
-                              theme.colorScheme.primary,
-                        ),
-                      ),
-                    ),
-                  ],
+        : heading;
+    final grid = LayoutBuilder(
+      builder: (context, constraints) {
+        final scaler = MediaQuery.textScalerOf(context);
+        final stacked = constraints.maxWidth < 280 || scaler.scale(11) > 15.4;
+        final date = Semantics(
+          label: showingToday
+              ? 'Today, ${_monthNames[_today.month - 1]} ${_today.day}, ${_today.year}'
+              : '${_monthNames[display.month - 1]} ${display.year}',
+          excludeSemantics: true,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                _months[display.month - 1],
+                key: const ValueKey('activity-month'),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontSize: 11,
+                  letterSpacing: 1.1,
+                  color: theme.colorScheme.onSurfaceVariant,
                 ),
-              );
-              final calendar = _calendar(context, display);
-              if (stacked) {
-                return Column(
-                  children: [date, const SizedBox(height: 16), calendar],
-                );
-              }
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  SizedBox(width: constraints.maxWidth * .27, child: date),
-                  const SizedBox(width: 10),
-                  Container(
-                    width: .7,
-                    height: 66,
-                    color: theme.colorScheme.onSurface.withValues(alpha: .09),
+              ),
+              const SizedBox(height: 7),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Transform.scale(
+                  scale: surfaces.numberScale,
+                  child: DotMatrixText.standard(
+                    key: const ValueKey('activity-date'),
+                    text: showingToday ? '${_today.day}' : '${display.year}',
+                    height: DigiGymDotTypography.calendarHeight,
+                    color: widget.highlightColor ?? theme.colorScheme.primary,
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(child: calendar),
-                ],
-              );
-            },
+                ),
+              ),
+            ],
           ),
-        ),
-      ],
+        );
+        final spreadRows =
+            widget.expandCard && constraints.hasBoundedHeight && !stacked;
+        final calendar = _calendar(context, display, spreadRows: spreadRows);
+        if (stacked) {
+          return Column(children: [date, const SizedBox(height: 16), calendar]);
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            SizedBox(width: constraints.maxWidth * .27, child: date),
+            const SizedBox(width: 10),
+            Container(
+              width: .7,
+              height: 66,
+              color: theme.colorScheme.onSurface.withValues(alpha: .09),
+            ),
+            const SizedBox(width: 10),
+            Expanded(child: calendar),
+          ],
+        );
+      },
+    );
+    final card = DashboardGlassCard(
+      padding: EdgeInsets.symmetric(
+        horizontal: 12,
+        vertical: widget.expandCard ? 10 : 6,
+      ),
+      child: widget.expandCard
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: header,
+                ),
+                const SizedBox(height: 8),
+                Divider(height: 1, color: theme.colorScheme.outlineVariant),
+                const SizedBox(height: 8),
+                Flexible(child: grid),
+              ],
+            )
+          : grid,
+    );
+    if (widget.expandCard) return card;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [header, const SizedBox(height: 8), card],
     );
   }
 
-  Widget _calendar(BuildContext context, DateTime display) {
+  Widget _calendar(
+    BuildContext context,
+    DateTime display, {
+    required bool spreadRows,
+  }) {
     final theme = Theme.of(context);
     final dates = MonthlyActivityCalendar.monthDates(display);
     final supplied = {for (final day in widget.days) day.date: day};
     final cellHeight = math.max(
-      20.0,
+      widget.expandCard ? 21.0 : 20.0,
       MediaQuery.textScalerOf(context).scale(11) * 1.25 + 6,
     );
     return Column(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: spreadRows ? MainAxisSize.max : MainAxisSize.min,
+      mainAxisAlignment: spreadRows
+          ? MainAxisAlignment.spaceBetween
+          : MainAxisAlignment.start,
       children: [
         Row(
           children: [
@@ -284,7 +309,9 @@ class _MonthlyActivityCalendarState extends State<MonthlyActivityCalendar>
                       style: theme.textTheme.bodySmall?.copyWith(
                         fontSize: 10,
                         height: 1.2,
-                        color: theme.colorScheme.onSurfaceVariant,
+                        color: theme.brightness == Brightness.light
+                            ? theme.colorScheme.onSurface
+                            : theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
                   ),

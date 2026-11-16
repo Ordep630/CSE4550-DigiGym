@@ -137,7 +137,7 @@ void main() {
               ),
             )
             .color,
-        DigiGymSurfaces.dark.warmAccent,
+        SoftGlowIcon.lightCalorieFlame,
       );
       expect(
         tester.widget<Text>(find.text('Cal')).style!.color,

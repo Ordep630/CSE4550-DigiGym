@@ -1,15 +1,22 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import '../models/user_profile.dart';
+import '../models/workout_plan.dart';
 import '../models/workout_record_details.dart';
 import '../services/dashboard_personalization.dart';
 import '../services/workout_schedule_controller.dart';
 import '../services/workout_session_controller.dart';
+import '../services/workout_start_preference.dart';
 import '../services/workout_scheduling.dart';
 import '../models/workout_schedule_day.dart';
 import '../theme/digigym_dashboard_theme.dart';
+import '../theme/digigym_dot_typography.dart';
+import '../theme/digigym_workout_theme.dart';
 import '../widgets/dashboard_glass_card.dart';
 import '../widgets/dashboard_progress_card.dart';
 import '../utils/measurement_units.dart';
@@ -20,11 +27,16 @@ import '../widgets/digigym_dialog.dart';
 import '../widgets/digigym_brand_logo.dart';
 import '../widgets/monthly_activity_calendar.dart';
 import '../widgets/stat_card.dart';
+import '../widgets/soft_glow_icon.dart';
 import '../widgets/dashboard_greeting.dart';
 import '../widgets/daily_streak_indicator.dart';
+import '../widgets/dot_matrix_text.dart';
 import '../widgets/dashboard_notification_button.dart';
 import '../widgets/dashboard_card_action.dart';
 import '../widgets/weekly_workout_schedule.dart';
+import '../widgets/workout_start_button.dart';
+import '../widgets/workout_session_controls.dart';
+import '../widgets/duo_layout.dart';
 
 /// Opt-in visual review only. The flag cannot enable samples in profile/release.
 abstract final class DashboardHeaderPreview {
@@ -46,6 +58,7 @@ class DashboardPage extends StatelessWidget {
   final VoidCallback? onSeeWeek;
   final ValueChanged<WorkoutScheduleDay>? onScheduleDay;
   final WorkoutSessionController? session;
+  final WorkoutStartPreference? startPreference;
   final ValueChanged<DateTime>? onActivitySelected;
   final VoidCallback? onActivityDayChanged;
 
@@ -64,6 +77,7 @@ class DashboardPage extends StatelessWidget {
     this.onSeeWeek,
     this.onScheduleDay,
     this.session,
+    this.startPreference,
     this.onActivitySelected,
     this.onActivityDayChanged,
   }) : assert(streakDays == null || streakDays >= 0);
@@ -112,15 +126,28 @@ class DashboardPage extends StatelessWidget {
           );
   }
 
-  Widget _monthlyActivity(Color accent) {
+  Widget _monthlyActivity(
+    Color accent, {
+    required bool expandCard,
+    TextStyle? headingStyle,
+  }) {
     final workout = session;
+    MonthlyActivityCalendar calendar({
+      List<WorkoutScheduleDay> days = const [],
+    }) => MonthlyActivityCalendar(
+      clock: clock,
+      highlightColor: accent,
+      days: days,
+      expandCard: expandCard,
+      headingStyle: headingStyle,
+      onCompletedDate: workout == null ? null : onActivitySelected,
+      onTodayChanged: workout == null ? null : onActivityDayChanged,
+    );
     return workout == null
-        ? MonthlyActivityCalendar(clock: clock, highlightColor: accent)
+        ? calendar()
         : ValueListenableBuilder(
             valueListenable: workout.history,
-            builder: (context, history, _) => MonthlyActivityCalendar(
-              clock: clock,
-              highlightColor: accent,
+            builder: (context, history, _) => calendar(
               days: [
                 for (final date
                     in history
@@ -128,11 +155,74 @@ class DashboardPage extends StatelessWidget {
                         .toSet())
                   WorkoutScheduleDay(date: date, isCompleted: true),
               ],
-              onCompletedDate: onActivitySelected,
-              onTodayChanged: onActivityDayChanged,
             ),
           );
   }
+
+  double _readoutWidth(BuildContext context, String? active) {
+    final scaler = MediaQuery.textScalerOf(context);
+    final digitsWidth =
+        StatCard.iconSize +
+        StatCard.iconGap +
+        DotMatrixPainter.widthFor(
+          active ?? '${user.workoutTime}',
+          scaler.scale(
+            DigiGymDotTypography.heightForFontSize(StatCard.compactFontSize),
+          ),
+          fillRatio: DigiGymDotTypography.fillRatio,
+        );
+    if (active != null) return digitsWidth;
+    final unit = TextPainter(
+      text: const TextSpan(
+        text: 'min',
+        style: TextStyle(
+          fontFamily: DigiGymDashboardTheme.textFont,
+          fontSize: StatCard.compactUnitFontSize,
+          fontWeight: FontWeight.w500,
+        ),
+      ),
+      textScaler: scaler,
+      textDirection: Directionality.of(context),
+    )..layout();
+    final width =
+        digitsWidth + scaler.scale(DigiGymDotTypography.unitGap) + unit.width;
+    unit.dispose();
+    return width;
+  }
+
+  Widget _featuredFooter(Widget readout, Widget? action, String? active) =>
+      LayoutBuilder(
+        builder: (context, constraints) {
+          const endSlot = WorkoutStartButton.diameter + 8;
+          final showAction =
+              action != null &&
+              constraints.maxWidth >= _readoutWidth(context, active) + endSlot;
+          return ConstrainedBox(
+            constraints: const BoxConstraints(
+              minHeight: WorkoutStartButton.diameter,
+            ),
+            child: Stack(
+              alignment: AlignmentDirectional.centerStart,
+              children: [
+                Padding(
+                  padding: EdgeInsetsDirectional.only(
+                    end: showAction ? endSlot : 0,
+                  ),
+                  child: readout,
+                ),
+                if (showAction)
+                  PositionedDirectional(
+                    end: 0,
+                    child: Theme(
+                      data: DigiGymWorkoutTheme.apply(Theme.of(context)),
+                      child: action,
+                    ),
+                  ),
+              ],
+            ),
+          );
+        },
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -157,350 +247,524 @@ class DashboardPage extends StatelessWidget {
           body: SizedBox.expand(
             child: SafeArea(
               bottom: false,
-              child: SingleChildScrollView(
-                padding: EdgeInsets.fromLTRB(20, 0, 20, 14 + navigationInset),
-                child: Align(
-                  alignment: Alignment.topCenter,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 640),
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        final stacked =
-                            constraints.maxWidth < 320 ||
-                            MediaQuery.textScalerOf(context).scale(14) > 18.2;
-                        final goal = _liveMetric((context) {
-                          final metric = _workoutProgress();
-                          return DashboardCardAction(
-                            key: const ValueKey('dashboard-progress-action'),
-                            label: metric.caption == null
-                                ? "Today's Progress: 0% complete. Open Workout"
-                                : "Today's Progress: ${metric.progress.round()}% of planned time. ${metric.caption == 'Saved' ? 'Workout saved. ' : ''}Open Workout",
-                            onTap: onSelectTab == null
-                                ? null
-                                : () => onSelectTab!(1),
-                            child: DashboardProgressCard(
-                              progress: metric.progress,
-                              caption: metric.caption,
-                              ringDiameter:
-                                  (148 *
-                                          MediaQuery.textScalerOf(context)
-                                              .scale(12) /
-                                          12)
-                                      .clamp(
-                                        1.0,
-                                        (stacked
-                                                ? constraints.maxWidth
-                                                : (constraints.maxWidth - 12) /
-                                                      2) -
-                                            24,
-                                      ),
-                              // Match the reference proportion at a 390px-wide
-                              // display. This is a minimum, never a clipping height.
-                              minimumHeight:
-                                  MediaQuery.sizeOf(context).width
-                                      .clamp(320.0, 430.0) *
-                                  (190 / 390),
+              child: LayoutBuilder(
+                builder: (context, viewport) {
+                  final scrollPadding = EdgeInsets.fromLTRB(
+                    20,
+                    0,
+                    20,
+                    14 + navigationInset,
+                  );
+                  final constraints = viewport.deflate(scrollPadding).loosen();
+                  const activityGap = DuoLayout.columnGap;
+                  const minSectionWidth = 360.0;
+                  const featuredMinWidth = 760.0;
+                  const featuredMinHeight = 560.0;
+                  final largeText =
+                      MediaQuery.textScalerOf(context).scale(14) > 18.2;
+                  // Both sections need a phone-width measure after safe
+                  // areas and the scroll view's gutters are accounted for.
+                  final sideBySide = DuoLayout.fitsColumns(
+                    context,
+                    constraints.maxWidth,
+                    firstMin: minSectionWidth,
+                    secondMin: minSectionWidth,
+                  );
+                  final featured =
+                      sideBySide &&
+                      constraints.maxWidth >= featuredMinWidth &&
+                      constraints.maxHeight >= featuredMinHeight;
+                  final previousHeading = featured
+                      ? WeeklyWorkoutSchedule.headingStyle(theme)
+                            ?.copyWith(fontSize: 18.6)
+                      : null;
+                  final featuredHeading = previousHeading?.copyWith(
+                    fontSize: 17.3,
+                  );
+                  final statisticFit = featured
+                      ? StackFit.passthrough
+                      : StackFit.loose;
+                  final contentWidth = constraints.constrainWidth(
+                    sideBySide ? 800 : 640,
+                  );
+                  final sectionWidth = sideBySide
+                      ? (contentWidth - activityGap) / 2
+                      : contentWidth;
+                  final stacked = sectionWidth < 320 || largeText;
+                  final featuredWidth = (contentWidth - activityGap) * .43;
+                  Widget workoutStat(String? active, {bool embedded = false}) =>
+                      StatCard(
+                        key: embedded
+                            ? const ValueKey('dashboard-featured-workout-time')
+                            : null,
+                        title: active == null ? 'Workout' : 'Active time',
+                        iconGlowOnly: true,
+                        iconColor: surfaces.accent,
+                        value: active ?? '${user.workoutTime} min',
+                        icon: Icons.fitness_center,
+                        dotted: true,
+                        fitNumber: true,
+                        embedded: embedded,
+                        compactNumber: true,
+                        centerContent: embedded,
+                      );
+                  String workoutLabel(String? active) => active == null
+                      ? 'Workout duration: ${user.workoutTime} minutes'
+                      : 'Active workout time: $active';
+                  final goal = _liveMetric((context) {
+                    final metric = _workoutProgress();
+                    final elapsed = metric.elapsed;
+                    final active = featured && elapsed != null
+                        ? formatWorkoutTime(elapsed)
+                        : null;
+                    final progressLabel = metric.caption == null
+                        ? "Today's Progress: 0% complete"
+                        : "Today's Progress: ${metric.progress.round()}% of planned time${metric.caption == 'Saved' ? '. Workout saved' : ''}";
+                    final VoidCallback? openWorkout = onSelectTab == null
+                        ? null
+                        : () => onSelectTab!(1);
+                    Widget progressAction(Widget child) => DashboardCardAction(
+                      key: const ValueKey('dashboard-progress-action'),
+                      label: '$progressLabel. Open Workout',
+                      onTap: openWorkout,
+                      child: child,
+                    );
+                    final controller = session;
+                    final showStop =
+                        featured &&
+                        (controller?.phase == WorkoutSessionPhase.running ||
+                            controller?.phase == WorkoutSessionPhase.paused);
+                    final plan =
+                        featured && controller != null && controller.canStart
+                        ? WorkoutPlan.forUser(user)
+                        : null;
+                    final action = showStop
+                        ? WorkoutDiscardButton(session: controller!)
+                        : controller != null &&
+                              plan != null &&
+                              plan.exercises.isNotEmpty &&
+                              !plan.isRecovery
+                        ? WorkoutStartButton(
+                            plan: plan,
+                            session: controller,
+                            preference: startPreference,
+                          )
+                        : null;
+                    final progress = DashboardProgressCard(
+                      progress: metric.progress,
+                      caption: metric.caption,
+                      showHeading: featured || !sideBySide,
+                      headingStyle: featuredHeading,
+                      headingStrutStyle: previousHeading == null
+                          ? null
+                          : StrutStyle.fromTextStyle(
+                              previousHeading,
+                              forceStrutHeight: true,
                             ),
-                          );
-                        });
-                        final workout = _liveMetric((context) {
-                          final elapsed = _workoutProgress().elapsed;
-                          final active = elapsed == null
-                              ? null
-                              : formatWorkoutTime(elapsed);
-                          return DashboardCardAction(
-                            key: const ValueKey('dashboard-workout-action'),
-                            label: active == null
-                                ? 'Workout duration: ${user.workoutTime} minutes. Open Workout'
-                                : 'Active workout time: $active. Open Workout',
-                            onTap: onSelectTab == null
-                                ? null
-                                : () => onSelectTab!(1),
-                            child: StatCard(
-                              title: active == null ? 'Workout' : 'Active time',
-                              iconGlowOnly: true,
-                              iconColor: surfaces.accent,
-                              value: active ?? '${user.workoutTime} min',
-                              icon: Icons.fitness_center,
-                              dotted: true,
-                              fitNumber: true,
-                            ),
-                          );
-                        });
-                        final statistics = DashboardGlassCard(
-                          key: const ValueKey('dashboard-statistics-panel'),
-                          padding: const EdgeInsets.all(14),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
+                      progressAction: featured ? progressAction : null,
+                      footer: featured
+                          ? _featuredFooter(
                               DashboardCardAction(
-                                key: const ValueKey(
-                                  'dashboard-calories-action',
-                                ),
-                                label:
-                                    'Daily calorie target: ${CalorieFormat.format(user.estimatedCalories)}. Open Meals',
-                                onTap: onSelectTab == null
-                                    ? null
-                                    : () => onSelectTab!(2),
-                                child: StatCard(
-                                  title: 'Daily calorie target',
-                                  statisticTypography: true,
-                                  iconGlowOnly: true,
-                                  value: CalorieFormat.format(
-                                    user.estimatedCalories,
-                                  ),
-                                  icon: Icons.local_fire_department,
-                                  iconColor: surfaces.warmAccent,
-                                  lightIconShadow: DigiGymDashboardTheme
-                                      .calorieFlameLightShadow,
-                                  embedded: true,
-                                  fitNumber: true,
-                                ),
+                                label: '${workoutLabel(active)}. Open Workout',
+                                onTap: openWorkout,
+                                child: workoutStat(active, embedded: true),
                               ),
-                              const SizedBox(height: 14),
-                              DashboardCardAction(
-                                key: const ValueKey('dashboard-weight-action'),
-                                label:
-                                    'Weight: ${MeasurementUnits.formatWeight(user.weight)}. View weight information',
-                                onTap: () => showDashboardWeightDialog(
-                                  context,
-                                  weight: user.weight,
-                                  onEditWeight: onEditProfile,
+                              action,
+                              active,
+                            )
+                          : null,
+                      ringDiameter: featured
+                          ? 196
+                          : (148 *
+                                    MediaQuery.textScalerOf(context).scale(12) /
+                                    12)
+                                .clamp(
+                                  1.0,
+                                  (stacked
+                                          ? sectionWidth
+                                          : (sectionWidth - 12) / 2) -
+                                      24,
                                 ),
-                                child: StatCard(
-                                  title: 'Weight',
-                                  statisticTypography: true,
-                                  iconGlowOnly: true,
-                                  value: MeasurementUnits.formatWeight(
-                                    user.weight,
-                                  ),
-                                  fitNumber: true,
-                                  embedded: true,
-                                  compactNumber: true,
-                                  icon: Icons.scale_outlined,
-                                  iconColor: surfaces.accent,
-                                ),
-                              ),
-                              const SizedBox(height: 14),
-                              DashboardCardAction(
-                                key: const ValueKey('dashboard-bmi-action'),
-                                label:
-                                    'BMI: ${BmiCategory.fromValue(user.bmi) == null ? 'unavailable' : user.bmi.toStringAsFixed(1)}. View BMI information',
-                                onTap: () => showDashboardBmiDialog(
-                                  context,
-                                  bmi: user.bmi,
-                                ),
-                                child: StatCard(
-                                  title: 'BMI',
-                                  statisticTypography: true,
-                                  iconGlowOnly: true,
-                                  value: BmiCategory.fromValue(user.bmi) == null
-                                      ? 'Unavailable'
-                                      : user.bmi.toStringAsFixed(1),
-                                  icon: Icons.monitor_weight_outlined,
-                                  iconColor: surfaces.accent,
-                                  embedded: true,
-                                  compactNumber: true,
-                                  fitNumber: true,
-                                ),
-                              ),
-                            ],
+                      // Match the reference proportion at a 390px-wide
+                      // display. This is a minimum, never a clipping height.
+                      minimumHeight: sideBySide
+                          ? 0
+                          : MediaQuery.sizeOf(context).width
+                                    .clamp(320.0, 430.0) *
+                                (190 / 390),
+                    );
+                    return featured ? progress : progressAction(progress);
+                  });
+                  final workout = _liveMetric((context) {
+                    final elapsed = _workoutProgress().elapsed;
+                    final active = elapsed == null
+                        ? null
+                        : formatWorkoutTime(elapsed);
+                    return DashboardCardAction(
+                      key: const ValueKey('dashboard-workout-action'),
+                      label: '${workoutLabel(active)}. Open Workout',
+                      onTap: onSelectTab == null ? null : () => onSelectTab!(1),
+                      child: workoutStat(active),
+                    );
+                  });
+                  Widget statisticSurface(StatCard card) => featured
+                      ? DashboardGlassCard(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 8,
                           ),
-                        );
-                        return Column(
+                          child: card,
+                        )
+                      : card;
+                  final statisticCards = [
+                    DashboardCardAction(
+                      key: const ValueKey('dashboard-calories-action'),
+                      fit: statisticFit,
+                      label:
+                          'Daily calorie target: ${CalorieFormat.format(user.estimatedCalories)}. Open Meals',
+                      onTap: onSelectTab == null ? null : () => onSelectTab!(2),
+                      child: statisticSurface(
+                        StatCard(
+                          title: 'Daily calorie target',
+                          statisticTypography: true,
+                          iconGlowOnly: true,
+                          value: CalorieFormat.format(user.estimatedCalories),
+                          icon: Icons.local_fire_department,
+                          iconColor: theme.brightness == Brightness.light
+                              ? SoftGlowIcon.lightCalorieFlame
+                              : surfaces.warmAccent,
+                          solidIcon: theme.brightness == Brightness.light,
+                          lightIconShadow:
+                              DigiGymDashboardTheme.calorieFlameLightShadow,
+                          embedded: true,
+                          fitNumber: true,
+                        ),
+                      ),
+                    ),
+                    DashboardCardAction(
+                      key: const ValueKey('dashboard-weight-action'),
+                      fit: statisticFit,
+                      label:
+                          'Weight: ${MeasurementUnits.formatWeight(user.weight)}. View weight information',
+                      onTap: () => showDashboardWeightDialog(
+                        context,
+                        weight: user.weight,
+                        onEditWeight: onEditProfile,
+                      ),
+                      child: statisticSurface(
+                        StatCard(
+                          title: 'Weight',
+                          statisticTypography: true,
+                          iconGlowOnly: true,
+                          value: MeasurementUnits.formatWeight(user.weight),
+                          fitNumber: true,
+                          embedded: true,
+                          compactNumber: true,
+                          icon: Icons.scale_outlined,
+                          iconColor: surfaces.accent,
+                        ),
+                      ),
+                    ),
+                    DashboardCardAction(
+                      key: const ValueKey('dashboard-bmi-action'),
+                      fit: statisticFit,
+                      label:
+                          'BMI: ${BmiCategory.fromValue(user.bmi) == null ? 'unavailable' : user.bmi.toStringAsFixed(1)}. View BMI information',
+                      onTap: () =>
+                          showDashboardBmiDialog(context, bmi: user.bmi),
+                      child: statisticSurface(
+                        StatCard(
+                          title: 'BMI',
+                          statisticTypography: true,
+                          iconGlowOnly: true,
+                          value: BmiCategory.fromValue(user.bmi) == null
+                              ? 'Unavailable'
+                              : user.bmi.toStringAsFixed(1),
+                          icon: Icons.monitor_weight_outlined,
+                          iconColor: surfaces.accent,
+                          embedded: true,
+                          compactNumber: true,
+                          fitNumber: true,
+                        ),
+                      ),
+                    ),
+                  ];
+                  final statistics = DashboardGlassCard(
+                    key: const ValueKey('dashboard-statistics-panel'),
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        for (final (index, card) in statisticCards.indexed) ...[
+                          if (index > 0) const SizedBox(height: 14),
+                          card,
+                        ],
+                      ],
+                    ),
+                  );
+                  final metricCards = Row(
+                    crossAxisAlignment: sideBySide
+                        ? CrossAxisAlignment.start
+                        : CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          mainAxisAlignment: sideBySide
+                              ? MainAxisAlignment.start
+                              : MainAxisAlignment.spaceBetween,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [goal, const SizedBox(height: 10), workout],
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(child: statistics),
+                    ],
+                  );
+                  final metrics = sideBySide
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            // Match the action target in the Your Week header.
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(
+                                minHeight: kMinInteractiveDimension,
+                              ),
+                              child: Align(
+                                alignment: AlignmentDirectional.centerStart,
+                                heightFactor: 1,
+                                child: Semantics(
+                                  header: true,
+                                  child: Text(
+                                    "Today's Progress",
+                                    style: WeeklyWorkoutSchedule.headingStyle(
+                                      theme,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(
+                              height: WeeklyWorkoutSchedule.headingGap,
+                            ),
+                            metricCards,
+                          ],
+                        )
+                      : stacked
+                      ? Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            LayoutBuilder(
-                              builder: (context, headerConstraints) {
-                                final branding = Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 18,
-                                  ),
-                                  child: _DashboardBranding(
-                                    style: theme.textTheme.titleLarge?.copyWith(
-                                      fontSize: 26,
-                                      height: 1.2,
-                                      fontWeight: FontWeight.w600,
-                                      letterSpacing: -0.7,
-                                    ),
-                                  ),
-                                );
-                                final hasBell =
-                                    onNotifications != null || preview;
-                                final actions = ConstrainedBox(
-                                  constraints: BoxConstraints(
-                                    maxWidth: headerConstraints.maxWidth,
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Flexible(
-                                        child: DailyStreakIndicator(
-                                          days: days,
-                                          unavailable: streakUnavailable,
-                                          onTap: onViewStreak,
-                                        ),
-                                      ),
-                                      if (hasBell) const SizedBox(width: 6),
-                                      if (hasBell)
-                                        DashboardNotificationButton(
-                                          isPreview:
-                                              onNotifications == null &&
-                                              preview,
-                                          onPressed:
-                                              onNotifications ??
-                                              () => showDialog<void>(
-                                                context: context,
-                                                builder: (context) =>
-                                                    DigiGymDialog(
-                                                      title:
-                                                          'Development preview',
-                                                      content: const Text(
-                                                        'Workout streaks are not available until '
-                                                        'workout completion is tracked. '
-                                                        'Notifications are not connected.',
-                                                      ),
-                                                      actions: [
-                                                        TextButton(
-                                                          onPressed: () =>
-                                                              Navigator.pop(
-                                                                context,
-                                                              ),
-                                                          child: const Text(
-                                                            'Close',
-                                                          ),
-                                                        ),
-                                                      ],
-                                                    ),
-                                              ),
-                                        ),
-                                    ],
-                                  ),
-                                );
-                                // Measure actual lettering at the active text
-                                // scale. Artwork keeps its approved dimensions.
-                                const brandWidth =
-                                    DigiGymBrandLogo.dashboardWidth;
-                                final actionsWidth =
-                                    DailyStreakIndicator.preferredWidth(
-                                      context,
-                                      days,
-                                      unavailable: streakUnavailable,
-                                    ) +
-                                    (hasBell ? 6 : 0) +
-                                    (hasBell ? 48 : 0);
-                                if (brandWidth + 12 + actionsWidth >
-                                    headerConstraints.maxWidth) {
-                                  return Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: [
-                                      branding,
-                                      Padding(
-                                        padding: const EdgeInsets.only(
-                                          bottom: 18,
-                                        ),
-                                        child: Align(
-                                          alignment:
-                                              AlignmentDirectional.centerEnd,
-                                          child: actions,
-                                        ),
-                                      ),
-                                    ],
-                                  );
-                                }
-                                // Keep the original 18px branding gaps and bell
-                                // center; actions occupy the existing free area.
-                                return Stack(
-                                  children: [
-                                    branding,
-                                    PositionedDirectional(
-                                      end: 0,
-                                      top: 0,
-                                      bottom: 0,
-                                      child: Center(child: actions),
-                                    ),
-                                  ],
-                                );
-                              },
-                            ),
-                            DashboardGreeting(
-                              clock: clock,
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                fontSize: 15,
-                                color: theme.colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            _DashboardName(name: user.name),
-                            const SizedBox(height: 5),
-                            Text(
-                              motivationalMessage,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                fontSize: 12,
-                                color: theme.colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                            const SizedBox(height: 16),
-                            if (stacked) ...[
-                              goal,
-                              const SizedBox(height: 10),
-                              workout,
-                              const SizedBox(height: 12),
-                              statistics,
-                            ] else
-                              IntrinsicHeight(
-                                child: Row(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    Expanded(
-                                      child: Column(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.spaceBetween,
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.stretch,
-                                        children: [
-                                          goal,
-                                          const SizedBox(height: 10),
-                                          workout,
-                                        ],
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(child: statistics),
-                                  ],
+                            goal,
+                            const SizedBox(height: 10),
+                            workout,
+                            const SizedBox(height: 12),
+                            statistics,
+                          ],
+                        )
+                      : IntrinsicHeight(child: metricCards);
+                  // Keep each section in the same subtree when the axis
+                  // changes so the calendar retains its selected month.
+                  final activity = Column(
+                    mainAxisSize: featured
+                        ? MainAxisSize.min
+                        : MainAxisSize.max,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      WeeklyWorkoutSchedule(
+                        clock: clock,
+                        daysForWeek: workoutSchedule == null
+                            ? null
+                            : (date) => WorkoutScheduling.week(
+                                user: user,
+                                workoutDays: workoutSchedule!.workoutDays,
+                                date: date,
+                              ).map((day) => day.presentation).toList(),
+                        onDaySelected: onScheduleDay,
+                        scheduledColor: surfaces.accent,
+                        seeAllColor: surfaces.accent,
+                        currentDayColor: surfaces.accent,
+                        titleStyle: featuredHeading,
+                        integratedHeader: featured,
+                        onSeeAll:
+                            onSeeWeek ??
+                            (onSelectTab == null
+                                ? null
+                                : () => onSelectTab!(1)),
+                      ),
+                      SizedBox(height: sideBySide ? activityGap : 18),
+                      // Preserve the calendar across both measurements and folding.
+                      Flexible(
+                        flex: featured ? 1 : 0,
+                        child: _monthlyActivity(
+                          surfaces.accent,
+                          expandCard: featured,
+                          headingStyle: featuredHeading,
+                        ),
+                      ),
+                    ],
+                  );
+                  final dashboard = SizedBox(
+                    width: contentWidth,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        LayoutBuilder(
+                          builder: (context, headerConstraints) {
+                            final branding = Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 18),
+                              child: _DashboardBranding(
+                                style: theme.textTheme.titleLarge?.copyWith(
+                                  fontSize: 26,
+                                  height: 1.2,
+                                  fontWeight: FontWeight.w600,
+                                  letterSpacing: -0.7,
                                 ),
                               ),
-                            const SizedBox(height: 18),
-                            WeeklyWorkoutSchedule(
-                              clock: clock,
-                              daysForWeek: workoutSchedule == null
-                                  ? null
-                                  : (date) => WorkoutScheduling.week(
-                                      user: user,
-                                      workoutDays: workoutSchedule!.workoutDays,
-                                      date: date,
-                                    ).map((day) => day.presentation).toList(),
-                              onDaySelected: onScheduleDay,
-                              scheduledColor: surfaces.accent,
-                              seeAllColor: surfaces.accent,
-                              currentDayColor: surfaces.accent,
-                              onSeeAll:
-                                  onSeeWeek ??
-                                  (onSelectTab == null
-                                      ? null
-                                      : () => onSelectTab!(1)),
+                            );
+                            final hasBell = onNotifications != null || preview;
+                            final actions = ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxWidth: headerConstraints.maxWidth,
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Flexible(
+                                    child: DailyStreakIndicator(
+                                      days: days,
+                                      unavailable: streakUnavailable,
+                                      onTap: onViewStreak,
+                                    ),
+                                  ),
+                                  if (hasBell) const SizedBox(width: 6),
+                                  if (hasBell)
+                                    DashboardNotificationButton(
+                                      isPreview:
+                                          onNotifications == null && preview,
+                                      onPressed:
+                                          onNotifications ??
+                                          () => showDialog<void>(
+                                            context: context,
+                                            builder: (context) => DigiGymDialog(
+                                              title: 'Development preview',
+                                              content: const Text(
+                                                'Workout streaks are not available until '
+                                                'workout completion is tracked. '
+                                                'Notifications are not connected.',
+                                              ),
+                                              actions: [
+                                                TextButton(
+                                                  onPressed: () =>
+                                                      Navigator.pop(context),
+                                                  child: const Text('Close'),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                    ),
+                                ],
+                              ),
+                            );
+                            // Measure actual lettering at the active text
+                            // scale. Artwork keeps its approved dimensions.
+                            const brandWidth = DigiGymBrandLogo.dashboardWidth;
+                            final actionsWidth =
+                                DailyStreakIndicator.preferredWidth(
+                                  context,
+                                  days,
+                                  unavailable: streakUnavailable,
+                                ) +
+                                (hasBell ? 6 : 0) +
+                                (hasBell ? 48 : 0);
+                            if (brandWidth + 12 + actionsWidth >
+                                headerConstraints.maxWidth) {
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  branding,
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 18),
+                                    child: Align(
+                                      alignment: AlignmentDirectional.centerEnd,
+                                      child: actions,
+                                    ),
+                                  ),
+                                ],
+                              );
+                            }
+                            // Keep the original 18px branding gaps and bell
+                            // center; actions occupy the existing free area.
+                            return Stack(
+                              children: [
+                                branding,
+                                PositionedDirectional(
+                                  end: 0,
+                                  top: 0,
+                                  bottom: 0,
+                                  child: Center(child: actions),
+                                ),
+                              ],
+                            );
+                          },
+                        ),
+                        DashboardGreeting(
+                          clock: clock,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontSize: 15,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        _DashboardName(name: user.name),
+                        const SizedBox(height: 5),
+                        Text(
+                          motivationalMessage,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontSize: 12,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        _DashboardSections(
+                          featured: featured,
+                          direction: sideBySide
+                              ? Axis.horizontal
+                              : Axis.vertical,
+                          gap: sideBySide ? activityGap : 18,
+                          firstWidth: featured ? featuredWidth : sectionWidth,
+                          secondWidth: featured
+                              ? contentWidth - featuredWidth - activityGap
+                              : sectionWidth,
+                          first: featured ? goal : metrics,
+                          activity: activity,
+                        ),
+                        if (featured) ...[
+                          const SizedBox(height: activityGap),
+                          IntrinsicHeight(
+                            child: Row(
+                              key: const ValueKey(
+                                'dashboard-featured-statistics',
+                              ),
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              spacing: activityGap,
+                              children: [
+                                for (final card in statisticCards)
+                                  Expanded(child: card),
+                              ],
                             ),
-                            const SizedBox(height: 18),
-                            _monthlyActivity(surfaces.accent),
-                          ],
-                        );
-                      },
+                          ),
+                        ],
+                      ],
                     ),
-                  ),
-                ),
+                  );
+                  return SingleChildScrollView(
+                    padding: scrollPadding,
+                    child: Align(
+                      alignment: Alignment.topCenter,
+                      child: dashboard,
+                    ),
+                  );
+                },
               ),
             ),
           ),
@@ -508,6 +772,134 @@ class DashboardPage extends StatelessWidget {
       ),
     );
   }
+}
+
+class _DashboardSections extends StatefulWidget {
+  final bool featured;
+  final Axis direction;
+  final double gap;
+  final double firstWidth;
+  final double secondWidth;
+  final Widget first;
+  final Widget activity;
+
+  const _DashboardSections({
+    required this.featured,
+    required this.direction,
+    required this.gap,
+    required this.firstWidth,
+    required this.secondWidth,
+    required this.first,
+    required this.activity,
+  });
+
+  @override
+  State<_DashboardSections> createState() => _DashboardSectionsState();
+}
+
+class _DashboardSectionsState extends State<_DashboardSections> {
+  // Reparent the existing calendar when folding switches the column layout.
+  final _activityKey = GlobalKey();
+
+  @override
+  Widget build(BuildContext context) {
+    final activity = KeyedSubtree(key: _activityKey, child: widget.activity);
+    final columns = [
+      SizedBox(width: widget.firstWidth, child: widget.first),
+      SizedBox(width: widget.secondWidth, child: activity),
+    ];
+    if (widget.featured) {
+      return _EqualHeightColumns(
+        direction: Directionality.of(context),
+        children: columns,
+      );
+    }
+    return Flex(
+      direction: widget.direction,
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: widget.gap,
+      children: columns,
+    );
+  }
+}
+
+class _EqualHeightColumns extends MultiChildRenderObjectWidget {
+  final TextDirection direction;
+
+  const _EqualHeightColumns({required this.direction, required super.children});
+
+  @override
+  _RenderEqualHeightColumns createRenderObject(BuildContext context) =>
+      _RenderEqualHeightColumns(direction);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderEqualHeightColumns renderObject,
+  ) {
+    renderObject.direction = direction;
+  }
+}
+
+class _EqualHeightColumnData extends ContainerBoxParentData<RenderBox> {}
+
+class _RenderEqualHeightColumns extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _EqualHeightColumnData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _EqualHeightColumnData> {
+  _RenderEqualHeightColumns(this._direction);
+
+  TextDirection _direction;
+  set direction(TextDirection value) {
+    if (_direction == value) return;
+    _direction = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _EqualHeightColumnData) {
+      child.parentData = _EqualHeightColumnData();
+    }
+  }
+
+  @override
+  void performLayout() {
+    final leading = firstChild!;
+    final trailing = lastChild!;
+    final natural = BoxConstraints(maxWidth: constraints.maxWidth);
+    leading.layout(natural, parentUsesSize: true);
+    trailing.layout(natural, parentUsesSize: true);
+    final height = math.max(leading.size.height, trailing.size.height);
+    final bounded = natural.copyWith(maxHeight: height);
+    // Give the shorter column room to fill while keeping size dependencies
+    // live when the calendar changes between five and six weeks.
+    if (leading.size.height < height) {
+      leading.layout(bounded, parentUsesSize: true);
+    }
+    if (trailing.size.height < height) {
+      trailing.layout(bounded, parentUsesSize: true);
+    }
+    size = constraints.constrain(Size(constraints.maxWidth, height));
+    final ltr = _direction == TextDirection.ltr;
+    (leading.parentData! as _EqualHeightColumnData).offset = Offset(
+      ltr ? 0 : size.width - leading.size.width,
+      0,
+    );
+    (trailing.parentData! as _EqualHeightColumnData).offset = Offset(
+      ltr ? size.width - trailing.size.width : 0,
+      0,
+    );
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) =>
+      defaultPaint(context, offset);
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      defaultHitTestChildren(result, position: position);
 }
 
 class _DashboardName extends StatelessWidget {

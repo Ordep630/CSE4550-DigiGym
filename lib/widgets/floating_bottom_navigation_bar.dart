@@ -3,17 +3,20 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 
 import '../theme/digigym_dashboard_theme.dart';
+import 'duo_layout.dart';
 import 'soft_glow_icon.dart';
 
 /// Presentation only: the parent owns the selected tab and its pages.
 class FloatingBottomNavigationBar extends StatelessWidget {
   final int selectedIndex;
+  final bool vertical;
   final ValueChanged<int> onDestinationSelected;
 
   const FloatingBottomNavigationBar({
     super.key,
     required this.selectedIndex,
     required this.onDestinationSelected,
+    this.vertical = false,
   }) : assert(selectedIndex >= 0 && selectedIndex < 5);
 
   static const _labels = ['Home', 'Workout', 'Meals', 'Groceries', 'Profile'];
@@ -28,10 +31,63 @@ class FloatingBottomNavigationBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final surfaces = DigiGymSurfaces.of(context);
-    final selected = surfaces.navigationActive;
-    final inactive = surfaces.navigationInactive;
-    final surface = surfaces.navigationSurface;
+    final destinations = List.generate(
+      _labels.length,
+      (index) => _destination(index, surfaces),
+    );
+    final pill = DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(48),
+        boxShadow: [surfaces.navigationShadow],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(48),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(
+            sigmaX: surfaces.navigationBackdropSigma,
+            sigmaY: surfaces.navigationBackdropSigma,
+          ),
+          child: Material(
+            color: surfaces.navigationSurface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(48),
+              side: BorderSide(color: surfaces.navigationBorder),
+            ),
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: 4,
+                vertical: vertical ? DuoLayout.pillVerticalPadding : 8,
+              ),
+              child: vertical
+                  ? Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (final destination in destinations)
+                          SizedBox.square(
+                            dimension: DuoLayout.destinationHeight,
+                            child: destination,
+                          ),
+                      ],
+                    )
+                  : Row(
+                      children: [
+                        for (final destination in destinations)
+                          Expanded(child: destination),
+                      ],
+                    ),
+            ),
+          ),
+        ),
+      ),
+    );
 
+    if (vertical) {
+      return SizedBox(
+        key: const ValueKey('duo-navigation-pill'),
+        width: DuoLayout.pillWidth,
+        child: pill,
+      );
+    }
     return SafeArea(
       top: false,
       minimum: const EdgeInsets.fromLTRB(12, 8, 12, 12),
@@ -39,128 +95,92 @@ class FloatingBottomNavigationBar extends StatelessWidget {
         heightFactor: 1,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 560),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(48),
-              boxShadow: [surfaces.navigationShadow],
+          child: pill,
+        ),
+      ),
+    );
+  }
+
+  Widget _destination(int index, DigiGymSurfaces surfaces) {
+    final active = selectedIndex == index;
+    final color = active
+        ? surfaces.navigationActive
+        : surfaces.navigationInactive;
+    final icon = _SelectedIconGlow(
+      key: ValueKey('navigation-icon-$index'),
+      selected: active,
+      surfaces: surfaces,
+      child: index == 1
+          ? Image.asset(
+              'assets/images/digigym_workout_icon.png',
+              width: 38,
+              fit: BoxFit.contain,
+              filterQuality: FilterQuality.none,
+              color: color,
+              colorBlendMode: BlendMode.srcIn,
+            )
+          : Icon(
+              active && index == 0
+                  ? Icons.home
+                  : active && index == 4
+                  ? Icons.person
+                  : _icons[index],
+              size: 24,
+              color: color,
             ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(48),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(
-                  sigmaX: surfaces.navigationBackdropSigma,
-                  sigmaY: surfaces.navigationBackdropSigma,
-                ),
-                child: Material(
-                  color: surface,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(48),
-                    side: BorderSide(color: surfaces.navigationBorder),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 4,
-                      vertical: 8,
-                    ),
-                    child: Row(
-                      children: List.generate(_labels.length, (index) {
-                        final active = selectedIndex == index;
-                        final color = active ? selected : inactive;
-                        return Expanded(
-                          child: Semantics(
-                            selected: active,
-                            button: true,
-                            label: _labels[index],
-                            onTap: () => onDestinationSelected(index),
-                            excludeSemantics: true,
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(36),
-                              onTap: () => onDestinationSelected(index),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 4,
-                                ),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    _SelectedIconGlow(
-                                      key: ValueKey('navigation-icon-$index'),
-                                      selected: active,
-                                      surfaces: surfaces,
-                                      child: index == 1
-                                          ? Image.asset(
-                                              'assets/images/digigym_workout_icon.png',
-                                              width: 38,
-                                              fit: BoxFit.contain,
-                                              filterQuality: FilterQuality.none,
-                                              color: color,
-                                              colorBlendMode: BlendMode.srcIn,
-                                            )
-                                          : Icon(
-                                              active && index == 0
-                                                  ? Icons.home
-                                                  : active && index == 4
-                                                  ? Icons.person
-                                                  : _icons[index],
-                                              size: 24,
-                                              color: color,
-                                            ),
+    );
+    return Semantics(
+      selected: active,
+      button: true,
+      label: _labels[index],
+      onTap: () => onDestinationSelected(index),
+      excludeSemantics: true,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(36),
+        onTap: () => onDestinationSelected(index),
+        child: vertical
+            ? Center(child: icon)
+            : Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    icon,
+                    const SizedBox(height: 4),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 2),
+                      child: Text(
+                        _labels[index],
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 10,
+                          height: 1.2,
+                          color: color,
+                          fontWeight: active
+                              ? FontWeight.w600
+                              : FontWeight.w400,
+                          shadows: active && surfaces.selectionGlowOpacity > 0
+                              ? [
+                                  Shadow(
+                                    color: color.withValues(
+                                      alpha: surfaces.selectionGlowOpacity,
                                     ),
-                                    const SizedBox(height: 4),
-                                    Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 2,
-                                      ),
-                                      child: Text(
-                                        _labels[index],
-                                        textAlign: TextAlign.center,
-                                        style: TextStyle(
-                                          fontSize: 10,
-                                          height: 1.2,
-                                          color: color,
-                                          fontWeight: active
-                                              ? FontWeight.w600
-                                              : FontWeight.w400,
-                                          shadows:
-                                              active &&
-                                                  surfaces.selectionGlowOpacity >
-                                                      0
-                                              ? [
-                                                  Shadow(
-                                                    color: color.withValues(
-                                                      alpha: surfaces
-                                                          .selectionGlowOpacity,
-                                                    ),
-                                                    blurRadius: 6,
-                                                  ),
-                                                  Shadow(
-                                                    color: color.withValues(
-                                                      alpha:
-                                                          surfaces
-                                                              .selectionGlowOpacity *
-                                                          .5,
-                                                    ),
-                                                    blurRadius: 12,
-                                                  ),
-                                                ]
-                                              : null,
-                                        ),
-                                      ),
+                                    blurRadius: 6,
+                                  ),
+                                  Shadow(
+                                    color: color.withValues(
+                                      alpha: surfaces.selectionGlowOpacity * .5,
                                     ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        );
-                      }),
+                                    blurRadius: 12,
+                                  ),
+                                ]
+                              : null,
+                        ),
+                      ),
                     ),
-                  ),
+                  ],
                 ),
               ),
-            ),
-          ),
-        ),
       ),
     );
   }
@@ -229,13 +249,6 @@ class _SelectedIconGlow extends StatelessWidget {
             key: const ValueKey('navigation-icon-foreground'),
             child: child,
           ),
-          if (selected && Theme.of(context).brightness == Brightness.light)
-            Positioned.fill(
-              child: DigiGymGlyphHighlight(
-                key: const ValueKey('navigation-icon-highlight'),
-                child: child,
-              ),
-            ),
         ],
       ),
     );

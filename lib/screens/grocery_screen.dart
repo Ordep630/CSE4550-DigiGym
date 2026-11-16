@@ -12,6 +12,7 @@ import '../theme/digigym_screen_theme.dart';
 import '../widgets/dashboard_glass_card.dart';
 import '../widgets/digigym_dialog.dart';
 import '../widgets/workout_app_bar.dart';
+import '../widgets/duo_layout.dart';
 
 class GroceryScreen extends StatefulWidget {
   final GroceryListController? controller;
@@ -59,7 +60,12 @@ class _GroceryScreenState extends State<GroceryScreen> {
     final theme = Theme.of(context);
     return Scaffold(
       backgroundColor: Colors.transparent,
-      appBar: workoutAppBar(context, title: 'Groceries', large: true),
+      appBar: workoutAppBar(
+        context,
+        title: 'Groceries',
+        large: true,
+        centerTitle: DuoLayout.hasSideNavigation(context) ? false : null,
+      ),
       body: SafeArea(
         top: false,
         bottom: false,
@@ -68,6 +74,186 @@ class _GroceryScreenState extends State<GroceryScreen> {
           builder: (context, _) {
             final items = controller.items;
             final purchased = controller.purchasedCount;
+            final summary = DashboardGlassCard(
+              key: const ValueKey('grocery-summary'),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'YOUR GROCERY LIST',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                      letterSpacing: 1.1,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    '$purchased / ${items.length} items purchased',
+                    style: theme.textTheme.titleLarge,
+                    key: const ValueKey('grocery-purchased-count'),
+                  ),
+                  const SizedBox(height: 12),
+                  LinearProgressIndicator(
+                    value: items.isEmpty ? 0 : purchased / items.length,
+                    backgroundColor: DigiGymScreenTheme.isLight(context)
+                        ? DigiGymSurfaces.light.progressTrack
+                        : null,
+                    semanticsLabel:
+                        'Grocery purchases: $purchased of ${items.length} items',
+                    borderRadius: BorderRadius.circular(8),
+                    minHeight: 5,
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'Your shopping list is based on your recommended meals.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Changes are saved for this session only.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontSize: 11,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            );
+            final addItem = OutlinedButton.icon(
+              key: const ValueKey('grocery-add'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: DigiGymSurfaces.of(context).accent,
+                minimumSize: const Size(48, 48),
+                padding: const EdgeInsets.all(12),
+              ),
+              onPressed: () => _addItem(controller),
+              icon: const Icon(Icons.add_rounded),
+              label: const Text('Add item'),
+            );
+            final categoryCards = [
+              for (final category in GroceryCategory.values)
+                if (items.any((item) => item.category == category))
+                  Column(
+                    key: ValueKey('grocery-category-${category.name}'),
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const SizedBox(height: 24),
+                      Text(
+                        category.label,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      DashboardGlassCard(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 4,
+                        ),
+                        child: Column(
+                          children: [
+                            for (final item in items.where(
+                              (item) => item.category == category,
+                            ))
+                              Row(
+                                key: ValueKey('grocery-row-${item.id}'),
+                                children: [
+                                  Expanded(
+                                    child: CheckboxListTile(
+                                      key: ValueKey('grocery-check-${item.id}'),
+                                      // Normal two-line rows: 72px -> 62px (~14%).
+                                      // Wrapped/accessibility text can grow freely.
+                                      dense: true,
+                                      visualDensity: const VisualDensity(
+                                        vertical: -.5,
+                                      ),
+                                      controlAffinity:
+                                          ListTileControlAffinity.leading,
+                                      contentPadding: EdgeInsets.zero,
+                                      value: item.purchased,
+                                      onChanged: (value) =>
+                                          controller.setPurchased(
+                                            item.id,
+                                            value ?? false,
+                                          ),
+                                      title: Text(
+                                        item.name,
+                                        style: theme.textTheme.bodyLarge
+                                            ?.copyWith(
+                                              decoration: item.purchased
+                                                  ? TextDecoration.lineThrough
+                                                  : null,
+                                              color: item.purchased
+                                                  ? theme
+                                                        .colorScheme
+                                                        .onSurfaceVariant
+                                                  : theme.colorScheme.onSurface,
+                                            ),
+                                      ),
+                                      subtitle: Text(
+                                        item.quantityLabel.isEmpty
+                                            ? 'Custom item'
+                                            : item.quantityLabel,
+                                        style: theme.textTheme.bodySmall
+                                            ?.copyWith(
+                                              color: theme
+                                                  .colorScheme
+                                                  .onSurfaceVariant,
+                                            ),
+                                      ),
+                                    ),
+                                  ),
+                                  IconButton(
+                                    tooltip: 'Remove ${item.name}',
+                                    onPressed: () {
+                                      controller.remove(item.id);
+                                      final messenger = ScaffoldMessenger.of(
+                                        context,
+                                      );
+
+                                      final snackBarController = messenger
+                                          .showSnackBar(
+                                            SnackBar(
+                                              duration: const Duration(
+                                                seconds: 5,
+                                              ),
+                                              content: const Text(
+                                                'Grocery item removed',
+                                              ),
+                                              action: SnackBarAction(
+                                                label: 'Undo',
+                                                onPressed: () =>
+                                                    controller.restore(item),
+                                              ),
+                                            ),
+                                          );
+                                      _snackBarTimer?.cancel();
+
+                                      _snackBarTimer = Timer(
+                                        const Duration(seconds: 5),
+                                        () {
+                                          if (mounted) {
+                                            snackBarController.close();
+                                          }
+                                        },
+                                      );
+                                    },
+                                    icon: Icon(
+                                      Icons.close_rounded,
+                                      size: 20,
+                                      color: theme.colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+            ];
             return ListView(
               key: PageStorageKey(('groceries', controller.accountKey)),
               padding: EdgeInsets.fromLTRB(
@@ -77,65 +263,22 @@ class _GroceryScreenState extends State<GroceryScreen> {
                 20 + MediaQuery.paddingOf(context).bottom,
               ),
               children: [
-                DashboardGlassCard(
-                  key: const ValueKey('grocery-summary'),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'YOUR GROCERY LIST',
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                          letterSpacing: 1.1,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        '$purchased / ${items.length} items purchased',
-                        style: theme.textTheme.titleLarge,
-                        key: const ValueKey('grocery-purchased-count'),
-                      ),
-                      const SizedBox(height: 12),
-                      LinearProgressIndicator(
-                        value: items.isEmpty ? 0 : purchased / items.length,
-                        backgroundColor: DigiGymScreenTheme.isLight(context)
-                            ? DigiGymSurfaces.light.progressTrack
-                            : null,
-                        semanticsLabel:
-                            'Grocery purchases: $purchased of ${items.length} items',
-                        borderRadius: BorderRadius.circular(8),
-                        minHeight: 5,
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        'Your shopping list is based on your recommended meals.',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Changes are saved for this session only.',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          fontSize: 11,
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-                OutlinedButton.icon(
-                  key: const ValueKey('grocery-add'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: DigiGymSurfaces.of(context).accent,
-                    minimumSize: const Size(48, 48),
-                    padding: const EdgeInsets.all(12),
-                  ),
-                  onPressed: () => _addItem(controller),
-                  icon: const Icon(Icons.add_rounded),
-                  label: const Text('Add item'),
-                ),
+                if (DuoLayout.hasSideNavigation(context))
+                  DuoColumns(
+                    first: summary,
+                    second: Align(
+                      alignment: Alignment.centerLeft,
+                      child: addItem,
+                    ),
+                    firstMin: 340,
+                    secondMin: 320,
+                    stackedGap: 16,
+                  )
+                else ...[
+                  summary,
+                  const SizedBox(height: 16),
+                  addItem,
+                ],
                 if (items.isEmpty) ...[
                   const SizedBox(height: 20),
                   const DashboardGlassCard(
@@ -145,118 +288,11 @@ class _GroceryScreenState extends State<GroceryScreen> {
                     ),
                   ),
                 ],
-                for (final category in GroceryCategory.values)
-                  if (items.any((item) => item.category == category)) ...[
-                    const SizedBox(height: 24),
-                    Text(
-                      category.label,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    DashboardGlassCard(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 4,
-                      ),
-                      child: Column(
-                        children: [
-                          for (final item in items.where(
-                            (item) => item.category == category,
-                          ))
-                            Row(
-                              key: ValueKey('grocery-row-${item.id}'),
-                              children: [
-                                Expanded(
-                                  child: CheckboxListTile(
-                                    key: ValueKey('grocery-check-${item.id}'),
-                                    // Normal two-line rows: 72px -> 62px (~14%).
-                                    // Wrapped/accessibility text can grow freely.
-                                    dense: true,
-                                    visualDensity: const VisualDensity(
-                                      vertical: -.5,
-                                    ),
-                                    controlAffinity:
-                                        ListTileControlAffinity.leading,
-                                    contentPadding: EdgeInsets.zero,
-                                    value: item.purchased,
-                                    onChanged: (value) => controller
-                                        .setPurchased(item.id, value ?? false),
-                                    title: Text(
-                                      item.name,
-                                      style: theme.textTheme.bodyLarge
-                                          ?.copyWith(
-                                            decoration: item.purchased
-                                                ? TextDecoration.lineThrough
-                                                : null,
-                                            color: item.purchased
-                                                ? theme
-                                                      .colorScheme
-                                                      .onSurfaceVariant
-                                                : theme.colorScheme.onSurface,
-                                          ),
-                                    ),
-                                    subtitle: Text(
-                                      item.quantityLabel.isEmpty
-                                          ? 'Custom item'
-                                          : item.quantityLabel,
-                                      style: theme.textTheme.bodySmall
-                                          ?.copyWith(
-                                            color: theme
-                                                .colorScheme
-                                                .onSurfaceVariant,
-                                          ),
-                                    ),
-                                  ),
-                                ),
-                                IconButton(
-                                  tooltip: 'Remove ${item.name}',
-                                  onPressed: () {
-                                    controller.remove(item.id);
-                                    final messenger = ScaffoldMessenger.of(
-                                      context,
-                                    );
-
-                                    final snackBarController = messenger
-                                        .showSnackBar(
-                                          SnackBar(
-                                            duration: const Duration(
-                                              seconds: 5,
-                                            ),
-                                            content: const Text(
-                                              'Grocery item removed',
-                                            ),
-                                            action: SnackBarAction(
-                                              label: 'Undo',
-                                              onPressed: () =>
-                                                  controller.restore(item),
-                                            ),
-                                          ),
-                                        );
-                                    _snackBarTimer?.cancel();
-
-                                    _snackBarTimer = Timer(
-                                      const Duration(seconds: 5),
-                                      () {
-                                        if (mounted) {
-                                          snackBarController.close();
-                                        }
-                                      },
-                                    );
-                                  },
-                                  icon: Icon(
-                                    Icons.close_rounded,
-                                    size: 20,
-                                    color: theme.colorScheme.onSurfaceVariant,
-                                  ),
-                                ),
-                              ],
-                            ),
-                        ],
-                      ),
-                    ),
-                  ],
+                if (DuoLayout.hasSideNavigation(context) &&
+                    categoryCards.isNotEmpty)
+                  DuoCardGrid(cards: categoryCards, spacing: 0)
+                else
+                  ...categoryCards,
               ],
             );
           },

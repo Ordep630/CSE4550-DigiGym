@@ -13,6 +13,7 @@ class DashboardNumber extends StatelessWidget {
   final bool dotted;
   final Color? color;
   final bool fitToWidth;
+  final bool shrinkWrap;
 
   /// Opt-in treatment reserved for the three right-hand dashboard statistics.
   final bool statisticTypography;
@@ -30,6 +31,7 @@ class DashboardNumber extends StatelessWidget {
     this.dotted = true,
     this.color,
     this.fitToWidth = false,
+    this.shrinkWrap = false,
     this.statisticTypography = false,
     this.dotWeight = 840,
   }) : assert(dotWeight >= 100 && dotWeight <= 900);
@@ -105,6 +107,7 @@ class DashboardNumber extends StatelessWidget {
           Align(
             alignment: Alignment.centerLeft,
             heightFactor: 1,
+            widthFactor: shrinkWrap ? 1 : null,
             child: Opacity(
               opacity: 0,
               child: _fitNumber(

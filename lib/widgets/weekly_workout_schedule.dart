@@ -23,6 +23,8 @@ class WeeklyWorkoutSchedule extends StatefulWidget {
   final String actionLabel;
   final Key actionKey;
   final bool showAction;
+  final TextStyle? titleStyle;
+  final bool integratedHeader;
 
   /// Optional content-card treatment; Home retains the default glass material.
   final Widget Function(Widget child, EdgeInsetsGeometry padding)? cardBuilder;
@@ -41,6 +43,8 @@ class WeeklyWorkoutSchedule extends StatefulWidget {
     this.actionLabel = 'See All',
     this.actionKey = const ValueKey('dashboard-week-see-all'),
     this.showAction = true,
+    this.titleStyle,
+    this.integratedHeader = false,
     this.cardBuilder,
   });
 
@@ -48,13 +52,19 @@ class WeeklyWorkoutSchedule extends StatefulWidget {
     BuildContext context, {
     required bool selected,
     Color? currentDayColor,
+    bool tintSelectedFill = false,
   }) {
     final colors = Theme.of(context).colorScheme;
     final surfaces = DigiGymSurfaces.of(context);
     final ringColor = currentDayColor ?? colors.primary;
     return BoxDecoration(
       shape: BoxShape.circle,
-      color: colors.onSurface.withValues(alpha: .035),
+      color:
+          selected &&
+              tintSelectedFill &&
+              Theme.of(context).brightness == Brightness.light
+          ? ringColor.withValues(alpha: .08)
+          : colors.onSurface.withValues(alpha: .035),
       border: Border.all(
         color: selected
             ? ringColor.withValues(alpha: .65)
@@ -84,6 +94,16 @@ class WeeklyWorkoutSchedule extends StatefulWidget {
   static double dayBadgeSize(double columnWidth) =>
       math.min(34, math.max(0, columnWidth - 6));
 
+  static const headingGap = 4.0;
+
+  static TextStyle? headingStyle(ThemeData theme) =>
+      theme.textTheme.titleMedium?.copyWith(
+        fontSize: 20,
+        height: 1.25,
+        fontWeight: FontWeight.w600,
+        letterSpacing: -0.3,
+      );
+
   /// Calendar arithmetic, rather than 24-hour subtraction, also handles DST.
   static List<DateTime> weekDates(DateTime date) {
     return WorkoutScheduling.weekDates(date);
@@ -95,11 +115,15 @@ class WeeklyWorkoutSchedule extends StatefulWidget {
 
 class _WeeklyWorkoutScheduleState extends State<WeeklyWorkoutSchedule>
     with WidgetsBindingObserver {
-  Widget _card(Widget child) {
-    const padding = EdgeInsets.symmetric(horizontal: 10, vertical: 12);
-    return widget.cardBuilder?.call(child, padding) ??
-        DashboardGlassCard(padding: padding, child: child);
-  }
+  Widget _card(
+    Widget child, {
+    EdgeInsetsGeometry padding = const EdgeInsets.symmetric(
+      horizontal: 10,
+      vertical: 12,
+    ),
+  }) =>
+      widget.cardBuilder?.call(child, padding) ??
+      DashboardGlassCard(padding: padding, child: child);
 
   static const _labels = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
   static const _names = [
@@ -167,66 +191,81 @@ class _WeeklyWorkoutScheduleState extends State<WeeklyWorkoutSchedule>
       for (final day in widget.daysForWeek?.call(_today) ?? widget.days)
         day.date: day,
     };
+    final header = Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 12,
+      children: [
+        Text(
+          widget.title,
+          style: widget.titleStyle ?? WeeklyWorkoutSchedule.headingStyle(theme),
+        ),
+        if (widget.showAction)
+          TextButton(
+            key: widget.actionKey,
+            onPressed: widget.onSeeAll,
+            style: TextButton.styleFrom(
+              minimumSize: const Size.square(kMinInteractiveDimension),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              foregroundColor: widget.seeAllColor ?? theme.colorScheme.primary,
+              disabledForegroundColor:
+                  widget.seeAllColor ?? theme.colorScheme.primary,
+              textStyle: theme.textTheme.bodySmall?.copyWith(fontSize: 12),
+            ),
+            child: Text(widget.actionLabel),
+          ),
+      ],
+    );
+    final days = Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: List.generate(7, (i) {
+        final date = dates[i];
+        final day = supplied[date] ?? WorkoutScheduleDay(date: date);
+        return Expanded(
+          child: _DayColumn(
+            key: ValueKey(
+              'week-day-${date.toIso8601String().split('T').first}',
+            ),
+            day: day,
+            label: _labels[i],
+            name: _names[i],
+            isToday: date == _today,
+            currentDayColor: widget.currentDayColor,
+            scheduledColor: widget.scheduledColor,
+            onTap: widget.onDaySelected == null
+                ? null
+                : () => widget.onDaySelected!(day),
+          ),
+        );
+      }),
+    );
+    if (widget.integratedHeader) {
+      return _card(
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: header,
+            ),
+            Divider(
+              key: const ValueKey('duo-week-header-divider'),
+              height: 1,
+              color: theme.colorScheme.outlineVariant,
+            ),
+            const SizedBox(height: 8),
+            days,
+          ],
+        ),
+        padding: const EdgeInsets.fromLTRB(10, 4, 10, 12),
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 12,
-          children: [
-            Text(
-              widget.title,
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontSize: 20,
-                height: 1.25,
-                fontWeight: FontWeight.w600,
-                letterSpacing: -0.3,
-              ),
-            ),
-            if (widget.showAction)
-              TextButton(
-                key: widget.actionKey,
-                onPressed: widget.onSeeAll,
-                style: TextButton.styleFrom(
-                  minimumSize: const Size(48, 48),
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  foregroundColor:
-                      widget.seeAllColor ?? theme.colorScheme.primary,
-                  disabledForegroundColor:
-                      widget.seeAllColor ?? theme.colorScheme.primary,
-                  textStyle: theme.textTheme.bodySmall?.copyWith(fontSize: 12),
-                ),
-                child: Text(widget.actionLabel),
-              ),
-          ],
-        ),
-        const SizedBox(height: 4),
-        _card(
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: List.generate(7, (i) {
-              final date = dates[i];
-              final day = supplied[date] ?? WorkoutScheduleDay(date: date);
-              return Expanded(
-                child: _DayColumn(
-                  key: ValueKey(
-                    'week-day-${date.toIso8601String().split('T').first}',
-                  ),
-                  day: day,
-                  label: _labels[i],
-                  name: _names[i],
-                  isToday: date == _today,
-                  currentDayColor: widget.currentDayColor,
-                  scheduledColor: widget.scheduledColor,
-                  onTap: widget.onDaySelected == null
-                      ? null
-                      : () => widget.onDaySelected!(day),
-                ),
-              );
-            }),
-          ),
-        ),
+        header,
+        const SizedBox(height: WeeklyWorkoutSchedule.headingGap),
+        _card(days),
       ],
     );
   }
@@ -273,7 +312,8 @@ class _DayColumn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final state = day.isRestDay
         ? 'Rest Day'
         : _workoutNames[day.workoutType] ?? 'Unassigned Day';
@@ -306,6 +346,8 @@ class _DayColumn extends StatelessWidget {
                       fontWeight: isToday ? FontWeight.w600 : FontWeight.w400,
                       color: isToday
                           ? DigiGymSurfaces.of(context).accent
+                          : theme.brightness == Brightness.light
+                          ? colors.onSurface
                           : colors.onSurfaceVariant,
                       shadows: isToday
                           ? [
@@ -334,6 +376,7 @@ class _DayColumn extends StatelessWidget {
                   context,
                   selected: isToday,
                   currentDayColor: currentDayColor,
+                  tintSelectedFill: true,
                 ),
                 child: Center(
                   child: day.isCompleted
