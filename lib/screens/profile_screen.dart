@@ -10,6 +10,7 @@ import '../theme/digigym_screen_theme.dart';
 import '../widgets/dashboard_glass_card.dart';
 import '../widgets/digigym_dialog.dart';
 import '../widgets/profile_components.dart';
+import '../widgets/demo_reset_card.dart';
 import '../widgets/workout_app_bar.dart';
 import '../widgets/duo_layout.dart';
 import 'app_appearance_screen.dart';
@@ -35,6 +36,9 @@ enum _ProfileDestination {
 }
 
 class ProfilePage extends StatefulWidget {
+  final Future<void> Function()? onResetDemo;
+  final bool demoResetting;
+  final String? avatarInitials;
   final UserProfile user;
   final Future<void> Function() onLogout;
   final Function(UserProfile) onUpdateProfile;
@@ -43,6 +47,9 @@ class ProfilePage extends StatefulWidget {
 
   const ProfilePage({
     super.key,
+    this.avatarInitials,
+    this.onResetDemo,
+    this.demoResetting = false,
     required this.user,
     required this.onLogout,
     required this.onUpdateProfile,
@@ -182,6 +189,7 @@ class _ProfilePageState extends State<ProfilePage> {
     return switch (destination) {
       _ProfileDestination.details => ProfileDetailsScreen(
         user: widget.user,
+        avatarInitials: widget.avatarInitials,
         embedded: embedded,
       ),
       _ProfileDestination.edit => EditProfileScreen(
@@ -295,7 +303,11 @@ class _ProfilePageState extends State<ProfilePage> {
                         children: [
                           Row(
                             children: [
-                              ProfileAvatar(name: widget.user.name, size: 74),
+                              ProfileAvatar(
+                                name: widget.user.name,
+                                size: 74,
+                                initials: widget.avatarInitials,
+                              ),
                               Spacer(),
                               chevron,
                             ],
@@ -307,7 +319,11 @@ class _ProfilePageState extends State<ProfilePage> {
                     }
                     return Row(
                       children: [
-                        ProfileAvatar(name: widget.user.name, size: 74),
+                        ProfileAvatar(
+                          name: widget.user.name,
+                          size: 74,
+                          initials: widget.avatarInitials,
+                        ),
                         const SizedBox(width: 16),
                         Expanded(child: identity),
                         const SizedBox(width: 8),
@@ -344,6 +360,14 @@ class _ProfilePageState extends State<ProfilePage> {
   );
 
   Widget _logoutCard(ThemeData theme, {bool embedded = false}) {
+    final reset = widget.onResetDemo;
+    if (reset != null) {
+      return DemoResetCard(
+        onReset: reset,
+        compact: embedded,
+        resetting: widget.demoResetting,
+      );
+    }
     final light = theme.brightness == Brightness.light;
     return DashboardGlassCard(
       padding: EdgeInsets.zero,

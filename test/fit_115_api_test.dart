@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:digigym/client.dart' as app;
 import 'package:digigym/services/digigym_api.dart';
+import 'package:digigym/services/serverpod_digigym_data_source.dart';
 import 'package:digigym_backend_client/digigym_backend_client.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:serverpod_auth_idp_client/serverpod_auth_idp_client.dart'
@@ -94,6 +95,54 @@ void main() {
     app.client.close();
     await server.close(force: true);
   });
+
+  test(
+    'production data adapter retains real requests and signed-out guards',
+    () async {
+      const source = ServerpodDigiGymDataSource();
+      expect(source.ownerId, account.toString());
+      expect(source.canManageSchedule(account.toString()), isTrue);
+      expect(source.historyDeletionAffectsStreak, isFalse);
+      final receipt = await source.completeWorkout(
+        workoutName: 'Strength',
+        durationMinutes: 30,
+        details: '[]',
+      );
+      expect(receipt.id, fixture.id);
+      expect(await source.recordWorkoutCompletion(receipt.completedAt), 2);
+      expect(await source.getWorkoutStreak(timestamp), 2);
+      expect(await source.getWorkoutHistory(), hasLength(1));
+      expect(await source.getWorkoutCompletionDetails(7), isNotNull);
+      expect(await source.deleteWorkoutHistory([7]), 1);
+      expect(workoutInputs['/workoutHistory/completeWorkout'], {
+        'workoutName': 'Strength',
+        'durationMinutes': 30,
+        'details': '[]',
+      });
+      expect(workoutInputs['/workoutStreak/recordCompletion'], {
+        'localDay': '2026-11-18',
+      });
+      await app.client.auth.updateSignedInUser(null);
+      requests.clear();
+      expect(source.ownerId, isNull);
+      expect(source.canManageSchedule(account.toString()), isFalse);
+      await expectLater(source.getWorkoutHistory(), throwsStateError);
+      await expectLater(
+        source.completeWorkout(
+          workoutName: 'Strength',
+          durationMinutes: 30,
+          details: '[]',
+        ),
+        throwsStateError,
+      );
+      await expectLater(source.deleteWorkoutHistory([7]), throwsStateError);
+      await expectLater(
+        source.recordWorkoutCompletion(timestamp),
+        throwsStateError,
+      );
+      expect(requests, isEmpty);
+    },
+  );
 
   test(
     'workout endpoints use the generated contract and the local completion day',

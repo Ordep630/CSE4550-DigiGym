@@ -11,11 +11,13 @@ import '../widgets/profile_information.dart';
 class ProfileDetailsScreen extends StatelessWidget {
   final UserProfile user;
   final bool embedded;
+  final String? avatarInitials;
 
   const ProfileDetailsScreen({
     super.key,
     required this.user,
     this.embedded = false,
+    this.avatarInitials,
   });
 
   @override
@@ -74,7 +76,13 @@ class ProfileDetailsScreen extends StatelessWidget {
     final details = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Center(child: ProfileAvatar(size: 100, name: user.name)),
+        Center(
+          child: ProfileAvatar(
+            size: 100,
+            name: user.name,
+            initials: avatarInitials,
+          ),
+        ),
         const SizedBox(height: 24),
         DashboardGlassCard(
           key: const ValueKey('profile-details-panel'),

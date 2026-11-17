@@ -12,6 +12,8 @@ import '../theme/digigym_screen_theme.dart';
 import '../widgets/floating_bottom_navigation_bar.dart';
 import '../widgets/digigym_atmospheric_background.dart';
 import '../services/digigym_api.dart';
+import '../services/digigym_data_source.dart';
+import '../services/serverpod_digigym_data_source.dart';
 import '../services/dashboard_personalization.dart';
 import '../services/meal_recommendation_service.dart';
 import '../services/grocery_list_controller.dart';
@@ -23,6 +25,7 @@ import '../models/workout_schedule_day.dart';
 import '../widgets/workout_schedule_details.dart';
 import '../widgets/workout_streak_dialog.dart';
 import '../widgets/duo_layout.dart';
+import '../widgets/digigym_dialog.dart';
 import 'dashboard_screen.dart';
 import 'workouts_screen.dart';
 import 'workout_history_screen.dart';
@@ -36,6 +39,10 @@ class HomeScreen extends StatefulWidget {
   final Future<void> Function() onLogout;
   final Function(UserProfile) onUpdateProfile;
   final DigiGymApi api;
+  final DigiGymDataSource? dataSource;
+  final String? avatarInitials;
+  final Future<void> Function()? onResetDemo;
+  final bool demoResetting;
   final String motivationalMessage;
   final DateTime Function()? clock;
   final WorkoutScheduleController? workoutSchedule;
@@ -51,6 +58,10 @@ class HomeScreen extends StatefulWidget {
     required this.onLogout,
     required this.onUpdateProfile,
     this.api = digiGymApi,
+    this.dataSource,
+    this.avatarInitials,
+    this.onResetDemo,
+    this.demoResetting = false,
     this.motivationalMessage = DashboardPersonalization.defaultMessage,
     this.clock,
     this.workoutSchedule,
@@ -75,6 +86,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   WorkoutStartPreference? _workoutStartPreference;
   bool _ownsSchedule = false;
   bool _focusSchedule = false;
+  bool _demoResetConfirming = false;
   int? _streakDays;
   bool _streakUnavailable = false;
   Future<int>? _streakInFlight;
@@ -83,13 +95,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   ({WorkoutSessionController? session, ValueNotifier<Future<int>?> streak})?
   _streakPopup;
 
+  DigiGymDataSource get _data =>
+      widget.dataSource ?? ServerpodDigiGymDataSource(api: widget.api);
+
   String? get _streakAccount =>
-      widget.user.isDemo ? null : widget.user.accountId;
+      _data.ownsProfile(widget.user) ? widget.user.accountId : null;
 
   Future<void> _loadStreak({bool afterCompletion = false}) async {
     final account = _streakAccount;
-    final api = widget.api;
-    if (account == null || api.authenticatedAccountId != account) {
+    final data = _data;
+    if (account == null || data.ownerId != account) {
       _invalidateStreakPopup();
       return;
     }
@@ -104,7 +119,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       return;
     }
 
-    final request = Future<int>.sync(() => api.getWorkoutStreak(now));
+    final request = Future<int>.sync(() => data.getWorkoutStreak(now));
     _streakInFlight = request;
     _streakRequestDay = day;
     if (popup != null && identical(popup.session, _workoutSession)) {
@@ -119,7 +134,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
     if (!mounted || !identical(request, _streakInFlight)) return;
     _streakInFlight = null;
-    if (api.authenticatedAccountId != account || _streakAccount != account) {
+    if (data.ownerId != account || _streakAccount != account) {
       _invalidateStreakPopup();
       return;
     }
@@ -147,7 +162,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         mounted &&
         session != null &&
         identical(_workoutSession, session) &&
-        widget.api.authenticatedAccountId == session.accountId;
+        _data.ownerId == session.accountId;
 
     final streak = ValueNotifier<Future<int>?>(null);
     _streakPopup = (session: session, streak: streak);
@@ -216,10 +231,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _workoutSession?.dispose();
     _workoutSession = null;
     final account = _streakAccount;
-    if (account == null || widget.api.authenticatedAccountId != account) return;
+    if (account == null || _data.ownerId != account) return;
     final session = WorkoutSessionController(
       accountId: account,
-      api: widget.api,
+      dataSource: _data,
       storage: widget.workoutSessionStorage,
       monotonicNow: widget.workoutMonotonicNow,
       onStreakUpdated: () => unawaited(_loadStreak(afterCompletion: true)),
@@ -240,7 +255,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           // Refresh the snapshot again if the session discarded that response.
           if (mounted &&
               identical(_workoutSession, session) &&
-              widget.api.authenticatedAccountId == session.accountId &&
+              _data.ownerId == session.accountId &&
               !listEquals(rows, session.history.value)) {
             await session.fetchHistory();
           }
@@ -266,11 +281,56 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (mounted) await widget.onLogout();
   }
 
+  Future<void> _confirmDemoReset() async {
+    final reset = widget.onResetDemo;
+    final source = widget.dataSource;
+    if (reset == null || _demoResetConfirming || widget.demoResetting) return;
+    _demoResetConfirming = true;
+    try {
+      final phase = _workoutSession?.phase;
+      final unsaved = phase != null && phase != WorkoutSessionPhase.saved;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => DigiGymDialog.workoutConfirmation(
+          title: 'Reset Demo?',
+          content: Text(
+            '${unsaved ? 'Your current workout will be discarded.\n\n' : ''}'
+            'Restore the original profile, 12 workouts, schedule, groceries, '
+            'and preferences. Appearance returns to Dark Mode.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              key: const ValueKey('confirm-reset-demo'),
+              style: FilledButton.styleFrom(
+                backgroundColor: Theme.of(dialogContext).colorScheme.error,
+                foregroundColor: Theme.of(dialogContext).colorScheme.onError,
+              ),
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Reset Demo'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed == true &&
+          mounted &&
+          identical(source, widget.dataSource)) {
+        await reset();
+      }
+    } finally {
+      _demoResetConfirming = false;
+    }
+  }
+
   void _openActivity(DateTime? day) {
     Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => WorkoutHistoryScreen(
           api: widget.api,
+          dataSource: _data,
           session: _workoutSession,
           day: day,
         ),
@@ -288,7 +348,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         widget.workoutSchedule ??
         WorkoutScheduleController(
           accountId: widget.user.accountId,
-          api: widget.api,
+          dataSource: _data,
         );
     unawaited(_schedule.initialize());
     _schedule.addListener(_scheduleChanged);
@@ -313,6 +373,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         oldWidget.user.accountId != widget.user.accountId ||
         oldWidget.user.isDemo != widget.user.isDemo ||
         oldWidget.api != widget.api ||
+        oldWidget.dataSource != widget.dataSource ||
         oldWidget.workoutSessionStorage != widget.workoutSessionStorage;
     if (workoutSessionChanged) {
       _bindWorkoutSession();
@@ -325,6 +386,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _bindWorkoutStartPreference();
     }
     if (oldWidget.user.accountId != widget.user.accountId ||
+        oldWidget.api != widget.api ||
+        oldWidget.dataSource != widget.dataSource ||
         oldWidget.workoutSchedule != widget.workoutSchedule ||
         (widget.user.accountId == null &&
             oldWidget.user.email != widget.user.email)) {
@@ -411,6 +474,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       WorkoutsScreen(
         user: widget.user,
         api: widget.api,
+        dataSource: _data,
         session: _workoutSession,
         startPreference: _workoutStartPreference,
         schedule: _schedule,
@@ -422,7 +486,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       GroceryScreen(controller: _groceries),
       ProfilePage(
         user: widget.user,
+        avatarInitials: widget.avatarInitials,
         onLogout: _logout,
+        onResetDemo: widget.onResetDemo == null ? null : _confirmDemoReset,
+        demoResetting: widget.demoResetting,
         onUpdateProfile: widget.onUpdateProfile,
         api: widget.api,
         workoutStartPreference: _workoutStartPreference,

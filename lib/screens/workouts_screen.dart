@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import '../models/user_profile.dart';
 import '../models/workout_plan.dart';
 import '../services/digigym_api.dart';
+import '../services/digigym_data_source.dart';
+import '../services/serverpod_digigym_data_source.dart';
 import '../services/workout_schedule_controller.dart';
 import '../services/workout_session_controller.dart';
 import '../services/workout_start_preference.dart';
@@ -26,6 +28,7 @@ enum WorkoutView { myPlan, exercises, moreWorkouts }
 class WorkoutsScreen extends StatefulWidget {
   final UserProfile user;
   final DigiGymApi api;
+  final DigiGymDataSource? dataSource;
   final WorkoutSessionController? session;
   final WorkoutStartPreference? startPreference;
   final WorkoutScheduleController? schedule;
@@ -36,6 +39,7 @@ class WorkoutsScreen extends StatefulWidget {
     super.key,
     required this.user,
     this.api = digiGymApi,
+    this.dataSource,
     this.session,
     this.startPreference,
     this.schedule,
@@ -54,6 +58,8 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
   final _scheduleKey = GlobalKey();
   bool _restored = false;
   WorkoutScheduleController get _schedule => widget.schedule ?? _owned!;
+  DigiGymDataSource get _data =>
+      widget.dataSource ?? ServerpodDigiGymDataSource(api: widget.api);
   Object get _storageKey =>
       ('workout-view', widget.user.accountId ?? widget.user.email);
 
@@ -65,7 +71,10 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
     }
     if (_owned == null || _owned!.accountId != widget.user.accountId) {
       _owned?.dispose();
-      _owned = WorkoutScheduleController(accountId: widget.user.accountId);
+      _owned = WorkoutScheduleController(
+        accountId: widget.user.accountId,
+        dataSource: _data,
+      );
       unawaited(_owned!.initialize());
     }
   }
@@ -115,6 +124,11 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
   @override
   void didUpdateWidget(WorkoutsScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.api != widget.api ||
+        oldWidget.dataSource != widget.dataSource) {
+      _owned?.dispose();
+      _owned = null;
+    }
     _bind();
     final accountChanged =
         oldWidget.user.accountId != widget.user.accountId ||
@@ -135,16 +149,16 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
         ?.writeState(context, view, identifier: _storageKey);
   }
 
-  bool get _hasWorkoutAccount =>
-      widget.user.accountId != null &&
-      !widget.user.isDemo &&
-      widget.api.authenticatedAccountId == widget.user.accountId;
+  bool get _hasWorkoutAccount => _data.ownsProfile(widget.user);
 
   void _openHistory() {
     Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (_) =>
-            WorkoutHistoryScreen(api: widget.api, session: widget.session),
+        builder: (_) => WorkoutHistoryScreen(
+          api: widget.api,
+          dataSource: _data,
+          session: widget.session,
+        ),
       ),
     );
   }

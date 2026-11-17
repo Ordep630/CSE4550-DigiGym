@@ -71,7 +71,9 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
                 ),
               const SizedBox(height: 12),
               Text(
-                'Saved securely to your account through Serverpod.',
+                controller.isSessionLocal
+                    ? 'Saved for this demo session only.'
+                    : 'Saved securely to your account through Serverpod.',
                 key: const ValueKey('schedule-server-storage-disclosure'),
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   color: Theme.of(context).colorScheme.onSurfaceVariant,

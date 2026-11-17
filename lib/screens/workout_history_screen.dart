@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../models/workout_record_details.dart';
 import '../services/digigym_api.dart';
+import '../services/digigym_data_source.dart';
+import '../services/serverpod_digigym_data_source.dart';
 import '../services/workout_session_controller.dart';
 import '../theme/digigym_screen_theme.dart';
 import '../theme/digigym_workout_theme.dart';
@@ -14,12 +16,14 @@ import '../widgets/workout_app_bar.dart';
 
 class WorkoutHistoryScreen extends StatefulWidget {
   final DigiGymApi api;
+  final DigiGymDataSource? dataSource;
   final WorkoutSessionController? session;
   final DateTime? day;
 
   const WorkoutHistoryScreen({
     super.key,
     this.api = digiGymApi,
+    this.dataSource,
     this.session,
     this.day,
   });
@@ -29,6 +33,8 @@ class WorkoutHistoryScreen extends StatefulWidget {
 }
 
 class _WorkoutHistoryScreenState extends State<WorkoutHistoryScreen> {
+  DigiGymDataSource get _data =>
+      widget.dataSource ?? ServerpodDigiGymDataSource(api: widget.api);
   late Future<List<CompletedWorkout>> _history;
 
   final Set<int> _selectedIds = <int>{};
@@ -59,7 +65,7 @@ class _WorkoutHistoryScreenState extends State<WorkoutHistoryScreen> {
   }
 
   Future<List<CompletedWorkout>> _fetchHistory() =>
-      widget.session?.fetchHistory() ?? widget.api.getWorkoutHistory();
+      widget.session?.fetchHistory() ?? _data.getWorkoutHistory();
 
   void _reload() {
     setState(() {
@@ -115,8 +121,10 @@ class _WorkoutHistoryScreenState extends State<WorkoutHistoryScreen> {
       builder: (dialogContext) {
         return DigiGymDialog(
           title: 'Delete $count ${count == 1 ? 'workout' : 'workouts'}?',
-          content: const Text(
-            'This removes the selected workouts from history. Your streak stays as it is.',
+          content: Text(
+            _data.historyDeletionAffectsStreak
+                ? 'This removes the selected demo workouts and recalculates your activity and streak.'
+                : 'This removes the selected workouts from history. Your streak stays as it is.',
           ),
           actions: [
             TextButton(
@@ -144,7 +152,7 @@ class _WorkoutHistoryScreenState extends State<WorkoutHistoryScreen> {
     try {
       final deleted =
           await (widget.session?.deleteHistory(ids) ??
-              widget.api.deleteWorkoutHistory(ids));
+              _data.deleteWorkoutHistory(ids));
 
       if (!mounted) return;
 

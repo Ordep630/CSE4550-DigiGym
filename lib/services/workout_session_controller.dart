@@ -11,6 +11,8 @@ import 'package:serverpod_auth_idp_flutter/serverpod_auth_idp_flutter.dart'
 import '../models/workout_plan.dart';
 import '../models/workout_record_details.dart';
 import 'digigym_api.dart';
+import 'digigym_data_source.dart';
+import 'serverpod_digigym_data_source.dart';
 
 enum WorkoutSessionPhase { running, paused, saving, unconfirmed, saved }
 
@@ -18,7 +20,7 @@ enum WorkoutSessionPhase { running, paused, saving, unconfirmed, saved }
 /// the presentation and checkpoint storage. The monotonic clock measures time.
 class WorkoutSessionController extends ChangeNotifier {
   final String accountId;
-  final DigiGymApi api;
+  final DigiGymDataSource dataSource;
   final KeyValueStorage _storage;
   final Duration Function() _monotonicNow;
   final VoidCallback? onStreakUpdated;
@@ -29,11 +31,13 @@ class WorkoutSessionController extends ChangeNotifier {
 
   WorkoutSessionController({
     required this.accountId,
-    required this.api,
+    DigiGymApi api = digiGymApi,
+    DigiGymDataSource? dataSource,
     KeyValueStorage? storage,
     Duration Function()? monotonicNow,
     this.onStreakUpdated,
-  }) : _storage = storage ?? FlutterSecureKeyValueStorage(null),
+  }) : dataSource = dataSource ?? ServerpodDigiGymDataSource(api: api),
+       _storage = storage ?? FlutterSecureKeyValueStorage(null),
        _monotonicNow = monotonicNow ?? _stopwatchClock();
 
   static Duration Function() _stopwatchClock() {
@@ -42,7 +46,7 @@ class WorkoutSessionController extends ChangeNotifier {
   }
 
   String get _key => 'digigym.workout.session.v1.$accountId';
-  bool get _authorized => !_closed && api.authenticatedAccountId == accountId;
+  bool get _authorized => !_closed && dataSource.ownerId == accountId;
   bool _closed = false;
   bool _ready = false;
   bool get ready => _ready;
@@ -326,7 +330,7 @@ class WorkoutSessionController extends ChangeNotifier {
 
     CompletedWorkout receipt;
     try {
-      receipt = await api
+      receipt = await dataSource
           .completeWorkout(
             workoutName: _title!,
             durationMinutes: _plannedMinutes,
@@ -401,7 +405,7 @@ class WorkoutSessionController extends ChangeNotifier {
   Future<void> _writeStreak() async {
     if (!_authorized) return;
     try {
-      await api.recordWorkoutCompletion(_savedAt!);
+      await dataSource.recordWorkoutCompletion(_savedAt!);
       if (!_authorized) return;
       _streakPending = false;
       onStreakUpdated?.call();
@@ -418,7 +422,7 @@ class WorkoutSessionController extends ChangeNotifier {
   Future<List<CompletedWorkout>> fetchHistory() async {
     if (!_authorized) return const [];
     final request = ++_historyRevision;
-    final rows = (await api.getWorkoutHistory())
+    final rows = (await dataSource.getWorkoutHistory())
         .where((row) => row.authUserId.toString() == accountId)
         .toList(growable: false);
     if (!_authorized) return const [];
@@ -436,7 +440,7 @@ class WorkoutSessionController extends ChangeNotifier {
 
   Future<int> deleteHistory(List<int> ids) async {
     if (!_authorized) return 0;
-    final deleted = await api.deleteWorkoutHistory(ids);
+    final deleted = await dataSource.deleteWorkoutHistory(ids);
     if (!_authorized) return 0;
     if (deleted == ids.toSet().length) {
       ++_historyRevision;
@@ -445,6 +449,9 @@ class WorkoutSessionController extends ChangeNotifier {
       );
     }
     await refreshHistory();
+    if (_authorized && dataSource.historyDeletionAffectsStreak) {
+      onStreakUpdated?.call();
+    }
     return deleted;
   }
 

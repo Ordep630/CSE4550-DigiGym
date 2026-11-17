@@ -168,7 +168,9 @@ class _WorkoutDiscardButtonState extends State<WorkoutDiscardButton> {
             title: 'Discard workout?',
             content: Text(
               unconfirmed
-                  ? 'This clears the local session. If the save reached the server, the entry will still appear in History.'
+                  ? session.dataSource.isSessionLocal
+                        ? 'This clears the demo session. Any saved completion remains in local History.'
+                        : 'This clears the local session. If the save reached the server, the entry will still appear in History.'
                   : 'Your unsaved workout and its timer will be cleared.',
             ),
             actions: [

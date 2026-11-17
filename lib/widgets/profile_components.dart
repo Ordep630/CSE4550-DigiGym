@@ -52,11 +52,18 @@ class ProfileDestinationScaffold extends StatelessWidget {
 class ProfileAvatar extends StatelessWidget {
   final double size;
   final String? name;
+  final String? initials;
 
   /// Presentation seam for a future profile image; no upload/storage behavior.
   final ImageProvider? image;
 
-  const ProfileAvatar({super.key, this.size = 56, this.name, this.image});
+  const ProfileAvatar({
+    super.key,
+    this.size = 56,
+    this.name,
+    this.image,
+    this.initials,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -67,9 +74,10 @@ class ProfileAvatar extends StatelessWidget {
       child: FittedBox(
         fit: BoxFit.scaleDown,
         child: Text(
-          displayName.isEmpty
-              ? '?'
-              : displayName.characters.first.toUpperCase(),
+          initials ??
+              (displayName.isEmpty
+                  ? '?'
+                  : displayName.characters.first.toUpperCase()),
           style: TextStyle(
             fontFamily: DigiGymDashboardTheme.textFont,
             fontSize: size * .43,

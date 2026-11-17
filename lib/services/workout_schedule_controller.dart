@@ -3,13 +3,15 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import 'digigym_api.dart';
+import 'digigym_data_source.dart';
+import 'serverpod_digigym_data_source.dart';
 
 /// Authenticated, server-persisted weekday choices.
 /// Recommendations are derived separately.
 /// Each controller belongs to one immutable account UUID.
 class WorkoutScheduleController extends ChangeNotifier {
   final String? accountId;
-  final DigiGymApi _api;
+  final DigiGymDataSource _data;
   final Duration requestTimeout;
 
   Future<void>? _initialization;
@@ -25,8 +27,9 @@ class WorkoutScheduleController extends ChangeNotifier {
   WorkoutScheduleController({
     required this.accountId,
     DigiGymApi? api,
+    DigiGymDataSource? dataSource,
     this.requestTimeout = const Duration(seconds: 10),
-  }) : _api = api ?? digiGymApi;
+  }) : _data = dataSource ?? ServerpodDigiGymDataSource(api: api ?? digiGymApi);
 
   bool get hasIdentity =>
       accountId != null &&
@@ -35,10 +38,11 @@ class WorkoutScheduleController extends ChangeNotifier {
       ).hasMatch(accountId!);
 
   bool get configured => _workoutDays != null;
+  bool get isSessionLocal => _data.isSessionLocal;
 
   bool get canEdit =>
       hasIdentity &&
-      _api.isAuthenticated &&
+      _data.canManageSchedule(accountId!) &&
       !loading &&
       !_readFailed &&
       !saving;
@@ -53,7 +57,7 @@ class WorkoutScheduleController extends ChangeNotifier {
     _readFailed = false;
     _workoutDays = null;
 
-    if (!hasIdentity || !_api.isAuthenticated) {
+    if (!hasIdentity || !_data.canManageSchedule(accountId!)) {
       loading = false;
       error = 'A signed-in account identity is needed to load a schedule.';
       _notify();
@@ -61,9 +65,7 @@ class WorkoutScheduleController extends ChangeNotifier {
     }
 
     try {
-      final days = await _api
-          .getMyWorkoutSchedule()
-          .timeout(requestTimeout);
+      final days = await _data.getMyWorkoutSchedule().timeout(requestTimeout);
 
       if (_disposed) return;
 
@@ -75,7 +77,8 @@ class WorkoutScheduleController extends ChangeNotifier {
       debugPrint('Workout schedule initial load failed: $exception');
       debugPrintStack(stackTrace: stackTrace);
       _readFailed = true;
-      error = 'Your schedule could not be loaded. Retry to load your saved days.';
+      error =
+          'Your schedule could not be loaded. Retry to load your saved days.';
     } finally {
       loading = false;
       _notify();
@@ -101,9 +104,7 @@ class WorkoutScheduleController extends ChangeNotifier {
     if (_disposed || !canEdit) return false;
 
     if (days.any((day) => day < 0 || day > 6)) {
-      throw ArgumentError(
-        'Weekdays must be Sunday (0) through Saturday (6).',
-      );
+      throw ArgumentError('Weekdays must be Sunday (0) through Saturday (6).');
     }
 
     final ordered = days.toList()..sort();
@@ -114,14 +115,9 @@ class WorkoutScheduleController extends ChangeNotifier {
 
     // Serialize requests even after a timeout. A delayed older save must
     // finish before a newer save is sent to the backend.
-    final write = _writes.then(
-      (_) => _api.updateMyWorkoutSchedule(ordered),
-    );
+    final write = _writes.then((_) => _data.updateMyWorkoutSchedule(ordered));
 
-    _writes = write.then<void>(
-      (_) {},
-      onError: (Object _, StackTrace _) {},
-    );
+    _writes = write.then<void>((_) {}, onError: (Object _, StackTrace _) {});
 
     try {
       final savedDays = await write.timeout(requestTimeout);
