@@ -230,24 +230,34 @@ void main() {
                   : recommendation.evaluate().isNotEmpty
                   ? 'light_recommended_glass'
                   : 'light_stage2a_glass';
-              final recommendationMoved = const {
-                'my_plan',
-                'weekly_preview',
-                'schedule_editor',
-                'day_dialog',
-                'unconfigured',
-              }.contains(state);
+              if (const {'exercises', 'expanded', 'more'}.contains(state)) {
+                await expectOnlyRegionsChanged(
+                  tester,
+                  find.byType(MaterialApp),
+                  reference:
+                      'test/goldens/workout_${previousStyle}_${state}_${platform.name}.png',
+                  regions: [
+                    tester.getRect(find.text('Intermediate Plan')).inflate(2),
+                  ],
+                  reason: '$state changes only the plan label weight.',
+                );
+                expect(tester.takeException(), isNull, reason: state);
+                continue;
+              }
               final viewPlan = state == 'exercise_route';
-              final layoutChanged = recommendationMoved || viewPlan;
+              final layoutChanged = state != 'walkthrough';
               if (layoutChanged) {
-                // The shorter recommendation shifts the scrollable content
-                // and its contribution to the existing glass overlays.
+                // Keep the previous theme baselines as references for the
+                // fixed areas around the Workout content.
                 final screen = find.byType(
                   viewPlan ? WorkoutExercisesScreen : WorkoutsScreen,
                 );
                 final viewport = tester.getRect(
                   find
-                      .descendant(of: screen, matching: find.byType(Scrollable))
+                      .descendant(
+                        of: screen,
+                        matching: actions.verticalScrollables,
+                      )
                       .first,
                 );
                 final navigation = find.byType(FloatingBottomNavigationBar);

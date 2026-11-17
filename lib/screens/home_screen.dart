@@ -439,12 +439,39 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       selectedIndex >= 2 ? DigiGymScreenTheme.lightControls(theme) : theme,
     );
 
-    final pillFrame = widget.deviceProfile == DeviceLayoutProfile.iPhoneDuo
-        ? (widget.navigationRegions ?? _duoRegions)?.pillFrame(
-            MediaQuery.of(context),
-          )
+    final viewport = MediaQuery.of(context);
+    final regions = widget.deviceProfile == DeviceLayoutProfile.iPhoneDuo
+        ? widget.navigationRegions ?? _duoRegions
         : null;
+    final pillFrame = regions?.pillFrame(viewport);
     final sideNavigation = pillFrame != null;
+    final pose = regions?.pose;
+    final expandedLandscape =
+        pose == DuoPose.expandedLandscape &&
+        DuoLayout.isExpandedLandscapeSize(viewport.size);
+    final landscapeLayout =
+        sideNavigation &&
+        (pose == DuoPose.expandedLandscape ||
+            pose == DuoPose.closedLandscapeUpperLeft);
+    // A tall keyboard can leave no room for the pill. Keep the verified
+    // Profile workspace mounted so the focused field and its draft survive.
+    final keepProfileWorkspace =
+        selectedIndex == 4 &&
+        !sideNavigation &&
+        viewport.viewInsets.bottom > 0 &&
+        expandedLandscape &&
+        regions?.pillFrame(
+              viewport.copyWith(
+                viewInsets: viewport.viewInsets.copyWith(bottom: 0),
+              ),
+            ) !=
+            null;
+    final reserveSide = sideNavigation || keepProfileWorkspace;
+    // Wait for the matching native frame during a live pose change instead
+    // of flashing the bottom bar or painting a pill at the old coordinates.
+    final awaitingGeometry =
+        _duoRegions != null && regions?.matches(viewport) == false;
+    final showBottomNavigation = !reserveSide && !awaitingGeometry;
     final navigation = FloatingBottomNavigationBar(
       selectedIndex: selectedIndex,
       onDestinationSelected: selectTab,
@@ -456,19 +483,22 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       child: DigiGymAtmosphericBackground(
         child: Scaffold(
           backgroundColor: Colors.transparent,
-          extendBody: !sideNavigation,
+          extendBody: showBottomNavigation,
           body: Stack(
             fit: StackFit.expand,
             children: [
               // Keep page content in its native safe width while the pill
               // occupies the clear part of the system's side strip.
               SafeArea(
-                left: sideNavigation,
-                right: sideNavigation,
+                left: reserveSide,
+                right: reserveSide,
                 top: false,
                 bottom: false,
                 child: DuoLayout(
-                  sideNavigation: sideNavigation,
+                  sideNavigation: landscapeLayout,
+                  expandedLandscape:
+                      expandedLandscape &&
+                      (sideNavigation || keepProfileWorkspace),
                   child: Theme(data: contentTheme, child: pages[selectedIndex]),
                 ),
               ),
@@ -476,7 +506,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 Positioned.fromRect(rect: pillFrame, child: navigation),
             ],
           ),
-          bottomNavigationBar: sideNavigation ? null : navigation,
+          bottomNavigationBar: showBottomNavigation ? navigation : null,
         ),
       ),
     );

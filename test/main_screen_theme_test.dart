@@ -22,6 +22,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fake_digigym_api.dart';
+import 'workouts_screen_test.dart' show verticalScrollables;
 
 UserProfile profile({String level = 'Intermediate'}) => UserProfile(
   name: 'Isaac',
@@ -262,9 +263,13 @@ void main() {
       final navigation = tester.getRect(
         find.byType(FloatingBottomNavigationBar),
       );
-      final scroll = tester.state<ScrollableState>(find.byType(Scrollable));
+      final scroll = tester.state<ScrollableState>(verticalScrollables);
       final goal = find.byKey(const PageStorageKey('exercise-2'));
-      await tester.scrollUntilVisible(goal, 150);
+      await tester.scrollUntilVisible(
+        goal,
+        150,
+        scrollable: verticalScrollables,
+      );
       await tester.pumpAndSettle();
       final card = tester.getRect(goal);
       // Put a glass card across the old cutoff, in the gap above the pill.
@@ -352,9 +357,13 @@ void main() {
       await tester.pumpWidget(scene(navigation: false, workout: true));
       await tester.pumpAndSettle();
       final pill = tester.getRect(find.byType(BackdropFilter));
-      final scroll = tester.state<ScrollableState>(find.byType(Scrollable));
+      final scroll = tester.state<ScrollableState>(verticalScrollables);
       final card = find.byKey(const PageStorageKey('exercise-2'));
-      await tester.scrollUntilVisible(card, 100);
+      await tester.scrollUntilVisible(
+        card,
+        100,
+        scrollable: verticalScrollables,
+      );
       await tester.pumpAndSettle();
       scroll.position.jumpTo(
         (scroll.position.pixels +
@@ -658,7 +667,7 @@ void main() {
             reason: '$tab $width at $scale',
           );
           final scroll = tester.state<ScrollableState>(
-            find.byType(Scrollable).first,
+            verticalScrollables.first,
           );
           // Lazy lists refine their extent as wrapped rows are laid out.
           for (var attempt = 0; attempt < 5; attempt++) {
@@ -666,7 +675,7 @@ void main() {
             await tester.pumpAndSettle();
             if (scroll.position.extentAfter < 0.01) break;
           }
-          final viewport = tester.getRect(find.byType(Scrollable).first);
+          final viewport = tester.getRect(verticalScrollables.first);
           final navigation = tester.getRect(
             find.byType(FloatingBottomNavigationBar),
           );
@@ -683,7 +692,7 @@ void main() {
                         ),
                   )
                   .last,
-            'Workout' => find.byType(DashboardGlassCard).last,
+            'Workout' => find.byKey(const ValueKey('workout-timing-notice')),
             'Meals' => find.byType(DashboardGlassCard).last,
             'Groceries' => find.byKey(
               ValueKey(

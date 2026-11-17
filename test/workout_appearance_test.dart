@@ -37,12 +37,12 @@ Future<void> expandFirst(WidgetTester tester) async {
   final tile = find.byKey(const PageStorageKey<String>('exercise-0'));
   if (tile.evaluate().isEmpty) {
     tester
-        .state<ScrollableState>(find.byType(Scrollable).first)
+        .state<ScrollableState>(actions.verticalScrollables.first)
         .position
         .jumpTo(0);
     await tester.pumpAndSettle();
     for (var attempt = 0; attempt < 60 && tile.evaluate().isEmpty; attempt++) {
-      final viewport = tester.getRect(find.byType(Scrollable).first);
+      final viewport = tester.getRect(actions.verticalScrollables.first);
       final navigation = find.byType(FloatingBottomNavigationBar);
       final bottom = navigation.evaluate().isEmpty
           ? viewport.bottom
@@ -59,7 +59,7 @@ Future<void> expandFirst(WidgetTester tester) async {
   final header = find.descendant(of: tile, matching: find.byType(ListTile));
   await tester.ensureVisible(header);
   await tester.pumpAndSettle();
-  final viewport = tester.getRect(find.byType(Scrollable).first);
+  final viewport = tester.getRect(actions.verticalScrollables.first);
   final navigation = find.byType(FloatingBottomNavigationBar);
   final bottom = navigation.evaluate().isEmpty
       ? viewport.bottom
@@ -361,7 +361,7 @@ void main() {
                 reason: '$platform $size $scale $view',
               );
               final scroll = tester
-                  .state<ScrollableState>(find.byType(Scrollable).first)
+                  .state<ScrollableState>(actions.verticalScrollables.first)
                   .position;
               scroll.jumpTo(scroll.maxScrollExtent);
               await tester.pumpAndSettle();
@@ -391,7 +391,7 @@ void main() {
             expect(tester.takeException(), isNull);
             await tester.tap(find.byKey(const ValueKey('schedule-cancel')));
             await tester.pumpAndSettle();
-            await actions.activate(tester, 'workout-preview-all');
+            await actions.activate(tester, 'workout-featured-exercises');
             actions.expectTitleFits(tester, 'Exercises');
             await expandFirst(tester);
             expectLightSurface(tester, find.byType(WorkoutExerciseList));

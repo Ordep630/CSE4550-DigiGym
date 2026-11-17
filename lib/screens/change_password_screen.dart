@@ -6,8 +6,15 @@ import '../widgets/digigym_form_components.dart';
 
 class ChangePasswordScreen extends StatefulWidget {
   final DigiGymApi api;
+  final bool embedded;
+  final ValueChanged<bool>? onSubmittingChanged;
 
-  const ChangePasswordScreen({super.key, this.api = digiGymApi});
+  const ChangePasswordScreen({
+    super.key,
+    this.api = digiGymApi,
+    this.embedded = false,
+    this.onSubmittingChanged,
+  });
 
   @override
   State<ChangePasswordScreen> createState() => _ChangePasswordScreenState();
@@ -59,6 +66,8 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
     if (!_formKey.currentState!.validate()) return;
 
     setState(() => _isLoading = true);
+    final onSubmittingChanged = widget.onSubmittingChanged;
+    onSubmittingChanged?.call(true);
 
     try {
       await widget.api.changePassword(
@@ -71,6 +80,13 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
       _currentPasswordController.clear();
       _newPasswordController.clear();
       _confirmPasswordController.clear();
+      if (widget.embedded) {
+        setState(() {
+          _showCurrentPassword = false;
+          _showNewPassword = false;
+          _showConfirmPassword = false;
+        });
+      }
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -78,7 +94,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
         ),
       );
 
-      Navigator.pop(context);
+      if (!widget.embedded) Navigator.pop(context);
     } on PasswordChangeException catch (error) {
       _showError(switch (error.reason) {
         PasswordChangeFailure.incorrectCurrentPassword =>
@@ -94,6 +110,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
     } catch (_) {
       _showError('Could not confirm the password change. Try again later.');
     } finally {
+      onSubmittingChanged?.call(false);
       if (mounted) {
         setState(() => _isLoading = false);
       }
@@ -155,6 +172,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.embedded) return _buildForm(context);
     return PopScope(
       canPop: !_isLoading,
       child: DigiGymFormPage(
@@ -167,8 +185,10 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
   Widget _buildForm(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      const DigiGymFormBranding(),
-      const SizedBox(height: 8),
+      if (!widget.embedded) ...[
+        const DigiGymFormBranding(),
+        const SizedBox(height: 8),
+      ],
       Form(
         key: _formKey,
         child: Column(

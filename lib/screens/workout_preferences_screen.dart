@@ -7,8 +7,13 @@ import '../widgets/profile_components.dart';
 
 class WorkoutPreferencesScreen extends StatefulWidget {
   final WorkoutStartPreference preference;
+  final bool embedded;
 
-  const WorkoutPreferencesScreen({super.key, required this.preference});
+  const WorkoutPreferencesScreen({
+    super.key,
+    required this.preference,
+    this.embedded = false,
+  });
 
   @override
   State<WorkoutPreferencesScreen> createState() =>
@@ -46,30 +51,31 @@ class _WorkoutPreferencesScreenState extends State<WorkoutPreferencesScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => ProfileDestinationScaffold(
-    title: 'Preferences',
-    child: Builder(
+  Widget build(BuildContext context) {
+    final controls = Builder(
       builder: (context) {
         final surfaces = DigiGymSurfaces.of(context);
-        return ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            DashboardGlassCard(
-              padding: EdgeInsets.zero,
-              child: SwitchListTile(
-                key: const ValueKey('confirm-before-starting-workouts'),
-                title: const Text('Confirm Before Starting Workouts'),
-                value: _enabled ?? true,
-                onChanged: _enabled == null || _saving
-                    ? null
-                    : _setConfirmation,
-                activeTrackColor: surfaces.accent,
-                activeThumbColor: surfaces.onAccent,
-              ),
-            ),
-          ],
+        final confirmation = DashboardGlassCard(
+          padding: EdgeInsets.zero,
+          child: SwitchListTile(
+            key: const ValueKey('confirm-before-starting-workouts'),
+            title: const Text('Confirm Before Starting Workouts'),
+            value: _enabled ?? true,
+            onChanged: _enabled == null || _saving ? null : _setConfirmation,
+            activeTrackColor: surfaces.accent,
+            activeThumbColor: surfaces.onAccent,
+          ),
         );
+        return widget.embedded
+            ? confirmation
+            : ListView(
+                padding: const EdgeInsets.all(20),
+                children: [confirmation],
+              );
       },
-    ),
-  );
+    );
+    return widget.embedded
+        ? controls
+        : ProfileDestinationScaffold(title: 'Preferences', child: controls);
+  }
 }

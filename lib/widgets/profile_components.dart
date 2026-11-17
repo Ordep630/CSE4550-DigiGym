@@ -220,6 +220,8 @@ class ProfileMenuRow extends StatelessWidget {
   final Color? color;
   final bool glow;
   final bool loading;
+  final bool compact;
+  final bool? selected;
 
   const ProfileMenuRow({
     super.key,
@@ -229,6 +231,8 @@ class ProfileMenuRow extends StatelessWidget {
     this.color,
     this.glow = false,
     this.loading = false,
+    this.compact = false,
+    this.selected,
   });
 
   @override
@@ -236,10 +240,14 @@ class ProfileMenuRow extends StatelessWidget {
     label: loading ? 'Logging out' : label,
     button: true,
     enabled: onTap != null,
+    selected: selected,
     onTap: onTap,
     excludeSemantics: true,
     child: Material(
-      type: MaterialType.transparency,
+      type: selected == true ? MaterialType.canvas : MaterialType.transparency,
+      color: selected == true
+          ? Theme.of(context).colorScheme.primary.withValues(alpha: .12)
+          : null,
       child: InkWell(
         excludeFromSemantics: true,
         onTap: onTap,
@@ -249,9 +257,12 @@ class ProfileMenuRow extends StatelessWidget {
                     : DigiGymDarkColors.electricGreen)
                 .withValues(alpha: .10),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 64),
+          constraints: BoxConstraints(minHeight: compact ? 52 : 64),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+            padding: EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: compact ? 12 : 18,
+            ),
             child: Row(
               children: [
                 if (loading)

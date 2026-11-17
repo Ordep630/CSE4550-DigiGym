@@ -125,12 +125,20 @@ private final class DuoNavigationRegionsView: UIView {
     case .trailing: edge = isRTL ? 1 : 2
     default: edge = 0
     }
-    // Header: logical size, safe area, physical edge and occlusion count.
+    // On Duo, UIKit uses compact width on the outer display and regular
+    // width on the inner display, regardless of orientation.
+    let display: Double
+    switch traitCollection.horizontalSizeClass {
+    case .compact: display = 1
+    case .regular: display = 2
+    default: display = 0
+    }
+    // Header: logical size, safe area, physical edge, display, occlusion count.
     // Each following rectangle is in the same window coordinate space.
     var geometry = [
       Double(bounds.width), Double(bounds.height),
       Double(insets.left), Double(insets.top), Double(insets.right), Double(insets.bottom),
-      edge, Double(occlusions.count)
+      edge, display, Double(occlusions.count)
     ]
     for rect in occlusions + divisions {
       geometry += [Double(rect.minX), Double(rect.minY), Double(rect.width), Double(rect.height)]

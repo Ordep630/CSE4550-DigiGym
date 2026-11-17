@@ -44,11 +44,16 @@ const closedLandscape = (
   size: Size(678, 466),
   padding: FakeViewPadding(left: 84, bottom: 34),
 );
+const closedLandscapeRight = (
+  size: Size(678, 466),
+  padding: FakeViewPadding(right: 84, bottom: 34),
+);
 
 const rightRegions = DuoNavigationRegions(
   size: Size(951, 669),
   safeArea: EdgeInsets.only(right: 84, bottom: 34),
   edge: DuoNavigationEdge.right,
+  display: DuoDisplay.inner,
   occlusions: [Rect.fromLTWH(867, 0, 84, 124)],
 );
 
@@ -56,7 +61,38 @@ const leftRegions = DuoNavigationRegions(
   size: Size(678, 466),
   safeArea: EdgeInsets.only(left: 84, bottom: 34),
   edge: DuoNavigationEdge.left,
+  display: DuoDisplay.outer,
   occlusions: [Rect.fromLTWH(0, 0, 84, 82)],
+);
+
+const outerPortraitRegions = DuoNavigationRegions(
+  size: Size(466, 678),
+  safeArea: EdgeInsets.only(right: 84, bottom: 34),
+  edge: DuoNavigationEdge.right,
+  display: DuoDisplay.outer,
+  occlusions: [
+    Rect.fromLTWH(1199 / 3, 88 / 3, 37, 37),
+    Rect.fromLTWH(382, 0, 84, 174),
+  ],
+);
+
+const outerLandscapeRightRegions = DuoNavigationRegions(
+  size: Size(678, 466),
+  safeArea: EdgeInsets.only(right: 84, bottom: 34),
+  edge: DuoNavigationEdge.right,
+  display: DuoDisplay.outer,
+  occlusions: [
+    Rect.fromLTWH(1835 / 3, 1199 / 3, 37, 37),
+    Rect.fromLTWH(594, 384, 84, 82),
+  ],
+);
+
+const innerPortraitRegions = DuoNavigationRegions(
+  size: Size(669, 951),
+  safeArea: EdgeInsets.only(top: 82, bottom: 34),
+  edge: null,
+  display: DuoDisplay.inner,
+  occlusions: [Rect.fromLTWH(525, 0, 144, 82)],
 );
 
 final today = DateTime(2026, 11, 15, 12);
@@ -167,7 +203,14 @@ void main() {
         final shadows = debugDisableShadows;
         debugDisableShadows = false;
         try {
-          await pumpHome(tester, homeApi(), mode: mode);
+          await pumpHome(
+            tester,
+            homeApi(),
+            mode: mode,
+            navigationRegions: viewport == closed
+                ? outerPortraitRegions
+                : rightRegions,
+          );
           final home = tester.element(find.byType(HomeScreen));
           await tester.runAsync(() async {
             await Future.wait([
@@ -608,6 +651,7 @@ void main() {
         size: size,
         safeArea: EdgeInsets.only(right: 84, bottom: 34),
         edge: DuoNavigationEdge.right,
+        display: DuoDisplay.inner,
         occlusions: [Rect.fromLTWH(800, 0, 84, 124)],
       ),
     );
@@ -636,6 +680,7 @@ void main() {
           size: size,
           safeArea: rightRegions.safeArea,
           edge: rightRegions.edge,
+          display: rightRegions.display,
           occlusions: [Rect.fromLTWH(size.width - 84, 0, 84, 124)],
         ),
       );

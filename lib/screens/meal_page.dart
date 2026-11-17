@@ -300,6 +300,7 @@ class _MealPageState extends State<MealPage> {
         context,
         title: 'Meals',
         large: true,
+        lowerOnExpandedDuo: true,
         centerTitle: duoLandscape ? false : null,
       ),
       body: SafeArea(

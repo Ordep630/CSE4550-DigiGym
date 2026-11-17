@@ -10,8 +10,13 @@ import '../widgets/profile_information.dart';
 /// Reads the same profile supplied by HomeScreen, without copying or persisting it.
 class ProfileDetailsScreen extends StatelessWidget {
   final UserProfile user;
+  final bool embedded;
 
-  const ProfileDetailsScreen({super.key, required this.user});
+  const ProfileDetailsScreen({
+    super.key,
+    required this.user,
+    this.embedded = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -66,36 +71,39 @@ class ProfileDetailsScreen extends StatelessWidget {
           connected: true,
         ),
     ];
-    return ProfileDestinationScaffold(
-      title: 'Profile Details',
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Center(child: ProfileAvatar(size: 100, name: user.name)),
-            const SizedBox(height: 24),
-            DashboardGlassCard(
-              key: const ValueKey('profile-details-panel'),
-              padding: EdgeInsets.zero,
-              child: Column(
-                children: [
-                  for (var i = 0; i < rows.length; i++) ...[
-                    if (i > 0)
-                      const Divider(
-                        height: 1,
-                        thickness: .6,
-                        indent: 16,
-                        endIndent: 16,
-                      ),
-                    rows[i],
-                  ],
-                ],
-              ),
-            ),
-          ],
+    final details = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Center(child: ProfileAvatar(size: 100, name: user.name)),
+        const SizedBox(height: 24),
+        DashboardGlassCard(
+          key: const ValueKey('profile-details-panel'),
+          padding: EdgeInsets.zero,
+          child: Column(
+            children: [
+              for (var i = 0; i < rows.length; i++) ...[
+                if (i > 0)
+                  const Divider(
+                    height: 1,
+                    thickness: .6,
+                    indent: 16,
+                    endIndent: 16,
+                  ),
+                rows[i],
+              ],
+            ],
+          ),
         ),
-      ),
+      ],
     );
+    return embedded
+        ? details
+        : ProfileDestinationScaffold(
+            title: 'Profile Details',
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: details,
+            ),
+          );
   }
 }

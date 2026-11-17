@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../theme/digigym_dashboard_theme.dart';
+import 'duo_layout.dart';
 
 /// Let enlarged titles wrap instead of clipping inside a fixed toolbar height.
 AppBar workoutAppBar(
@@ -11,6 +12,7 @@ AppBar workoutAppBar(
   bool showBack = false,
   bool large = false,
   bool? centerTitle,
+  bool lowerOnExpandedDuo = false,
   ThemeData? theme,
   List<Widget> actions = const [],
 }) {
@@ -32,8 +34,14 @@ AppBar workoutAppBar(
               actions.length * kMinInteractiveDimension,
         ),
       );
-  final height = math.max(kToolbarHeight, painter.height + 16);
+  // Centering the padded title shifts its text down 10 points. Keep the
+  // existing toolbar height wherever the title and inset fit.
+  final inset = lowerOnExpandedDuo && DuoLayout.hasExpandedLandscape(context)
+      ? 20.0
+      : 0.0;
+  final height = math.max(kToolbarHeight, painter.height + math.max(16, inset));
   painter.dispose();
+  final heading = Text(title);
   return AppBar(
     centerTitle: centerTitle,
     automaticallyImplyLeading: showBack,
@@ -49,7 +57,12 @@ AppBar workoutAppBar(
     titleSpacing: 20,
     toolbarHeight: height,
     titleTextStyle: style,
-    title: Text(title),
+    title: inset == 0
+        ? heading
+        : Padding(
+            padding: EdgeInsets.only(top: inset),
+            child: heading,
+          ),
     actions: actions,
   );
 }

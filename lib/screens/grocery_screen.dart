@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../models/grocery_item.dart';
 import '../models/meal.dart';
 import '../models/session.dart';
 import '../models/user_profile.dart';
@@ -49,31 +50,115 @@ class _GroceryScreenState extends State<GroceryScreen> {
     return _owned!;
   }
 
-  Future<void> _addItem(GroceryListController controller) => showDialog<void>(
-    context: context,
-    builder: (_) => _CustomGroceryDialog(controller: controller),
-  );
+  Future<GroceryItem?> _addItem(GroceryListController controller) =>
+      showDialog<GroceryItem>(
+        context: context,
+        builder: (_) => _CustomGroceryDialog(controller: controller),
+      );
+
+  void _removeItem(GroceryListController controller, GroceryItem item) {
+    controller.remove(item.id);
+    final notice = ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 5),
+        content: const Text('Grocery item removed'),
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () => controller.restore(item),
+        ),
+      ),
+    );
+    _snackBarTimer?.cancel();
+    _snackBarTimer = Timer(const Duration(seconds: 5), () {
+      if (mounted) notice.close();
+    });
+  }
+
+  Widget _itemRow(
+    BuildContext context,
+    GroceryListController controller,
+    GroceryItem item,
+  ) {
+    final theme = Theme.of(context);
+    return Row(
+      key: ValueKey('grocery-row-${item.id}'),
+      children: [
+        Expanded(
+          child: CheckboxListTile(
+            key: ValueKey('grocery-check-${item.id}'),
+            dense: true,
+            visualDensity: const VisualDensity(vertical: -.5),
+            controlAffinity: ListTileControlAffinity.leading,
+            contentPadding: EdgeInsets.zero,
+            value: item.purchased,
+            onChanged: (value) =>
+                controller.setPurchased(item.id, value ?? false),
+            title: Text(
+              item.name,
+              style: theme.textTheme.bodyLarge?.copyWith(
+                decoration: item.purchased ? TextDecoration.lineThrough : null,
+                color: item.purchased
+                    ? theme.colorScheme.onSurfaceVariant
+                    : theme.colorScheme.onSurface,
+              ),
+            ),
+            subtitle: Text(
+              item.quantityLabel.isEmpty ? 'Custom item' : item.quantityLabel,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ),
+        IconButton(
+          tooltip: 'Remove ${item.name}',
+          onPressed: () => _removeItem(controller, item),
+          icon: Icon(
+            Icons.close_rounded,
+            size: 20,
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final controller = _controller();
     final theme = Theme.of(context);
+    final expandedDuo = DuoLayout.hasExpandedLandscape(context);
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: workoutAppBar(
         context,
         title: 'Groceries',
         large: true,
+        lowerOnExpandedDuo: true,
         centerTitle: DuoLayout.hasSideNavigation(context) ? false : null,
       ),
       body: SafeArea(
         top: false,
-        bottom: false,
+        bottom: expandedDuo,
+        minimum: EdgeInsets.only(
+          bottom: expandedDuo
+              ? MediaQuery.systemGestureInsetsOf(context).bottom
+              : 0,
+        ),
         child: AnimatedBuilder(
           animation: controller,
           builder: (context, _) {
             final items = controller.items;
             final purchased = controller.purchasedCount;
+            if (expandedDuo) {
+              return _DuoShoppingWorkspace(
+                key: ValueKey(controller.accountKey),
+                items: items,
+                purchased: purchased,
+                addItem: () => _addItem(controller),
+                itemRow: (item) => _itemRow(context, controller, item),
+              );
+            }
             final summary = DashboardGlassCard(
               key: const ValueKey('grocery-summary'),
               child: Column(
@@ -93,16 +178,7 @@ class _GroceryScreenState extends State<GroceryScreen> {
                     key: const ValueKey('grocery-purchased-count'),
                   ),
                   const SizedBox(height: 12),
-                  LinearProgressIndicator(
-                    value: items.isEmpty ? 0 : purchased / items.length,
-                    backgroundColor: DigiGymScreenTheme.isLight(context)
-                        ? DigiGymSurfaces.light.progressTrack
-                        : null,
-                    semanticsLabel:
-                        'Grocery purchases: $purchased of ${items.length} items',
-                    borderRadius: BorderRadius.circular(8),
-                    minHeight: 5,
-                  ),
+                  _groceryProgress(context, purchased, items.length),
                   const SizedBox(height: 12),
                   Text(
                     'Your shopping list is based on your recommended meals.',
@@ -112,7 +188,7 @@ class _GroceryScreenState extends State<GroceryScreen> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Changes are saved for this session only.',
+                    _sessionNotice,
                     style: theme.textTheme.bodySmall?.copyWith(
                       fontSize: 11,
                       color: theme.colorScheme.onSurfaceVariant,
@@ -157,97 +233,7 @@ class _GroceryScreenState extends State<GroceryScreen> {
                             for (final item in items.where(
                               (item) => item.category == category,
                             ))
-                              Row(
-                                key: ValueKey('grocery-row-${item.id}'),
-                                children: [
-                                  Expanded(
-                                    child: CheckboxListTile(
-                                      key: ValueKey('grocery-check-${item.id}'),
-                                      // Normal two-line rows: 72px -> 62px (~14%).
-                                      // Wrapped/accessibility text can grow freely.
-                                      dense: true,
-                                      visualDensity: const VisualDensity(
-                                        vertical: -.5,
-                                      ),
-                                      controlAffinity:
-                                          ListTileControlAffinity.leading,
-                                      contentPadding: EdgeInsets.zero,
-                                      value: item.purchased,
-                                      onChanged: (value) =>
-                                          controller.setPurchased(
-                                            item.id,
-                                            value ?? false,
-                                          ),
-                                      title: Text(
-                                        item.name,
-                                        style: theme.textTheme.bodyLarge
-                                            ?.copyWith(
-                                              decoration: item.purchased
-                                                  ? TextDecoration.lineThrough
-                                                  : null,
-                                              color: item.purchased
-                                                  ? theme
-                                                        .colorScheme
-                                                        .onSurfaceVariant
-                                                  : theme.colorScheme.onSurface,
-                                            ),
-                                      ),
-                                      subtitle: Text(
-                                        item.quantityLabel.isEmpty
-                                            ? 'Custom item'
-                                            : item.quantityLabel,
-                                        style: theme.textTheme.bodySmall
-                                            ?.copyWith(
-                                              color: theme
-                                                  .colorScheme
-                                                  .onSurfaceVariant,
-                                            ),
-                                      ),
-                                    ),
-                                  ),
-                                  IconButton(
-                                    tooltip: 'Remove ${item.name}',
-                                    onPressed: () {
-                                      controller.remove(item.id);
-                                      final messenger = ScaffoldMessenger.of(
-                                        context,
-                                      );
-
-                                      final snackBarController = messenger
-                                          .showSnackBar(
-                                            SnackBar(
-                                              duration: const Duration(
-                                                seconds: 5,
-                                              ),
-                                              content: const Text(
-                                                'Grocery item removed',
-                                              ),
-                                              action: SnackBarAction(
-                                                label: 'Undo',
-                                                onPressed: () =>
-                                                    controller.restore(item),
-                                              ),
-                                            ),
-                                          );
-                                      _snackBarTimer?.cancel();
-
-                                      _snackBarTimer = Timer(
-                                        const Duration(seconds: 5),
-                                        () {
-                                          if (mounted) {
-                                            snackBarController.close();
-                                          }
-                                        },
-                                      );
-                                    },
-                                    icon: Icon(
-                                      Icons.close_rounded,
-                                      size: 20,
-                                      color: theme.colorScheme.onSurfaceVariant,
-                                    ),
-                                  ),
-                                ],
-                              ),
+                              _itemRow(context, controller, item),
                           ],
                         ),
                       ),
@@ -297,6 +283,307 @@ class _GroceryScreenState extends State<GroceryScreen> {
             );
           },
         ),
+      ),
+    );
+  }
+}
+
+const _sessionNotice = 'Changes are saved for this session only.';
+
+Widget _groceryProgress(BuildContext context, int purchased, int total) =>
+    LinearProgressIndicator(
+      value: total == 0 ? 0 : purchased / total,
+      backgroundColor: DigiGymScreenTheme.isLight(context)
+          ? DigiGymSurfaces.light.progressTrack
+          : null,
+      semanticsLabel: 'Grocery purchases: $purchased of $total items',
+      borderRadius: BorderRadius.circular(8),
+      minHeight: 5,
+    );
+
+enum _PurchaseFilter {
+  all('All'),
+  toBuy('To Buy'),
+  purchased('Purchased');
+
+  const _PurchaseFilter(this.label);
+  final String label;
+
+  bool includes(GroceryItem item) => switch (this) {
+    all => true,
+    toBuy => !item.purchased,
+    purchased => item.purchased,
+  };
+}
+
+class _DuoShoppingWorkspace extends StatefulWidget {
+  const _DuoShoppingWorkspace({
+    super.key,
+    required this.items,
+    required this.purchased,
+    required this.addItem,
+    required this.itemRow,
+  });
+
+  final List<GroceryItem> items;
+  final int purchased;
+  final Future<GroceryItem?> Function() addItem;
+  final Widget Function(GroceryItem) itemRow;
+
+  @override
+  State<_DuoShoppingWorkspace> createState() => _DuoShoppingWorkspaceState();
+}
+
+class _DuoShoppingWorkspaceState extends State<_DuoShoppingWorkspace> {
+  GroceryCategory? _category;
+  _PurchaseFilter _filter = _PurchaseFilter.all;
+
+  Future<void> _addItem() async {
+    final item = await widget.addItem();
+    if (!mounted || item == null) return;
+    setState(() {
+      if (_category != null) _category = item.category;
+      if (!_filter.includes(item)) _filter = _PurchaseFilter.all;
+    });
+  }
+
+  Widget _categoryButton(GroceryCategory? category, int count, bool selected) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final radius = BorderRadius.circular(12);
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: selected
+            ? colors.primary.withValues(alpha: .13)
+            : Colors.transparent,
+        borderRadius: radius,
+        child: InkWell(
+          key: ValueKey('duo-grocery-category-${category?.name ?? 'all'}'),
+          borderRadius: radius,
+          onTap: () => setState(() => _category = category),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      category?.label ?? 'All Items',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontWeight: selected ? FontWeight.w600 : null,
+                        color: selected ? colors.primary : colors.onSurface,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    '$count',
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: selected
+                          ? colors.primary
+                          : colors.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _overview(
+    Map<GroceryCategory, List<GroceryItem>> groups,
+    GroceryCategory? category,
+  ) {
+    final theme = Theme.of(context);
+    final secondary = theme.colorScheme.onSurfaceVariant;
+    final total = widget.items.length;
+    return DashboardGlassCard(
+      key: const ValueKey('duo-grocery-overview'),
+      padding: EdgeInsets.zero,
+      child: ListView(
+        key: const ValueKey('duo-grocery-overview-scroll'),
+        primary: false,
+        padding: const EdgeInsets.all(20),
+        children: [
+          Text(
+            'YOUR SHOPPING LIST',
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: secondary,
+              letterSpacing: 1.1,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Semantics(
+            label: '${widget.purchased} of $total items purchased',
+            excludeSemantics: true,
+            child: Wrap(
+              spacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  '${widget.purchased} / $total',
+                  key: const ValueKey('grocery-purchased-count'),
+                  style: theme.textTheme.headlineMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                Text(
+                  'items purchased',
+                  style: theme.textTheme.bodySmall?.copyWith(color: secondary),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          _groceryProgress(context, widget.purchased, total),
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            key: const ValueKey('grocery-add'),
+            style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+            onPressed: _addItem,
+            icon: const Icon(Icons.add_rounded),
+            label: const Text('Add item'),
+          ),
+          const SizedBox(height: 12),
+          const Divider(),
+          const SizedBox(height: 8),
+          Text('Categories', style: theme.textTheme.titleSmall),
+          const SizedBox(height: 8),
+          _categoryButton(null, total, category == null),
+          for (final entry in groups.entries)
+            _categoryButton(
+              entry.key,
+              entry.value.length,
+              category == entry.key,
+            ),
+          const SizedBox(height: 12),
+          Text(
+            _sessionNotice,
+            style: theme.textTheme.bodySmall?.copyWith(color: secondary),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _shoppingList(
+    Map<GroceryCategory, List<GroceryItem>> groups,
+    GroceryCategory? category,
+  ) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final shown = <GroceryCategory, List<GroceryItem>>{};
+    for (final entry in groups.entries) {
+      if (category != null && entry.key != category) continue;
+      final matching = entry.value.where(_filter.includes).toList();
+      if (matching.isNotEmpty) shown[entry.key] = matching;
+    }
+    return DashboardGlassCard(
+      key: const ValueKey('duo-grocery-list'),
+      padding: EdgeInsets.zero,
+      child: Material(
+        type: MaterialType.transparency,
+        child: ListView(
+          // A filter change starts at the top of that list. Toggling a
+          // checkbox in All keeps the same viewport and item order.
+          key: ValueKey(('duo-grocery-list-scroll', category, _filter)),
+          primary: false,
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
+          children: [
+            Semantics(
+              header: true,
+              child: Text(
+                category?.label ?? 'All Items',
+                key: const ValueKey('duo-grocery-list-heading'),
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                for (final status in _PurchaseFilter.values)
+                  ChoiceChip(
+                    key: ValueKey('duo-grocery-filter-${status.name}'),
+                    label: Text(status.label),
+                    selected: status == _filter,
+                    selectedColor: colors.primary.withValues(alpha: .13),
+                    labelStyle: theme.textTheme.labelLarge?.copyWith(
+                      color: status == _filter
+                          ? colors.primary
+                          : colors.onSurface,
+                    ),
+                    showCheckmark: false,
+                    onSelected: (_) => setState(() => _filter = status),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            if (shown.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 20),
+                child: Text(
+                  widget.items.isEmpty
+                      ? 'Your grocery list is empty. Add an item, or review your meal preferences.'
+                      : _filter == _PurchaseFilter.purchased
+                      ? 'No purchased items yet.'
+                      : 'No items left to buy.',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            for (final entry in shown.entries) ...[
+              if (category == null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12, bottom: 2),
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      entry.key.label,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+              for (final (index, item) in entry.value.indexed) ...[
+                if (index > 0) const Divider(height: 1),
+                widget.itemRow(item),
+              ],
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final groups = <GroceryCategory, List<GroceryItem>>{};
+    for (final item in widget.items) {
+      (groups[item.category] ??= []).add(item);
+    }
+    final category = groups.containsKey(_category) ? _category : null;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: DuoLayout.columnGap,
+        children: [
+          Expanded(flex: 34, child: _overview(groups, category)),
+          Expanded(flex: 66, child: _shoppingList(groups, category)),
+        ],
       ),
     );
   }
@@ -404,14 +691,14 @@ class _CustomGroceryDialogState extends State<_CustomGroceryDialog> {
         onPressed: () {
           if (!_form.currentState!.validate()) return;
           final quantity = double.tryParse(_amount.text.trim());
-          widget.controller.addCustom(
+          final item = widget.controller.addCustom(
             _name.text,
             quantity: quantity == null
                 ? null
                 : IngredientQuantity(quantity, _unit),
             category: _category,
           );
-          Navigator.pop(context);
+          Navigator.pop(context, item);
         },
         child: const Text('Add item'),
       ),

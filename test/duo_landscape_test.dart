@@ -1,5 +1,6 @@
 import 'package:digigym/models/meal.dart';
 import 'package:digigym/models/user_profile.dart';
+import 'package:digigym/screens/grocery_screen.dart';
 import 'package:digigym/screens/meal_details_screen.dart';
 import 'package:digigym/screens/meal_page.dart';
 import 'package:digigym/screens/workouts_screen.dart';
@@ -24,6 +25,7 @@ import 'live_workout_ui_test.dart'
         startWorkout,
         tapWithCountdown;
 import 'workout_theme_visual_test.dart' show loadWorkoutVisualFonts;
+import 'workouts_screen_test.dart' show swipeWorkout, verticalScrollables;
 
 const labels = ['Home', 'Workout', 'Meals', 'Groceries', 'Profile'];
 final navigation = find.byType(FloatingBottomNavigationBar);
@@ -40,6 +42,8 @@ Finder mealButton(Meal meal) =>
     find.descendant(of: mealCard(meal), matching: find.byType(InkWell));
 
 Finder named(String key) => find.byKey(ValueKey(key));
+Finder planPane(String account, String pane) =>
+    find.byKey(PageStorageKey(('duo-workout-plan', account, pane)));
 Finder destination(int index) => named('navigation-icon-$index');
 Finder destinationButton(int index) =>
     find.ancestor(of: destination(index), matching: find.byType(InkWell)).first;
@@ -150,6 +154,19 @@ void main() {
       }
 
       await visibleTap(tester, destinationButton(1));
+      final segments = named('workout-segments');
+      final pages = named('workout-pages');
+      final heading = find.text('Workout');
+      final header = tester.getRect(segments);
+      expect(header.width, 460);
+      expect(header.center.dx, tester.getCenter(pages).dx);
+      expect(tester.getBottomRight(heading).dy, lessThan(header.top));
+      expect(tester.getTopLeft(heading).dy, closeTo(20, 2));
+      expect(
+        header.top,
+        tester.getRect(named('open-workout-history')).bottom + 6,
+      );
+      expect(tester.getRect(named('workout-featured')).top, header.bottom + 24);
       expectAdjacent(
         tester,
         named('workout-featured'),
@@ -159,15 +176,38 @@ void main() {
       expect(find.text(dayHint), findsNothing);
       final scheduleTitle = tester.widget<Text>(find.text('Weekly Schedule'));
       final preview = find.text('Exercise preview');
+      final notice = named('workout-timing-notice');
+      expect(
+        tester.widget<Text>(notice).data,
+        'Estimated time includes warm-up, cool-down, and rests. Actual time may vary.',
+      );
+      expect(tester.getTopLeft(notice).dx, tester.getTopLeft(preview).dx);
+      expect(
+        tester.getTopLeft(notice).dy,
+        greaterThan(tester.getBottomRight(preview).dy),
+      );
+      expect(find.text('View all exercises'), findsNothing);
       expect(tester.widget<Text>(preview).style, scheduleTitle.style);
       expect(
         tester.getTopLeft(preview).dy,
         tester.getBottomRight(find.byType(WorkoutWeekView)).dy + 16,
       );
       expect(tester.getTopLeft(find.text('Workout')).dx, 20);
+      final scroll = Scrollable.of(tester.element(notice)).position;
+      scroll.jumpTo(scroll.maxScrollExtent);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(segments), header);
+      expect(tester.getTopLeft(pages).dy, greaterThan(header.bottom));
+      final viewport = tester.getRect(pages);
+      expect(viewport.bottom, home.innerLandscape.size.height - 34);
+      expect(
+        tester.getRect(notice).bottom,
+        lessThanOrEqualTo(viewport.bottom - 20),
+      );
 
       await visibleTap(tester, destinationButton(2));
       expect(tester.getTopLeft(find.text('Meals')).dx, 20);
+      expect(tester.getTopLeft(find.text('Meals')).dy, closeTo(20, 2));
       final meals = recommendations(tester);
       expect(
         tester.getTopLeft(mealCard(meals.first)).dx,
@@ -181,21 +221,30 @@ void main() {
 
       await visibleTap(tester, destinationButton(3));
       expect(tester.getTopLeft(find.text('Groceries')).dx, 20);
-      final categories = [
-        for (final category in GroceryCategory.values)
-          if (named('grocery-category-${category.name}').evaluate().isNotEmpty)
-            named('grocery-category-${category.name}'),
-      ];
-      expect(categories.length, greaterThanOrEqualTo(2));
-      expectAdjacent(tester, categories[0], categories[1]);
+      expect(tester.getTopLeft(find.text('Groceries')).dy, closeTo(20, 2));
+      final overview = named('duo-grocery-overview');
+      final shoppingList = named('duo-grocery-list');
+      expectAdjacent(tester, overview, shoppingList);
+      final left = tester.getRect(overview);
+      final right = tester.getRect(shoppingList);
+      expect(left.width / (left.width + right.width), closeTo(.34, .01));
+      expect(left.bottom, right.bottom);
+      expect(right.bottom, lessThan(home.innerLandscape.size.height - 34));
+      expect(find.byType(DuoCardGrid), findsNothing);
+      expect(find.text('YOUR SHOPPING LIST'), findsOneWidget);
       expect(named('grocery-add').hitTestable(), findsOneWidget);
 
       await visibleTap(tester, destinationButton(4));
       expect(tester.getTopLeft(find.text('Profile')).dx, 20);
-      expectAdjacent(
-        tester,
-        named('profile-user-card'),
-        named('profile-settings-menu'),
+      expect(tester.getTopLeft(find.text('Profile')).dy, closeTo(20, 2));
+      final identity = tester.getRect(named('profile-user-card'));
+      final menu = tester.getRect(named('profile-settings-menu'));
+      final detail = tester.getRect(named('duo-profile-detail'));
+      expect(menu.top, greaterThan(identity.bottom));
+      expect(detail.left - identity.right, closeTo(DuoLayout.columnGap, .01));
+      expect(
+        identity.width / (identity.width + detail.width),
+        closeTo(.38, .01),
       );
       final glow = find.descendant(
         of: destination(4),
@@ -220,7 +269,12 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    for (final (name, index) in [('workout', 1), ('meals', 2)]) {
+    for (final (name, index) in [
+      ('workout', 1),
+      ('meals', 2),
+      ('groceries', 3),
+      ('profile', 4),
+    ]) {
       testWidgets('Duo $name golden ${theme.name}', (tester) async {
         configureView(tester);
         home.setViewport(tester, home.innerLandscape);
@@ -252,6 +306,206 @@ void main() {
       });
     }
   }
+
+  testWidgets('Duo shopping filters categories and preserves the All order', (
+    tester,
+  ) async {
+    configureView(tester);
+    home.setViewport(tester, home.innerLandscape);
+    await home.pumpHome(tester, home.homeApi());
+    await visibleTap(tester, destinationButton(3));
+    final controller = tester
+        .widget<GroceryScreen>(find.byType(GroceryScreen))
+        .controller!;
+    final left = named('duo-grocery-overview');
+    final right = named('duo-grocery-list');
+    final heading = named('duo-grocery-list-heading');
+    final progress = named('grocery-purchased-count');
+    final initialItems = controller.items;
+    final first = initialItems.first;
+    final other = initialItems.firstWhere(
+      (item) => item.category != first.category,
+    );
+    final check = named('grocery-check-${first.id}');
+    final row = named('grocery-row-${first.id}');
+    Finder option(String category) => named('duo-grocery-category-$category');
+    Finder filter(String status) => named('duo-grocery-filter-$status');
+    String? value(Finder finder) => tester.widget<Text>(finder).data;
+
+    expect(value(heading), 'All Items');
+    expect(value(progress), '0 / ${initialItems.length}');
+    expect(
+      find.text('Changes are saved for this session only.'),
+      findsOneWidget,
+    );
+    for (final category in GroceryCategory.values) {
+      final count = initialItems
+          .where((item) => item.category == category)
+          .length;
+      if (count == 0) {
+        expect(option(category.name), findsNothing);
+      } else {
+        expect(
+          find.descendant(
+            of: option(category.name),
+            matching: find.text('$count'),
+          ),
+          findsOneWidget,
+        );
+      }
+    }
+    final before = tester.getRect(row);
+    await tester.tap(check);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(row), before);
+    expect(
+      controller.items.map((item) => item.id),
+      initialItems.map((item) => item.id),
+    );
+    expect(value(progress), '1 / ${initialItems.length}');
+    expect(
+      tester
+          .widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator))
+          .value,
+      1 / initialItems.length,
+    );
+
+    await visibleTap(tester, option(first.category.name));
+    expect(value(heading), first.category.label);
+    expect(row, findsOneWidget);
+    expect(named('grocery-row-${other.id}'), findsNothing);
+    await visibleTap(tester, filter('toBuy'));
+    expect(row, findsNothing);
+    await visibleTap(tester, filter('purchased'));
+    expect(row, findsOneWidget);
+    await visibleTap(tester, check);
+    expect(row, findsNothing);
+    expect(find.text('No purchased items yet.'), findsOneWidget);
+    expect(value(progress), '0 / ${initialItems.length}');
+
+    await visibleTap(tester, option('all'));
+    await visibleTap(tester, filter('all'));
+    final rightScroll = find.descendant(
+      of: right,
+      matching: verticalScrollables,
+    );
+    final leftScroll = find.descendant(of: left, matching: verticalScrollables);
+    final leftPosition = tester.state<ScrollableState>(leftScroll).position;
+    final startOffset = leftPosition.pixels;
+    final lastRow = named('grocery-row-${initialItems.last.id}');
+    await tester.scrollUntilVisible(lastRow, 240, scrollable: rightScroll);
+    final rightPosition = tester.state<ScrollableState>(rightScroll).position;
+    rightPosition.jumpTo(rightPosition.maxScrollExtent);
+    await tester.pumpAndSettle();
+    expect(rightPosition.pixels, greaterThan(0));
+    expect(leftPosition.pixels, startOffset);
+    expect(lastRow.hitTestable(), findsOneWidget);
+    expect(
+      tester.getRect(lastRow).bottom,
+      lessThan(tester.getRect(right).bottom),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Duo Add Item and removal use the existing session list', (
+    tester,
+  ) async {
+    configureView(tester);
+    home.setViewport(tester, home.innerLandscape);
+    await home.pumpHome(tester, home.homeApi(), mode: ThemeMode.light);
+    await visibleTap(tester, destinationButton(3));
+    final controller = tester
+        .widget<GroceryScreen>(find.byType(GroceryScreen))
+        .controller!;
+    final total = controller.items.length;
+    final category = named('duo-grocery-category-pantry');
+    final right = named('duo-grocery-list');
+    final rightScroll = find.descendant(
+      of: right,
+      matching: verticalScrollables,
+    );
+    final pantryCount = controller.items
+        .where((item) => item.category == GroceryCategory.pantry)
+        .length;
+    await visibleTap(tester, named('duo-grocery-filter-purchased'));
+    await visibleTap(tester, named('grocery-add'));
+    final dialog = find.byType(Dialog);
+    expect(find.text('Add grocery item'), findsOneWidget);
+    await tester.enterText(named('grocery-custom-name'), 'Agar flakes');
+    await tester.enterText(named('grocery-custom-quantity'), '2');
+    final submit = find.descendant(of: dialog, matching: find.text('Add item'));
+    await visibleTap(tester, submit);
+    final item = controller.items.singleWhere(
+      (item) => item.name == 'Agar flakes',
+    );
+    expect(controller.items.length, total + 1);
+    expect(
+      find.descendant(of: category, matching: find.text('${pantryCount + 1}')),
+      findsOneWidget,
+    );
+    expect(
+      tester.widget<ChoiceChip>(named('duo-grocery-filter-all')).selected,
+      isTrue,
+    );
+    await visibleTap(tester, category);
+    expect(find.text('2 items'), findsOneWidget);
+    final row = named('grocery-row-${item.id}');
+    expect(row.hitTestable(), findsOneWidget);
+    await visibleTap(tester, named('grocery-check-${item.id}'));
+    await visibleTap(tester, find.byTooltip('Remove Agar flakes'));
+    expect(controller.items.length, total);
+    expect(row, findsNothing);
+    await visibleTap(tester, find.text('Undo'));
+    expect(
+      controller.items.singleWhere((saved) => saved.id == item.id).purchased,
+      isTrue,
+    );
+
+    home.setViewport(tester, home.innerPortrait);
+    await tester.pumpAndSettle();
+    expect(right, findsNothing);
+    expect(named('grocery-summary'), findsOneWidget);
+    home.setViewport(tester, home.innerLandscape);
+    await tester.pumpAndSettle();
+    expect(rightScroll, findsOneWidget);
+    expect(controller.items.length, total + 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Duo shopping panels remain scrollable at 3x text', (
+    tester,
+  ) async {
+    configureView(tester);
+    tester.platformDispatcher.textScaleFactorTestValue = 3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    home.setViewport(tester, home.innerLandscape);
+    await home.pumpHome(tester, home.homeApi());
+    await visibleTap(tester, destinationButton(3));
+    final left = named('duo-grocery-overview');
+    final right = named('duo-grocery-list');
+    final leftScroll = find.descendant(of: left, matching: verticalScrollables);
+    final rightScroll = find.descendant(
+      of: right,
+      matching: verticalScrollables,
+    );
+    expectAdjacent(tester, left, right);
+    final sessionNotice = find.text('Changes are saved for this session only.');
+    await tester.scrollUntilVisible(sessionNotice, 220, scrollable: leftScroll);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getRect(sessionNotice).bottom,
+      lessThan(tester.getRect(left).bottom),
+    );
+    final items = tester
+        .widget<GroceryScreen>(find.byType(GroceryScreen))
+        .controller!
+        .items;
+    final last = find.byTooltip('Remove ${items.last.name}');
+    await tester.scrollUntilVisible(last, 220, scrollable: rightScroll);
+    await tester.pumpAndSettle();
+    expect(last.hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('Duo Meals shares details and keeps selection across rotation', (
     tester,
@@ -445,6 +699,7 @@ void main() {
           size: size,
           safeArea: EdgeInsets.only(right: 84, bottom: 34),
           edge: DuoNavigationEdge.right,
+          display: DuoDisplay.inner,
           occlusions: [Rect.fromLTWH(867, 0, 84, 50)],
         ),
       );
@@ -485,12 +740,49 @@ void main() {
         await tester.pumpAndSettle();
       }
 
+      Future<void> emitRegions(DuoNavigationRegions regions) => emitGeometry([
+        regions.size.width,
+        regions.size.height,
+        regions.safeArea.left,
+        regions.safeArea.top,
+        regions.safeArea.right,
+        regions.safeArea.bottom,
+        switch (regions.edge) {
+          DuoNavigationEdge.left => 1,
+          DuoNavigationEdge.right => 2,
+          null => 0,
+        },
+        regions.display == DuoDisplay.outer ? 1 : 2,
+        regions.occlusions.length,
+        for (final rect in [...regions.occlusions, ...regions.divisions]) ...[
+          rect.left,
+          rect.top,
+          rect.width,
+          rect.height,
+        ],
+      ]);
+
+      void expectNavigation(int index, {Rect? frame}) {
+        expect(navigation, findsOneWidget);
+        final control = tester.widget<FloatingBottomNavigationBar>(navigation);
+        expect(control.selectedIndex, index);
+        expect(control.vertical, frame != null);
+        if (frame != null) expect(tester.getRect(sidePill), frame);
+        expect(
+          find.descendant(
+            of: destination(index),
+            matching: named('navigation-icon-glow'),
+          ),
+          findsOneWidget,
+        );
+      }
+
       debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
       try {
         home.setViewport(tester, home.innerLandscape);
         await home.pumpHome(tester, home.homeApi(), navigationRegions: null);
         expect(sidePill, findsNothing);
-        await emitGeometry([951, 669, 0, 0, 84, 34, 2, 1, 867, 0, 84, 124]);
+        await emitRegions(home.rightRegions);
         expect(
           tester.getRect(sidePill),
           const Rect.fromLTWH(875, 375, 56, 252),
@@ -500,7 +792,8 @@ void main() {
         home.setViewport(tester, home.closedLandscape);
         await tester.pumpAndSettle();
         expect(sidePill, findsNothing);
-        await emitGeometry([678, 466, 84, 0, 0, 34, 1, 1, 0, 0, 84, 82]);
+        expect(navigation, findsNothing);
+        await emitRegions(home.leftRegions);
         expect(tester.getRect(sidePill), const Rect.fromLTWH(20, 172, 56, 252));
         expect(tester.getRect(named('grocery-summary')).left, greaterThan(84));
         expect(
@@ -513,19 +806,92 @@ void main() {
           greaterThan(84),
         );
 
-        await emitGeometry([678, 466, 84, 0, 0, 34, 1, 1, 0, 384, 84, 82]);
+        await emitGeometry([678, 466, 84, 0, 0, 34, 1, 1, 1, 0, 384, 84, 82]);
         expect(sidePill, findsNothing);
-        await emitGeometry([678, 466, 84, 0, 0, 34, 0, 0]);
+        await emitGeometry([678, 466, 84, 0, 0, 34, 0, 1, 0]);
         expect(sidePill, findsNothing);
         expect(
           tester.widget<FloatingBottomNavigationBar>(navigation).selectedIndex,
           4,
         );
+
+        // UIKit may publish first on the next pose change.
+        await emitRegions(home.outerLandscapeRightRegions);
+        expect(navigation, findsNothing);
+        home.setViewport(tester, home.closedLandscapeRight);
+        await tester.pumpAndSettle();
+        expectNavigation(4, frame: const Rect.fromLTWH(602, 124, 56, 252));
+        expect(
+          tester.getRect(named('profile-user-card')).right,
+          lessThan(tester.getRect(sidePill).left),
+        );
+
+        home.setViewport(tester, home.closed);
+        await tester.pumpAndSettle();
+        expect(navigation, findsNothing);
+        await emitRegions(home.outerPortraitRegions);
+        const portraitFrame = Rect.fromLTWH(390, 384, 56, 252);
+        expectNavigation(4, frame: portraitFrame);
+        expect(named('duo-profile-detail'), findsNothing);
+        for (var index = 0; index < labels.length; index++) {
+          final target = destinationButton(index);
+          expect(tester.getSize(target), const Size.square(48));
+          await visibleTap(tester, target);
+          expectNavigation(index, frame: portraitFrame);
+        }
+
+        home.setViewport(tester, home.innerPortrait);
+        await emitRegions(home.innerPortraitRegions);
+        expectNavigation(4);
+        expect(sidePill, findsNothing);
+        home.setViewport(tester, home.innerLandscape);
+        await emitRegions(home.rightRegions);
+        expectNavigation(4, frame: const Rect.fromLTWH(875, 375, 56, 252));
+        expect(named('duo-profile-detail'), findsOneWidget);
+        expect(tester.takeException(), isNull);
       } finally {
         debugDefaultTargetPlatformOverride = null;
       }
     },
   );
+
+  test('uses the same outer portrait offsets and clears the lower camera', () {
+    MediaQueryData query(DuoNavigationRegions regions) =>
+        MediaQueryData(size: regions.size, viewPadding: regions.safeArea);
+
+    final portrait = home.outerPortraitRegions;
+    final expanded = home.rightRegions;
+    final right = home.outerLandscapeRightRegions;
+    expect(portrait.pose, DuoPose.closedPortrait);
+    expect(home.leftRegions.pose, DuoPose.closedLandscapeUpperLeft);
+    expect(right.pose, DuoPose.closedLandscapeLowerRight);
+    expect(expanded.pose, DuoPose.expandedLandscape);
+    expect(home.innerPortraitRegions.pose, DuoPose.expandedPortrait);
+    expect(
+      home.innerPortraitRegions.pillFrame(query(home.innerPortraitRegions)),
+      isNull,
+    );
+    final closedFrame = portrait.pillFrame(query(portrait))!;
+    final expandedFrame = expanded.pillFrame(query(expanded))!;
+    expect(closedFrame.size, const Size(56, 252));
+    expect(closedFrame.size, expandedFrame.size);
+    expect(portrait.size.width - closedFrame.right, 20);
+    expect(
+      portrait.size.width - closedFrame.right,
+      expanded.size.width - expandedFrame.right,
+    );
+    expect(portrait.size.height - closedFrame.bottom, 42);
+    expect(
+      portrait.size.height - closedFrame.bottom,
+      expanded.size.height - expandedFrame.bottom,
+    );
+    final cameraFrame = right.pillFrame(query(right))!;
+    final reservation = right.occlusions.last;
+    expect(reservation.top - cameraFrame.bottom, DuoLayout.pillEdge);
+    expect(right.occlusions.any(cameraFrame.overlaps), isFalse);
+    expect(right.size.width - cameraFrame.right, 20);
+    expect(right.pillFrame(query(home.leftRegions)), isNull);
+  });
 
   test(
     'centers on UIKit status geometry or the full strip with fixed height',
@@ -539,6 +905,7 @@ void main() {
         size: Size(951, 669),
         safeArea: EdgeInsets.only(right: 84, bottom: 34),
         edge: DuoNavigationEdge.right,
+        display: DuoDisplay.inner,
         occlusions: [Rect.fromLTWH(871, 0, 80, 124)],
       );
       expect(
@@ -567,6 +934,7 @@ void main() {
         size: Size(951, 669),
         safeArea: EdgeInsets.only(right: 84, bottom: 34),
         edge: DuoNavigationEdge.right,
+        display: DuoDisplay.inner,
         occlusions: [Rect.fromLTWH(925, 12, 26, 48)],
       );
       expect(
@@ -637,6 +1005,8 @@ void main() {
         await visibleTap(tester, destinationButton(index));
         expect(find.byType(DuoCardGrid), findsNothing);
       }
+      expect(named('duo-grocery-overview'), findsNothing);
+      expect(named('grocery-summary'), findsOneWidget);
       await visibleTap(tester, destinationButton(4));
       expect(
         tester.getTopLeft(named('profile-settings-menu')).dy,
@@ -645,6 +1015,99 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  for (final (pose, viewport, regions) in [
+    ('open portrait', home.innerPortrait, home.rightRegions),
+    ('closed portrait', home.closed, home.rightRegions),
+    ('closed landscape', home.closedLandscape, home.leftRegions),
+  ]) {
+    testWidgets('Duo $pose keeps the regular Workout controls with swipes', (
+      tester,
+    ) async {
+      configureView(tester);
+      home.setViewport(tester, viewport);
+      await home.pumpHome(tester, home.homeApi(), navigationRegions: regions);
+      await visibleTap(tester, destinationButton(1));
+      expect(tester.widget<AppBar>(find.byType(AppBar)).title, isA<Text>());
+      expect(
+        tester.getSize(named('workout-segments')).width,
+        tester.getSize(named('workout-pages')).width - 40,
+      );
+      expect(find.text('View all exercises'), findsNothing);
+      await swipeWorkout(tester, forward: true);
+      expect(named('workout-featured'), findsNothing);
+      expect(find.text('Intermediate Plan'), findsOneWidget);
+      await swipeWorkout(tester, forward: false);
+      expect(named('workout-featured'), findsOneWidget);
+      expect(
+        tester.getRect(named('workout-pages')).bottom,
+        viewport.size.height,
+      );
+      await visibleTap(tester, destinationButton(3));
+      expect(named('duo-grocery-list'), findsNothing);
+      expect(named('grocery-summary'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets(
+    'expanded My Plan panes scroll independently during a live workout',
+    (tester) async {
+      configureView(tester);
+      home.setViewport(tester, home.innerLandscape);
+      final api = home.homeApi();
+      final account = api.restoredProfile!.accountId!;
+      var elapsed = Duration.zero;
+      await home.pumpHome(tester, api, workoutClock: () => elapsed);
+      await visibleTap(tester, destinationButton(1));
+      await startWorkout(tester);
+
+      // Shorten the usable viewport so the current session card also needs to
+      // scroll, without changing the verified display or the column widths.
+      tester.view.viewInsets = const FakeViewPadding(bottom: 275);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pump(const Duration(milliseconds: 32));
+      final left = planPane(account, 'overview');
+      final right = planPane(account, 'schedule');
+      ScrollPosition position(Finder pane) => tester
+          .state<ScrollableState>(
+            find.descendant(of: pane, matching: verticalScrollables),
+          )
+          .position;
+      final header = tester.getRect(named('workout-segments'));
+      final title = tester.getRect(find.text('Workout'));
+      final leftPosition = position(left);
+      final rightPosition = position(right);
+      expect(leftPosition.maxScrollExtent, greaterThan(0));
+      expect(rightPosition.maxScrollExtent, greaterThan(0));
+      await tester.drag(left, const Offset(0, -100));
+      await tester.pump(const Duration(milliseconds: 400));
+      final leftOffset = leftPosition.pixels;
+      expect(leftOffset, greaterThan(0));
+      expect(rightPosition.pixels, 0);
+      await tester.drag(right, const Offset(0, -100));
+      await tester.pump(const Duration(milliseconds: 400));
+      final rightOffset = rightPosition.pixels;
+      expect(rightOffset, greaterThan(0));
+      expect(leftPosition.pixels, closeTo(leftOffset, .01));
+      expect(tester.getRect(named('workout-segments')), header);
+      expect(tester.getRect(find.text('Workout')), title);
+
+      final session = tester
+          .widget<WorkoutsScreen>(find.byType(WorkoutsScreen))
+          .session!;
+      elapsed = const Duration(seconds: 42);
+      await swipeWorkout(tester, forward: true);
+      expect(find.byType(WorkoutWeekView), findsNothing);
+      await swipeWorkout(tester, forward: false);
+      expect(position(left).pixels, closeTo(leftOffset, 1));
+      expect(position(right).pixels, closeTo(rightOffset, 1));
+      expect(session.phase, WorkoutSessionPhase.running);
+      expect(session.elapsed, elapsed);
+      expect(api.completionCalls, 0);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('paused and overtime workouts retain their approved geometry', (
     tester,
@@ -663,7 +1126,19 @@ void main() {
     final runningBounds = controlBounds(tester);
     elapsed = const Duration(seconds: 20);
     await tapWithCountdown(tester, named('pause-resume-workout'));
-    expect(controlBounds(tester), runningBounds);
+    final pausedBounds = controlBounds(tester);
+    for (var index = 0; index < runningBounds.length; index++) {
+      final before = runningBounds[index];
+      final after = pausedBounds[index];
+      expect(after.left, closeTo(before.left, .01));
+      expect(after.top, closeTo(before.top, .01));
+      expect(after.width, closeTo(before.width, .01));
+      expect(after.height, closeTo(before.height, .01));
+    }
+    expect(session.phase, WorkoutSessionPhase.paused);
+    await swipeWorkout(tester, forward: true);
+    expect(countdown, findsNothing);
+    await swipeWorkout(tester, forward: false);
     expect(session.phase, WorkoutSessionPhase.paused);
 
     home.setViewport(tester, home.closedLandscape);
@@ -678,6 +1153,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 32));
     expect(session.elapsed - session.planned, const Duration(seconds: 20));
     expect(find.bySemanticsLabel(RegExp(r'^\+.* overtime$')), findsOneWidget);
+    await swipeWorkout(tester, forward: true);
+    expect(countdown, findsNothing);
+    elapsed += const Duration(seconds: 5);
+    await swipeWorkout(tester, forward: false);
+    expect(session.elapsed - session.planned, const Duration(seconds: 25));
 
     home.setViewport(tester, home.innerLandscape);
     await tester.pump(const Duration(milliseconds: 32));

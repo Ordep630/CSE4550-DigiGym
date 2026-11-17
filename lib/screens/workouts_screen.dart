@@ -49,6 +49,7 @@ class WorkoutsScreen extends StatefulWidget {
 
 class _WorkoutsScreenState extends State<WorkoutsScreen> {
   WorkoutView _view = WorkoutView.myPlan;
+  late final PageController _pages;
   WorkoutScheduleController? _owned;
   final _scheduleKey = GlobalKey();
   bool _restored = false;
@@ -77,20 +78,19 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
 
   @override
   void dispose() {
+    _pages.dispose();
     _owned?.dispose();
     super.dispose();
   }
 
-  void _restoreView() {
+  WorkoutView _savedView() {
     final stored = PageStorage.maybeOf(context)
         ?.readState(context, identifier: _storageKey);
-    _view = widget.focusSchedule
+    return widget.focusSchedule
         ? WorkoutView.myPlan
         : stored is WorkoutView
         ? stored
         : WorkoutView.myPlan;
-    _restored = true;
-    if (widget.focusSchedule) _focusSchedule();
   }
 
   void _focusSchedule() {
@@ -105,24 +105,30 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (!_restored) _restoreView();
+    if (_restored) return;
+    _restored = true;
+    _view = _savedView();
+    _pages = PageController(initialPage: _view.index, keepPage: false);
+    if (widget.focusSchedule) _focusSchedule();
   }
 
   @override
   void didUpdateWidget(WorkoutsScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     _bind();
-    if (oldWidget.user.accountId != widget.user.accountId ||
-        oldWidget.user.email != widget.user.email) {
-      _restoreView();
-    }
-    if (widget.focusSchedule && !oldWidget.focusSchedule) {
-      _view = WorkoutView.myPlan;
-      _focusSchedule();
+    final accountChanged =
+        oldWidget.user.accountId != widget.user.accountId ||
+        oldWidget.user.email != widget.user.email;
+    final focusChanged = widget.focusSchedule && !oldWidget.focusSchedule;
+    if (accountChanged || focusChanged) {
+      _view = _savedView();
+      if (_pages.hasClients) _pages.jumpToPage(_view.index);
+      if (widget.focusSchedule) _focusSchedule();
     }
   }
 
-  void _select(WorkoutView view) {
+  void _pageChanged(int index) {
+    final view = WorkoutView.values[index];
     if (_view == view) return;
     setState(() => _view = view);
     PageStorage.maybeOf(context)
@@ -171,6 +177,7 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
     final level = Text(
       '${widget.user.fitnessLevel} Plan',
       style: theme.textTheme.bodyMedium?.copyWith(
+        fontWeight: FontWeight.w600,
         color: theme.brightness == Brightness.light
             ? widget.user.fitnessLevel.trim().toLowerCase() == 'intermediate'
                   ? DigiGymWorkoutTheme.intermediatePlanAccent
@@ -184,177 +191,257 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
       style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
     );
     Widget noTime() => WorkoutOverview(plan: plan, onViewExercises: () {});
+    final expandedDuo = DuoLayout.hasExpandedLandscape(context);
+    final timingNotice = Text(
+      'Estimated time includes warm-up, cool-down, and rests. Actual time may vary.',
+      key: const ValueKey('workout-timing-notice'),
+      style: theme.textTheme.bodySmall?.copyWith(
+        color: theme.colorScheme.onSurfaceVariant,
+      ),
+    );
+    final header = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (historyWidth == null)
+          level
+        else
+          Row(
+            children: [
+              Expanded(child: level),
+              SizedBox(
+                width: historyWidth,
+                child: Tooltip(
+                  message: 'Workout History',
+                  child: TextButton(
+                    key: const ValueKey('open-workout-history'),
+                    onPressed: _openHistory,
+                    child: const FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('History'),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        SizedBox(height: expandedDuo ? 6 : 18),
+        Align(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: expandedDuo
+                  ? math.max(
+                      460.0,
+                      MediaQuery.textScalerOf(context).scale(12) * 25,
+                    )
+                  : double.infinity,
+            ),
+            child: _WorkoutSegments(
+              key: const ValueKey('workout-segments'),
+              selected: _view,
+              onSelected: (view) => _pages.jumpToPage(view.index),
+            ),
+          ),
+        ),
+        SizedBox(height: expandedDuo ? 24 : 20),
+      ],
+    );
+    const gutter = 20.0;
+    const scheduleMin = 310.0;
+    final overviewMin = math.max(
+      380.0,
+      WorkoutOverview.minimumCountdownCardWidth(context),
+    );
+    final account = widget.user.accountId ?? widget.user.email;
+    final overview = WorkoutOverview(
+      plan: plan,
+      session: widget.session,
+      startPreference: widget.startPreference,
+      onViewExercises: () => _openExercises(plan, offersWalkthrough: true),
+    );
+    final planner = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        WorkoutWeekView(
+          key: _scheduleKey,
+          user: widget.user,
+          controller: _schedule,
+          clock: widget.clock,
+          showDayHint: !duoLandscape,
+        ),
+        if (plan.exercises.isNotEmpty) ...[
+          SizedBox(height: duoLandscape ? 16 : 20),
+          if (duoLandscape)
+            Text(
+              'Exercise preview',
+              style: WeeklyWorkoutSchedule.headingStyle(theme),
+            )
+          else
+            heading('Exercise preview'),
+          const SizedBox(height: 12),
+          WorkoutExerciseList(plan: plan, limit: 3),
+        ],
+        if (expandedDuo) timingNotice,
+      ],
+    );
+
+    Widget pane(String name, Widget content) => SingleChildScrollView(
+      key: PageStorageKey(('duo-workout-plan', account, name)),
+      primary: false,
+      // PageView clips both panes to the shared vertical viewport.
+      clipBehavior: Clip.none,
+      padding: const EdgeInsets.only(bottom: gutter),
+      child: content,
+    );
+
+    Widget planColumns({bool independent = false}) => DuoColumns(
+      firstMin: overviewMin,
+      secondMin: scheduleMin,
+      firstFraction: .55,
+      first: independent ? pane('overview', overview) : overview,
+      second: independent ? pane('schedule', planner) : planner,
+    );
+
+    Widget section(WorkoutView view) => switch (view) {
+      WorkoutView.myPlan => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          planColumns(),
+          if (!expandedDuo) ...[const SizedBox(height: 12), timingNotice],
+        ],
+      ),
+      WorkoutView.exercises =>
+        plan.exercises.isEmpty
+            ? noTime()
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  heading(plan.title),
+                  const SizedBox(height: 8),
+                  Text(
+                    '${plan.exercises.length} exercises · Estimated ${plan.durationMinutes} min',
+                  ),
+                  const SizedBox(height: 16),
+                  WorkoutExerciseList(plan: plan),
+                ],
+              ),
+      WorkoutView.moreWorkouts => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          heading('More workouts for you'),
+          const SizedBox(height: 8),
+          const Text(
+            'Browse alternatives for your saved goal, level and available time. Viewing one does not replace your primary plan.',
+          ),
+          const SizedBox(height: 16),
+          if (alternatives.isEmpty) noTime(),
+          for (var i = 0; i < alternatives.length; i++)
+            WorkoutGlassCard(
+              key: ValueKey('workout-library-plan-$i'),
+              margin: const EdgeInsets.only(bottom: 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    alternatives[i].title,
+                    style: theme.textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Estimated ${alternatives[i].durationMinutes} min · ${alternatives[i].exercises.length} exercises',
+                  ),
+                  const SizedBox(height: 8),
+                  Text(alternatives[i].description),
+                  const SizedBox(height: 12),
+                  OutlinedButton(
+                    key: ValueKey('workout-library-exercises-$i'),
+                    onPressed: () => _openExercises(alternatives[i]),
+                    child: const Text('View Workout'),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    };
+    Widget singleColumnPage(BuildContext context, WorkoutView view) => ListView(
+      key: PageStorageKey(('workout-scroll', account, view)),
+      padding: EdgeInsets.fromLTRB(
+        gutter,
+        0,
+        gutter,
+        gutter + MediaQuery.paddingOf(context).bottom,
+      ),
+      children: [if (!expandedDuo) header, section(view)],
+    );
+
+    final pages = PageView.builder(
+      key: const ValueKey('workout-pages'),
+      controller: _pages,
+      onPageChanged: _pageChanged,
+      itemCount: WorkoutView.values.length,
+      itemBuilder: (context, index) {
+        final view = WorkoutView.values[index];
+        return ExcludeSemantics(
+          excluding: view != _view,
+          child: ExcludeFocus(
+            excluding: view != _view,
+            child: expandedDuo && view == WorkoutView.myPlan
+                ? LayoutBuilder(
+                    builder: (context, constraints) {
+                      // Keep the existing stacked fallback when the countdown
+                      // and schedule cannot fit in two usable columns.
+                      final fits = DuoLayout.fitsColumns(
+                        context,
+                        constraints.maxWidth - 2 * gutter,
+                        firstMin: overviewMin,
+                        secondMin: scheduleMin,
+                      );
+                      return fits
+                          ? Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: gutter,
+                              ),
+                              child: planColumns(independent: true),
+                            )
+                          : singleColumnPage(context, view);
+                    },
+                  )
+                : singleColumnPage(context, view),
+          ),
+        );
+      },
+    );
     return Theme(
       data: theme,
-      child: AnimatedBuilder(
-        animation: _schedule,
-        builder: (context, _) => Scaffold(
-          backgroundColor: Colors.transparent,
-          appBar: workoutAppBar(
-            context,
-            title: 'Workout',
-            large: true,
-            centerTitle: duoLandscape ? false : null,
-            theme: theme,
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: workoutAppBar(
+          context,
+          title: 'Workout',
+          large: true,
+          lowerOnExpandedDuo: true,
+          centerTitle: duoLandscape ? false : null,
+          theme: theme,
+        ),
+        body: SafeArea(
+          top: false,
+          bottom: expandedDuo,
+          minimum: EdgeInsets.only(
+            bottom: expandedDuo
+                ? MediaQuery.systemGestureInsetsOf(context).bottom
+                : 0,
           ),
-          body: SafeArea(
-            top: false,
-            bottom: false,
-            child: ListView(
-              key: PageStorageKey((
-                'workout-scroll',
-                widget.user.accountId ?? widget.user.email,
-                _view,
-              )),
-              padding: EdgeInsets.fromLTRB(
-                20,
-                0,
-                20,
-                20 + MediaQuery.paddingOf(context).bottom,
-              ),
-              children: [
-                if (historyWidth == null)
-                  level
-                else
-                  Row(
-                    children: [
-                      Expanded(child: level),
-                      SizedBox(
-                        width: historyWidth,
-                        child: Tooltip(
-                          message: 'Workout History',
-                          child: TextButton(
-                            key: const ValueKey('open-workout-history'),
-                            onPressed: _openHistory,
-                            child: const FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text('History'),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                const SizedBox(height: 18),
-                _WorkoutSegments(selected: _view, onSelected: _select),
-                const SizedBox(height: 20),
-                switch (_view) {
-                  WorkoutView.myPlan => Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      DuoColumns(
-                        firstMin: math.max(
-                          380,
-                          WorkoutOverview.minimumCountdownCardWidth(context),
-                        ),
-                        secondMin: 310,
-                        firstFraction: .55,
-                        first: WorkoutOverview(
-                          plan: plan,
-                          session: widget.session,
-                          startPreference: widget.startPreference,
-                          onViewExercises: () =>
-                              _openExercises(plan, offersWalkthrough: true),
-                        ),
-                        second: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            WorkoutWeekView(
-                              key: _scheduleKey,
-                              user: widget.user,
-                              controller: _schedule,
-                              clock: widget.clock,
-                              showDayHint: !duoLandscape,
-                            ),
-                            if (plan.exercises.isNotEmpty) ...[
-                              SizedBox(height: duoLandscape ? 16 : 20),
-                              if (duoLandscape)
-                                Text(
-                                  'Exercise preview',
-                                  style: WeeklyWorkoutSchedule.headingStyle(
-                                    theme,
-                                  ),
-                                )
-                              else
-                                heading('Exercise preview'),
-                              const SizedBox(height: 12),
-                              WorkoutExerciseList(plan: plan, limit: 3),
-                              OutlinedButton(
-                                key: const ValueKey('workout-preview-all'),
-                                onPressed: () => _openExercises(plan),
-                                child: const Text('View all exercises'),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        'Estimates include a 2-minute warm-up, 1-minute cool-down, set rests and transitions. Your pace may vary.',
-                        key: const ValueKey('workout-timing-notice'),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                  WorkoutView.exercises =>
-                    plan.exercises.isEmpty
-                        ? noTime()
-                        : Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              heading(plan.title),
-                              const SizedBox(height: 8),
-                              Text(
-                                '${plan.exercises.length} exercises · Estimated ${plan.durationMinutes} min',
-                              ),
-                              const SizedBox(height: 16),
-                              WorkoutExerciseList(plan: plan),
-                            ],
-                          ),
-                  WorkoutView.moreWorkouts => Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      heading('More workouts for you'),
-                      const SizedBox(height: 8),
-                      const Text(
-                        'Browse alternatives for your saved goal, level and available time. Viewing one does not replace your primary plan.',
-                      ),
-                      const SizedBox(height: 16),
-                      if (alternatives.isEmpty) noTime(),
-                      for (var i = 0; i < alternatives.length; i++)
-                        WorkoutGlassCard(
-                          key: ValueKey('workout-library-plan-$i'),
-                          margin: const EdgeInsets.only(bottom: 12),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Text(
-                                alternatives[i].title,
-                                style: theme.textTheme.titleLarge,
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                'Estimated ${alternatives[i].durationMinutes} min · ${alternatives[i].exercises.length} exercises',
-                              ),
-                              const SizedBox(height: 8),
-                              Text(alternatives[i].description),
-                              const SizedBox(height: 12),
-                              OutlinedButton(
-                                key: ValueKey('workout-library-exercises-$i'),
-                                onPressed: () =>
-                                    _openExercises(alternatives[i]),
-                                child: const Text('View Workout'),
-                              ),
-                            ],
-                          ),
-                        ),
-                    ],
-                  ),
-                },
-              ],
-            ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Keep the expanded controls outside the clipped scroll viewport.
+              if (expandedDuo)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: header,
+                ),
+              Expanded(child: pages),
+            ],
           ),
         ),
       ),
@@ -365,7 +452,11 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
 class _WorkoutSegments extends StatelessWidget {
   final WorkoutView selected;
   final ValueChanged<WorkoutView> onSelected;
-  const _WorkoutSegments({required this.selected, required this.onSelected});
+  const _WorkoutSegments({
+    super.key,
+    required this.selected,
+    required this.onSelected,
+  });
 
   @override
   Widget build(BuildContext context) {

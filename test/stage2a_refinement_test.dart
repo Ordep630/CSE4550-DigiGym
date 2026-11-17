@@ -145,7 +145,7 @@ void main() {
   );
 
   testWidgets(
-    'approved light orange changes only Intermediate Plan and retains dark semantics',
+    'semibold plan labels retain the approved Light and Dark colors',
     (tester) async {
       for (final light in [false, true]) {
         for (final level in ['Intermediate', 'Beginner', 'Advanced']) {
@@ -163,7 +163,7 @@ void main() {
           expect(label.style!.color, expected);
           expect(label.style!.fontFamily, DigiGymDashboardTheme.textFont);
           expect(label.style!.fontSize, 14);
-          expect(label.style!.fontWeight, FontWeight.w400);
+          expect(label.style!.fontWeight, FontWeight.w600);
           expect(tester.takeException(), isNull);
         }
       }

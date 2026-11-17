@@ -24,19 +24,31 @@ enum DeviceLayoutProfile {
 
 enum DuoNavigationEdge { left, right }
 
+enum DuoDisplay { outer, inner }
+
+enum DuoPose {
+  closedPortrait,
+  closedLandscapeUpperLeft,
+  closedLandscapeLowerRight,
+  expandedLandscape,
+  expandedPortrait,
+}
+
 /// UIKit geometry in logical points relative to the full Flutter view.
 class DuoNavigationRegions {
   const DuoNavigationRegions({
     required this.size,
     required this.safeArea,
     required this.edge,
+    required this.display,
     required this.occlusions,
     this.divisions = const [],
   });
 
   final Size size;
   final EdgeInsets safeArea;
-  final DuoNavigationEdge edge;
+  final DuoNavigationEdge? edge;
+  final DuoDisplay display;
   final List<Rect> occlusions;
   final List<Rect> divisions;
 
@@ -46,7 +58,7 @@ class DuoNavigationRegions {
           .map(_decode);
 
   static DuoNavigationRegions? _decode(Object? event) {
-    const headerLength = 8;
+    const headerLength = 9;
     if (event is! List ||
         event.length < headerLength ||
         (event.length - headerLength) % 4 != 0 ||
@@ -60,9 +72,15 @@ class DuoNavigationRegions {
       2 => DuoNavigationEdge.right,
       _ => null,
     };
-    final occlusionCount = values[7];
+    final display = switch (point(7)) {
+      1 => DuoDisplay.outer,
+      2 => DuoDisplay.inner,
+      _ => null,
+    };
+    final occlusionCount = values[8];
     final rectangleCount = (values.length - headerLength) ~/ 4;
-    if (edge == null ||
+    if ((edge == null && point(6) != 0) ||
+        display == null ||
         values.take(6).any((value) => value < 0) ||
         occlusionCount < 0 ||
         occlusionCount > rectangleCount ||
@@ -78,17 +96,40 @@ class DuoNavigationRegions {
       size: Size(point(0), point(1)),
       safeArea: EdgeInsets.fromLTRB(point(2), point(3), point(4), point(5)),
       edge: edge,
+      display: display,
       occlusions: rects.take(occlusionCount.toInt()).toList(),
       divisions: rects.skip(occlusionCount.toInt()).toList(),
     );
   }
 
+  DuoPose? get pose => switch ((display, size.width > size.height, edge)) {
+    (DuoDisplay.outer, false, DuoNavigationEdge.right) =>
+      DuoPose.closedPortrait,
+    (DuoDisplay.outer, true, DuoNavigationEdge.left) =>
+      DuoPose.closedLandscapeUpperLeft,
+    (DuoDisplay.outer, true, DuoNavigationEdge.right) =>
+      DuoPose.closedLandscapeLowerRight,
+    (
+      DuoDisplay.inner,
+      true,
+      DuoNavigationEdge.left || DuoNavigationEdge.right,
+    ) =>
+      DuoPose.expandedLandscape,
+    (DuoDisplay.inner, false, _) => DuoPose.expandedPortrait,
+    _ => null,
+  };
+
+  // Flutter and UIKit can deliver rotation updates in different frames.
+  bool matches(MediaQueryData viewport) =>
+      (size.width - viewport.size.width).abs() <= .01 &&
+      (size.height - viewport.size.height).abs() <= .01 &&
+      safeArea == viewport.viewPadding;
+
   Rect? pillFrame(MediaQueryData viewport) {
-    // Flutter and UIKit can deliver rotation updates in different frames.
-    if (viewport.orientation != Orientation.landscape ||
-        (size.width - viewport.size.width).abs() > .01 ||
-        (size.height - viewport.size.height).abs() > .01 ||
-        safeArea != viewport.viewPadding) {
+    final currentPose = pose;
+    if (!matches(viewport) ||
+        currentPose == null ||
+        currentPose == DuoPose.expandedPortrait) {
       return null;
     }
 
@@ -129,13 +170,28 @@ class DuoNavigationRegions {
     final centerX = column.center.dx + (isLeft ? opticalInset : -opticalInset);
 
     final gestures = viewport.systemGestureInsets;
-    final bottom =
+    var bottom =
         size.height -
         math.max(
           math.max(viewport.viewInsets.bottom, safeArea.bottom),
           gestures.bottom,
         ) -
         margin;
+    if (currentPose == DuoPose.closedLandscapeLowerRight) {
+      // The outer camera and system controls reserve the bottom of the rail
+      // in this rotation. Use the upper edge of the reported reservation.
+      final lowerRail = Rect.fromLTRB(
+        centerX - width / 2,
+        size.height / 2,
+        centerX + width / 2,
+        size.height,
+      );
+      final reservations = occlusions.where(lowerRail.overlaps);
+      if (reservations.isEmpty) return null;
+      for (final reservation in reservations) {
+        bottom = math.min(bottom, reservation.top - margin);
+      }
+    }
     final frame = Rect.fromLTWH(
       centerX - width / 2,
       bottom - height,
@@ -159,6 +215,7 @@ class DuoLayout extends InheritedWidget {
   const DuoLayout({
     super.key,
     required this.sideNavigation,
+    this.expandedLandscape = false,
     required super.child,
   });
 
@@ -169,11 +226,23 @@ class DuoLayout extends InheritedWidget {
   static const pillHeight = 5 * destinationHeight + 2 * pillVerticalPadding;
   static const columnGap = 20.0;
 
+  /// The existing landscape content layouts are used in the approved poses.
+  /// A new outer-display rail can coexist with the compact page layouts.
   final bool sideNavigation;
+  final bool expandedLandscape;
 
   static bool hasSideNavigation(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<DuoLayout>()?.sideNavigation ??
       false;
+
+  static bool hasExpandedLandscape(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<DuoLayout>()
+          ?.expandedLandscape ??
+      false;
+
+  static bool isExpandedLandscapeSize(Size size) =>
+      size.width >= 840 && size.height >= 560 && size.width > size.height;
 
   static bool fitsColumns(
     BuildContext context,
@@ -187,7 +256,8 @@ class DuoLayout extends InheritedWidget {
 
   @override
   bool updateShouldNotify(DuoLayout oldWidget) =>
-      sideNavigation != oldWidget.sideNavigation;
+      sideNavigation != oldWidget.sideNavigation ||
+      expandedLandscape != oldWidget.expandedLandscape;
 }
 
 /// Keeps both sections mounted when the window switches between layouts.

@@ -6,12 +6,17 @@ import '../widgets/profile_components.dart';
 class ComingSoonScreen extends StatelessWidget {
   static const illustrationAsset = 'assets/images/digigym_coming_soon.png';
   final String feature;
+  final bool embedded;
 
-  const ComingSoonScreen({super.key, required this.feature});
+  const ComingSoonScreen({
+    super.key,
+    required this.feature,
+    this.embedded = false,
+  });
 
   @override
-  Widget build(BuildContext context) => ProfileDestinationScaffold(
-    child: Semantics(
+  Widget build(BuildContext context) {
+    final illustration = Semantics(
       label: '$feature. Coming soon.',
       image: true,
       excludeSemantics: true,
@@ -28,6 +33,9 @@ class ComingSoonScreen extends StatelessWidget {
           ),
         ),
       ),
-    ),
-  );
+    );
+    return embedded
+        ? illustration
+        : ProfileDestinationScaffold(child: illustration);
+  }
 }

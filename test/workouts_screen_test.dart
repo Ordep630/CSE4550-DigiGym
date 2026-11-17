@@ -88,25 +88,44 @@ Future<void> tab(WidgetTester tester, String name) async {
   await tester.pumpAndSettle();
 }
 
+final verticalScrollables = find.byWidgetPredicate(
+  (widget) =>
+      widget is Scrollable &&
+      axisDirectionToAxis(widget.axisDirection) == Axis.vertical,
+  description: 'vertical scrollables',
+);
+
+Future<void> swipeWorkout(WidgetTester tester, {required bool forward}) async {
+  final viewport = tester.getRect(find.byKey(const ValueKey('workout-pages')));
+  await tester.flingFrom(
+    Offset(
+      viewport.left + viewport.width * (forward ? .85 : .15),
+      viewport.top + viewport.height * .2,
+    ),
+    Offset(viewport.width * (forward ? -.7 : .7), 0),
+    700,
+  );
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 400));
+  await tester.pump(const Duration(milliseconds: 400));
+}
+
 Future<void> activate(WidgetTester tester, String key) async {
   final target = find.byKey(ValueKey(key));
   if (target.evaluate().isEmpty) {
-    tester
-        .state<ScrollableState>(find.byType(Scrollable).first)
-        .position
-        .jumpTo(0);
+    tester.state<ScrollableState>(verticalScrollables.first).position.jumpTo(0);
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
       target,
       100,
-      scrollable: find.byType(Scrollable).first,
+      scrollable: verticalScrollables.first,
     );
   }
   await tester.ensureVisible(target);
   await tester.pumpAndSettle();
   // At 3x a quick-action card can exceed the exposed area above the pill.
   // Tap its visible portion, as a user would, rather than its obscured center.
-  final viewport = tester.getRect(find.byType(Scrollable).first);
+  final viewport = tester.getRect(verticalScrollables.first);
   final navigation = find.byType(FloatingBottomNavigationBar);
   final bottom = navigation.evaluate().isEmpty
       ? viewport.bottom
@@ -318,6 +337,81 @@ void main() {
   );
 
   testWidgets(
+    'horizontal swipes and taps share selection and preserve vertical scroll',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      await start(tester);
+      void expectSelected(String view) {
+        final control = find
+            .ancestor(
+              of: find.byKey(ValueKey('workout-view-$view')),
+              matching: find.byType(Semantics),
+            )
+            .first;
+        expect(tester.widget<Semantics>(control).properties.selected, isTrue);
+      }
+
+      final level = tester.widget<Text>(find.text('Intermediate Plan'));
+      expect(level.style?.fontWeight, FontWeight.w600);
+      final page = find.byKey(const ValueKey('workout-pages'));
+      final segments = find.byKey(const ValueKey('workout-segments'));
+      expect(tester.getSize(segments).width, tester.getSize(page).width - 40);
+      expect(find.text('View all exercises'), findsNothing);
+      expect(
+        find.text(
+          'Estimated time includes warm-up, cool-down, and rests. Actual time may vary.',
+        ),
+        findsOneWidget,
+      );
+      final exercisesLabel = tester.element(find.text('Exercises'));
+      Focus.of(exercisesLabel).requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expectSelected('exercises');
+      await activate(tester, 'workout-view-myPlan');
+      await swipeWorkout(tester, forward: false);
+      expectSelected('myPlan');
+      await tester.drag(page, const Offset(0, -145));
+      await tester.pumpAndSettle();
+      final offset = tester
+          .state<ScrollableState>(verticalScrollables.first)
+          .position
+          .pixels;
+      expect(offset, greaterThan(0));
+      expect(find.byKey(const ValueKey('workout-featured')), findsOneWidget);
+
+      await swipeWorkout(tester, forward: true);
+      expectSelected('exercises');
+      expect(find.byType(WorkoutExerciseList), findsOneWidget);
+      final first = find.byKey(const PageStorageKey('exercise-0'));
+      await tester.tap(first);
+      await tester.pumpAndSettle();
+      expect(find.text('How to perform'), findsOneWidget);
+
+      await swipeWorkout(tester, forward: true);
+      expectSelected('moreWorkouts');
+      expect(find.text('More workouts for you'), findsOneWidget);
+      await swipeWorkout(tester, forward: true);
+      expectSelected('moreWorkouts');
+      await swipeWorkout(tester, forward: false);
+      expectSelected('exercises');
+      expect(find.text('How to perform'), findsOneWidget);
+      await activate(tester, 'workout-view-myPlan');
+      final position = tester
+          .state<ScrollableState>(verticalScrollables.first)
+          .position;
+      expect(position.pixels, closeTo(offset, 1));
+      position.jumpTo(0);
+      await tester.pumpAndSettle();
+      expectSelected('myPlan');
+    },
+  );
+
+  testWidgets(
     'three views retain selection and use updated profile recommendations',
     (tester) async {
       final controller = await schedule();
@@ -369,12 +463,11 @@ void main() {
   );
 
   testWidgets(
-    'View Plan preview and browse-only alternatives open correct exercise details',
+    'View Plan and browse-only alternatives open correct exercise details',
     (tester) async {
       await start(tester);
       for (final action in [
         'workout-featured-exercises',
-        'workout-preview-all',
         'workout-library-exercises-0',
       ]) {
         if (action == 'workout-library-exercises-0') {
@@ -763,7 +856,7 @@ void main() {
               reason: '$view $width / $scale',
             );
             final scroll = tester.state<ScrollableState>(
-              find.byType(Scrollable).first,
+              verticalScrollables.first,
             );
             scroll.position.jumpTo(scroll.position.maxScrollExtent);
             await tester.pumpAndSettle();
@@ -796,14 +889,30 @@ void main() {
           );
           await tester.tap(find.byKey(const ValueKey('schedule-cancel')));
           await tester.pumpAndSettle();
-          await activate(tester, 'workout-preview-all');
+          await activate(tester, 'workout-featured-exercises');
           expectTitleFits(tester, 'Exercises');
-          await tester.tap(find.text('Push Ups'));
-          await tester.pumpAndSettle();
-          expect(
-            find.textContaining('lower your chest under control.'),
-            findsOneWidget,
+          final pushUps = find.text('Push Ups');
+          await tester.scrollUntilVisible(
+            pushUps,
+            100,
+            scrollable: verticalScrollables.first,
           );
+          await Scrollable.ensureVisible(
+            tester.element(pushUps),
+            alignment: .2,
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(pushUps);
+          await tester.pumpAndSettle();
+          final instructions = find.textContaining(
+            'lower your chest under control.',
+          );
+          await tester.scrollUntilVisible(
+            instructions,
+            100,
+            scrollable: verticalScrollables.first,
+          );
+          expect(instructions, findsOneWidget);
           expect(tester.takeException(), isNull);
           await tester.pageBack();
           await tester.pumpAndSettle();
