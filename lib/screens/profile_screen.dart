@@ -246,6 +246,11 @@ class _ProfilePageState extends State<ProfilePage> {
     ThemeData theme,
     VoidCallback? onDetails,
   ) => ProfileUpperLighting(
+    // The tab shell already supplies Workout's shared page backdrop. This
+    // broad card shadow was tinting the surrounding Duo page green.
+    enabled:
+        DuoLayout.poseOf(context) == null ||
+        DigiGymScreenTheme.isLight(context),
     child: DashboardGlassCard(
       key: const ValueKey('profile-user-card'),
       padding: EdgeInsets.zero,
@@ -361,15 +366,8 @@ class _ProfilePageState extends State<ProfilePage> {
 
   Widget _logoutCard(ThemeData theme, {bool embedded = false}) {
     final reset = widget.onResetDemo;
-    if (reset != null) {
-      return DemoResetCard(
-        onReset: reset,
-        compact: embedded,
-        resetting: widget.demoResetting,
-      );
-    }
     final light = theme.brightness == Brightness.light;
-    return DashboardGlassCard(
+    final card = DashboardGlassCard(
       padding: EdgeInsets.zero,
       child: ProfileMenuRow(
         key: const ValueKey('profile-logout'),
@@ -383,6 +381,19 @@ class _ProfilePageState extends State<ProfilePage> {
             ? null
             : logout,
       ),
+    );
+    if (reset == null) return card;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DemoResetCard(
+          onReset: reset,
+          compact: embedded,
+          resetting: widget.demoResetting,
+        ),
+        const SizedBox(height: 12),
+        card,
+      ],
     );
   }
 
@@ -537,7 +548,10 @@ class _ProfilePageState extends State<ProfilePage> {
           title: 'Profile',
           large: true,
           lowerOnExpandedDuo: true,
-          centerTitle: expanded || DuoLayout.hasSideNavigation(context)
+          centerTitle:
+              expanded ||
+                  DuoLayout.hasSideNavigation(context) ||
+                  DuoLayout.usesCompactTitles(context)
               ? false
               : null,
           theme: theme,

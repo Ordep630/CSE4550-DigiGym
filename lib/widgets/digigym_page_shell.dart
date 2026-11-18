@@ -7,8 +7,13 @@ import 'digigym_atmospheric_background.dart';
 /// Scoped page styling; applying it never changes sibling routes or main tabs.
 class DigiGymPageShell extends StatelessWidget {
   final Widget child;
+  final bool bottomSafeArea;
 
-  const DigiGymPageShell({super.key, required this.child});
+  const DigiGymPageShell({
+    super.key,
+    required this.child,
+    this.bottomSafeArea = true,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -22,7 +27,7 @@ class DigiGymPageShell extends StatelessWidget {
         child: DigiGymAtmosphericBackground(
           child: Scaffold(
             backgroundColor: Colors.transparent,
-            body: SafeArea(child: child),
+            body: SafeArea(bottom: bottomSafeArea, child: child),
           ),
         ),
       ),

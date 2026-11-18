@@ -135,7 +135,11 @@ class _GroceryScreenState extends State<GroceryScreen> {
         title: 'Groceries',
         large: true,
         lowerOnExpandedDuo: true,
-        centerTitle: DuoLayout.hasSideNavigation(context) ? false : null,
+        centerTitle:
+            DuoLayout.hasSideNavigation(context) ||
+                DuoLayout.usesCompactTitles(context)
+            ? false
+            : null,
       ),
       body: SafeArea(
         top: false,

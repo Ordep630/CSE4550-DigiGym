@@ -434,7 +434,9 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
           title: 'Workout',
           large: true,
           lowerOnExpandedDuo: true,
-          centerTitle: duoLandscape ? false : null,
+          centerTitle: duoLandscape || DuoLayout.usesCompactTitles(context)
+              ? false
+              : null,
           theme: theme,
         ),
         body: SafeArea(

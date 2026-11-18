@@ -100,12 +100,14 @@ BoxDecoration digiGymFieldSurface(BuildContext context) =>
 class DigiGymGlassField extends StatelessWidget {
   final Widget child;
   final bool alignLightSurface;
+  final bool alignSurface;
   final double radius;
 
   const DigiGymGlassField({
     super.key,
     required this.child,
     this.alignLightSurface = false,
+    this.alignSurface = false,
     this.radius = 28,
   });
 
@@ -117,7 +119,9 @@ class DigiGymGlassField extends StatelessWidget {
           borderRadius: BorderRadius.circular(radius),
           child: BackdropFilter(
             filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-            child: alignLightSurface && DigiGymScreenTheme.isLight(context)
+            child:
+                alignSurface ||
+                    (alignLightSurface && DigiGymScreenTheme.isLight(context))
                 ? const SizedBox.expand()
                 : DecoratedBox(decoration: digiGymFieldSurface(context)),
           ),
@@ -175,10 +179,12 @@ OutlineInputBorder digiGymFieldOutline(
   required double radius,
   required Color color,
   required bool alignLightSurface,
+  bool alignSurface = false,
 }) {
   final corners = BorderRadius.circular(radius);
   final side = BorderSide(color: color);
-  final gradient = alignLightSurface && DigiGymScreenTheme.isLight(context)
+  final gradient =
+      alignSurface || (alignLightSurface && DigiGymScreenTheme.isLight(context))
       ? digiGymFieldSurface(context).gradient
       : null;
   return gradient == null

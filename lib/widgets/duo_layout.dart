@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -217,6 +218,7 @@ class DuoLayout extends InheritedWidget {
     required this.sideNavigation,
     this.expandedLandscape = false,
     this.pose,
+    this.navigationRegions,
     required super.child,
   });
 
@@ -232,9 +234,24 @@ class DuoLayout extends InheritedWidget {
   final bool sideNavigation;
   final bool expandedLandscape;
   final DuoPose? pose;
+  final DuoNavigationRegions? navigationRegions;
 
   static DuoPose? poseOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<DuoLayout>()?.pose;
+
+  static DuoNavigationRegions? regionsOf(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<DuoLayout>()
+      ?.navigationRegions;
+
+  static bool isOuterDisplay(BuildContext context) => switch (poseOf(context)) {
+    DuoPose.closedPortrait ||
+    DuoPose.closedLandscapeUpperLeft ||
+    DuoPose.closedLandscapeLowerRight => true,
+    _ => false,
+  };
+
+  static bool usesCompactTitles(BuildContext context) =>
+      isOuterDisplay(context) || poseOf(context) == DuoPose.expandedPortrait;
 
   static bool hasSideNavigation(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<DuoLayout>()?.sideNavigation ??
@@ -263,7 +280,92 @@ class DuoLayout extends InheritedWidget {
   bool updateShouldNotify(DuoLayout oldWidget) =>
       sideNavigation != oldWidget.sideNavigation ||
       expandedLandscape != oldWidget.expandedLandscape ||
-      pose != oldWidget.pose;
+      pose != oldWidget.pose ||
+      navigationRegions != oldWidget.navigationRegions;
+}
+
+/// Shares verified native geometry across routes without replacing its stream
+/// during login/logout. Demo supplies its existing root subscription's data.
+class DuoPoseScope extends StatefulWidget {
+  const DuoPoseScope({
+    super.key,
+    required this.deviceProfile,
+    this.navigationRegions,
+    this.observeNativeRegions = true,
+    required this.child,
+  });
+
+  final DeviceLayoutProfile deviceProfile;
+  final DuoNavigationRegions? navigationRegions;
+  final bool observeNativeRegions;
+  final Widget child;
+
+  @override
+  State<DuoPoseScope> createState() => _DuoPoseScopeState();
+}
+
+class _DuoPoseScopeState extends State<DuoPoseScope> {
+  StreamSubscription<DuoNavigationRegions?>? _subscription;
+  DuoNavigationRegions? _regions;
+
+  void _observe() {
+    if (!widget.observeNativeRegions ||
+        widget.deviceProfile != DeviceLayoutProfile.iPhoneDuo ||
+        kIsWeb ||
+        defaultTargetPlatform != TargetPlatform.iOS) {
+      return;
+    }
+    _subscription = DuoNavigationRegions.observe().listen(
+      (regions) {
+        if (mounted) setState(() => _regions = regions);
+      },
+      onError: (Object _) {
+        if (mounted) setState(() => _regions = null);
+      },
+    );
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _observe();
+  }
+
+  @override
+  void didUpdateWidget(DuoPoseScope oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.deviceProfile != widget.deviceProfile ||
+        oldWidget.observeNativeRegions != widget.observeNativeRegions) {
+      unawaited(_subscription?.cancel());
+      _subscription = null;
+      _regions = null;
+      _observe();
+    }
+  }
+
+  @override
+  void dispose() {
+    unawaited(_subscription?.cancel());
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.deviceProfile == DeviceLayoutProfile.standard) {
+      return widget.child;
+    }
+    final regions = widget.deviceProfile == DeviceLayoutProfile.iPhoneDuo
+        ? widget.navigationRegions ?? _regions
+        : null;
+    return DuoLayout(
+      sideNavigation: false,
+      navigationRegions: regions,
+      pose: regions?.matches(MediaQuery.of(context)) == true
+          ? regions?.pose
+          : null,
+      child: widget.child,
+    );
+  }
 }
 
 /// Keeps both sections mounted when the window switches between layouts.

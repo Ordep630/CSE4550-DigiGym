@@ -4,6 +4,7 @@ import 'package:digigym/client.dart' as real;
 import 'package:digigym/demo/demo_app.dart';
 import 'package:digigym/demo/demo_clock.dart';
 import 'package:digigym/demo/demo_environment.dart';
+import 'package:digigym/demo/demo_credentials.dart';
 import 'package:digigym/screens/dashboard_screen.dart';
 import 'package:digigym/screens/grocery_screen.dart';
 import 'package:digigym/services/workout_session_controller.dart';
@@ -60,6 +61,12 @@ Future<void> demoTab(WidgetTester tester, int index) => demoTap(
       .first,
 );
 
+Future<void> demoSignIn(WidgetTester tester) async {
+  await tester.enterText(demoKey('login-email'), DemoCredentials.email);
+  await tester.enterText(demoKey('login-password'), DemoCredentials.password);
+  await demoTap(tester, find.widgetWithText(ElevatedButton, 'Login'));
+}
+
 class DemoHarness {
   late final DemoEnvironment environment;
   final storage = MemoryScheduleStorage();
@@ -73,6 +80,7 @@ class DemoHarness {
     Size size = const Size(412, 923),
     DeviceLayoutProfile device = DeviceLayoutProfile.standard,
     DuoNavigationRegions? regions,
+    bool signIn = true,
   }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = size;
@@ -96,6 +104,7 @@ class DemoHarness {
       ),
     );
     await demoPump(tester);
+    if (signIn) await demoSignIn(tester);
   }
 
   WorkoutSessionController session(WidgetTester tester) =>

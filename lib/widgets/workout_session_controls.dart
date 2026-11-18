@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../services/workout_session_controller.dart';
 import '../theme/digigym_dashboard_theme.dart';
 import 'digigym_dialog.dart';
+import 'duo_layout.dart';
 import 'workout_start_button.dart';
 
 class WorkoutSessionControls extends StatelessWidget {
@@ -33,6 +34,7 @@ class WorkoutSessionControls extends StatelessWidget {
     final saved = phase == WorkoutSessionPhase.saved;
     final canFinish = running || paused;
     final hasTimerControls = canFinish && session.timed;
+    final outerActions = hasTimerControls && DuoLayout.isOuterDisplay(context);
     final label = switch (phase) {
       WorkoutSessionPhase.running => 'Workout in progress',
       WorkoutSessionPhase.paused => 'Workout paused',
@@ -50,10 +52,25 @@ class WorkoutSessionControls extends StatelessWidget {
     const timerActionStyle = ButtonStyle(
       padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 12)),
     );
+    final actionStyle = outerActions
+        ? timerActionStyle.copyWith(
+            minimumSize: const WidgetStatePropertyAll(Size(0, 48)),
+          )
+        : timerActionStyle;
+    final pause = OutlinedButton(
+      key: const ValueKey('pause-resume-workout'),
+      onPressed: session.busy
+          ? null
+          : running
+          ? session.pause
+          : session.resume,
+      style: actionStyle,
+      child: _sideLabel(running ? 'Pause' : 'Resume'),
+    );
     final finish = FilledButton(
       key: const ValueKey('finish-workout'),
       onPressed: session.busy ? null : session.finish,
-      style: hasTimerControls ? timerActionStyle : null,
+      style: hasTimerControls ? actionStyle : null,
       child: Text(
         'Finish and Save',
         textAlign: hasTimerControls ? TextAlign.center : null,
@@ -80,26 +97,31 @@ class WorkoutSessionControls extends StatelessWidget {
           const Text('Could not save the session on this device.'),
         ],
         const SizedBox(height: 8),
-        if (hasTimerControls)
+        if (outerActions)
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(flex: 2, child: pause),
+                    const SizedBox(width: 8),
+                    Expanded(flex: 3, child: finish),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
+              Align(alignment: Alignment.centerLeft, child: discard),
+            ],
+          )
+        else if (hasTimerControls)
           Wrap(
             spacing: 8,
             alignment: WrapAlignment.spaceBetween,
             runSpacing: 8,
             crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              OutlinedButton(
-                key: const ValueKey('pause-resume-workout'),
-                onPressed: session.busy
-                    ? null
-                    : running
-                    ? session.pause
-                    : session.resume,
-                style: timerActionStyle,
-                child: _sideLabel(running ? 'Pause' : 'Resume'),
-              ),
-              finish,
-              discard,
-            ],
+            children: [pause, finish, discard],
           )
         else
           Wrap(

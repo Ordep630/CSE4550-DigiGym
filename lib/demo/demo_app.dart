@@ -4,10 +4,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../screens/home_screen.dart';
+import '../screens/login_screen.dart';
+import '../models/user_profile.dart';
 import '../theme/appearance_controller.dart';
 import '../theme/digigym_dashboard_theme.dart';
 import '../widgets/duo_layout.dart';
 import 'demo_environment.dart';
+import 'demo_credentials.dart';
 import 'demo_seed.dart';
 
 /// Uses the existing five-tab shell. Ownership of [environment] transfers to
@@ -35,6 +38,39 @@ class _DemoAppState extends State<DemoApp> with WidgetsBindingObserver {
   var _navigator = GlobalKey<NavigatorState>();
   StreamSubscription<DuoNavigationRegions?>? _navigationSubscription;
   DuoNavigationRegions? _navigationRegions;
+  bool _signedIn = false;
+  bool _homeCreated = false;
+
+  Future<UserProfile> _authenticate(String email, String password) async {
+    if (!DemoCredentials.accepts(email, password)) {
+      throw StateError('Incorrect credentials.');
+    }
+    return widget.environment.profile;
+  }
+
+  void _enter(UserProfile _) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    _messenger.currentState?.clearSnackBars();
+    setState(() {
+      _homeCreated = true;
+      _signedIn = true;
+    });
+  }
+
+  Future<void> _logout() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    _navigator.currentState?.popUntil((route) => route.isFirst);
+    _messenger.currentState?.clearSnackBars();
+    setState(() => _signedIn = false);
+  }
+
+  void _unavailable(String action) {
+    _messenger.currentState
+      ?..removeCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text('$action is unavailable offline.')),
+      );
+  }
 
   bool get _ownsNativeRegions =>
       widget.navigationRegions == null &&
@@ -101,6 +137,8 @@ class _DemoAppState extends State<DemoApp> with WidgetsBindingObserver {
     if (oldWidget.environment != widget.environment) {
       oldWidget.environment.dispose();
       _navigator = GlobalKey<NavigatorState>();
+      _signedIn = false;
+      _homeCreated = false;
     }
   }
 
@@ -129,39 +167,76 @@ class _DemoAppState extends State<DemoApp> with WidgetsBindingObserver {
           controller: appearance,
           child: MaterialApp(
             debugShowCheckedModeBanner: false,
-            title: 'DigiGym Demo',
+            title: 'DigiGym',
             scaffoldMessengerKey: _messenger,
             navigatorKey: _navigator,
             theme: DigiGymDashboardTheme.light(base),
             darkTheme: DigiGymDashboardTheme.dark(base),
             themeMode: appearance.mode,
-            home: HomeScreen(
-              key: ValueKey((environment, generation)),
-              user: environment.profile,
-              avatarInitials: DemoSeed.avatarInitials,
-              dataSource: environment.repository,
-              clock: environment.clock.now,
-              workoutSessionStorage: environment.sessionStorage,
-              workoutPreferenceStorage: environment.preferenceStorage,
-              workoutMonotonicNow: widget.workoutMonotonicNow,
-              onUpdateProfile: (profile) {
-                if (environment.isCurrent(generation)) {
-                  environment.updateProfile(profile);
-                }
-              },
-              onResetDemo: () => _resetDemo(environment, generation),
-              demoResetting: environment.resetting,
-              onLogout: () async {
-                // The demo Profile replaces Log Out with Reset Demo. There is
-                // no authentication session to clear, even if called in error.
-                throw UnsupportedError(
-                  'The offline demo has no login session.',
-                );
-              },
-              deviceProfile: widget.deviceProfile,
-              navigationRegions: widget.navigationRegions ?? _navigationRegions,
-              observeNativeRegions: !_ownsNativeRegions,
+            // Keep the navigator mounted across local logout. Hidden content
+            // cannot paint, receive touches/focus, or expose semantics. Home
+            // is created only after the first successful manual sign-in.
+            builder: (context, child) => Stack(
+              fit: StackFit.expand,
+              children: [
+                Offstage(
+                  offstage: !_signedIn,
+                  child: ExcludeFocus(
+                    excluding: !_signedIn,
+                    child: ExcludeSemantics(
+                      excluding: !_signedIn,
+                      child: TickerMode(enabled: _signedIn, child: child!),
+                    ),
+                  ),
+                ),
+                if (!_signedIn)
+                  DuoPoseScope(
+                    deviceProfile: widget.deviceProfile,
+                    navigationRegions:
+                        widget.navigationRegions ?? _navigationRegions,
+                    observeNativeRegions: false,
+                    child: HeroControllerScope.none(
+                      child: Navigator(
+                        key: const ValueKey('offline-login-navigator'),
+                        onGenerateRoute: (_) => MaterialPageRoute<void>(
+                          builder: (_) => LoginScreen(
+                            key: const ValueKey('offline-login'),
+                            authenticate: _authenticate,
+                            onLogin: _enter,
+                            onForgotPassword: () =>
+                                _unavailable('Password recovery'),
+                            onRegister: () => _unavailable('Registration'),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ),
+            home: !_homeCreated
+                ? const SizedBox.shrink()
+                : HomeScreen(
+                    key: ValueKey((environment, generation)),
+                    user: environment.profile,
+                    avatarInitials: DemoSeed.avatarInitials,
+                    dataSource: environment.repository,
+                    clock: environment.clock.now,
+                    workoutSessionStorage: environment.sessionStorage,
+                    workoutPreferenceStorage: environment.preferenceStorage,
+                    workoutMonotonicNow: widget.workoutMonotonicNow,
+                    onUpdateProfile: (profile) {
+                      if (environment.isCurrent(generation)) {
+                        environment.updateProfile(profile);
+                      }
+                    },
+                    onResetDemo: () => _resetDemo(environment, generation),
+                    demoResetting: environment.resetting,
+                    onLogout: _logout,
+                    deviceProfile: widget.deviceProfile,
+                    navigationRegions:
+                        widget.navigationRegions ?? _navigationRegions,
+                    observeNativeRegions: !_ownsNativeRegions,
+                  ),
           ),
         );
       },

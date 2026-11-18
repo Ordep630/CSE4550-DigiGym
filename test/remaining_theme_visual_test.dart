@@ -326,13 +326,10 @@ void main() {
                         : 'test/goldens/$previous',
                     regions: [
                       tester.getRect(logo).inflate(light ? 4 : 1),
-                      if (light)
-                        for (final field in ['login-email', 'login-password'])
-                          tester
-                              .getRect(find.byKey(ValueKey(field)))
-                              .inflate(1),
+                      for (final field in ['login-email', 'login-password'])
+                        tester.getRect(find.byKey(ValueKey(field))).inflate(1),
                     ],
-                    reason: 'Only light logo and input surfaces may differ.',
+                    reason: 'Only branding and approved input surface corrections may differ.',
                   );
                 }
                 await expectLater(

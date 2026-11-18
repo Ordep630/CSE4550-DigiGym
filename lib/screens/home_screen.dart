@@ -281,7 +281,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Future<void> _logout() async {
     await _workoutSession?.prepareLogout();
-    if (mounted) await widget.onLogout();
+    if (mounted) {
+      // The local account keeps this subtree while signed out; return to Home
+      // before hiding it without resetting the controllers or their data.
+      if (_data.isSessionLocal) selectTab(0);
+      await widget.onLogout();
+    }
   }
 
   Future<void> _confirmDemoReset() async {
@@ -511,8 +516,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
 
     final viewport = MediaQuery.of(context);
+    final nativeRegions = DuoLayout.regionsOf(context) ?? _duoRegions;
     final regions = widget.deviceProfile == DeviceLayoutProfile.iPhoneDuo
-        ? widget.navigationRegions ?? _duoRegions
+        ? widget.navigationRegions ?? nativeRegions
         : null;
     final pillFrame = regions?.pillFrame(viewport);
     final sideNavigation = pillFrame != null;
@@ -541,7 +547,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     // Wait for the matching native frame during a live pose change instead
     // of flashing the bottom bar or painting a pill at the old coordinates.
     final awaitingGeometry =
-        _duoRegions != null && regions?.matches(viewport) == false;
+        nativeRegions != null && regions?.matches(viewport) == false;
     final showBottomNavigation = !reserveSide && !awaitingGeometry;
     final navigation = FloatingBottomNavigationBar(
       selectedIndex: selectedIndex,

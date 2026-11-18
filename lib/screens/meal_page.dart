@@ -301,7 +301,9 @@ class _MealPageState extends State<MealPage> {
         title: 'Meals',
         large: true,
         lowerOnExpandedDuo: true,
-        centerTitle: duoLandscape ? false : null,
+        centerTitle: duoLandscape || DuoLayout.usesCompactTitles(context)
+            ? false
+            : null,
       ),
       body: SafeArea(
         top: false,

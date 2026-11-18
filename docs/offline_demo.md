@@ -2,7 +2,7 @@
 
 The dedicated `demo` flavor uses `lib/main_demo.dart` and
 `--dart-define=DIGIGYM_DEMO_BUILD=true`. Android and iOS both install as
-`com.example.digigym.demo`, displayed as **DigiGym Demo**. The `production`
+`com.example.digigym.demo`, displayed as **DigiGym**. The `production`
 flavor retains `com.example.digigym`, Android name `digigym`, iOS name `Digigym`,
 and the real authentication/Serverpod startup in `lib/main.dart`.
 
@@ -36,7 +36,8 @@ Android has one `environment` flavor dimension (`production`, `demo`) with a
 `production` schemes and Debug/Profile/Release configurations for each. The
 original Runner scheme and Debug/Profile/Release configurations remain available.
 All configurations retain the existing iOS 15.0 minimum and Swift Duo sources.
-There is no new app icon yet; both variants retain the existing launcher art.
+The iOS demo configurations use the approved `AppIconDemo` catalog; production
+retains `AppIcon`. The approved artwork and Android launcher icons are unchanged.
 
 Gradle and the existing Xcode Flutter build phase run `tool/validate_build.dart`
 before compiling Flutter. It validates the actual native variant/configuration,
@@ -68,14 +69,30 @@ default is 2026-11-17 at local noon. The same advancing presentation clock drive
 schedules, calendar activity, streaks, progress dates, and new history timestamps.
 Workout elapsed time uses the existing independent monotonic timer.
 
+Every fresh process opens the existing DigiGym login UI with empty fields.
+Enter `demo@digigym.test` and `DigiGymDemo!` manually. These presentation-only
+credentials are checked locally in `demo_credentials.dart`; they are not secure
+authentication and never authenticate against a backend. No shortcut or visible
+demo branding appears on login. Failed local sign-in never falls back to the
+production API or legacy login path. Recovery and registration retain their
+usual controls but show offline-unavailable feedback rather than starting a
+network flow. Demo fields do not offer credential autofill/save.
+
 Profile, history, schedule choices, workout drafts, confirmation preferences,
 and groceries are in memory. They survive tab navigation, folding, rotation,
-and background/resume while the process remains alive. A terminated and
-relaunched application starts from the deterministic baseline. Only appearance
+background/resume, and logging out/back in while the process remains alive.
+Log Out uses the standard confirmation and the existing workout policy: a
+running workout is paused and retained. The authenticated navigator/controllers
+remain mounted but cannot paint, receive input/focus, or expose semantics while
+the local login gate is shown. Login fields are disposed on success and newly
+created empty after logout. No authentication token or credential is persisted.
+A terminated and relaunched application requires login again and starts from
+the deterministic baseline. Only appearance
 persists, under the `digigym.demo.v1.` namespace, separately from normal settings
 and authentication keys.
 
-Profile has a dedicated DEMO CONTROLS section with Reset Demo in place of Log Out.
+Profile has a dedicated DEMO CONTROLS section with Reset Demo alongside the
+separate standard Log Out action. Logging out never invokes reset.
 Confirmation warns when a current workout will be discarded. Reset retires the
 old repository and stores before yielding, restores the configured presentation
 date, creates a fresh Home/controller subtree, and returns to Home. Profile
@@ -94,7 +111,8 @@ profile. Demo operations never fall back to Serverpod.
 The Flutter unit/widget suite covers the complete local interaction sequence,
 same-day saves, duplicate finish taps, overtime, discard, running/paused reset,
 stale profile callbacks and writes, appearance ordering, cold environment
-recreation, and all five Duo poses. Existing production authentication and
+recreation, manual credential rejection/acceptance, logout/login data retention,
+keyboard/accessibility layouts, and all five Duo poses. Existing production authentication and
 visual references remain regression checks.
 
 `integration_test/offline_demo_test.dart` calls the actual guarded demo entry
@@ -107,10 +125,17 @@ Example device run (use an available simulator/emulator ID):
 
 ```sh
 DIGIGYM_DEMO_ARTIFACTS=/private/tmp/digigym-demo-review \
-flutter drive --no-pub --flavor demo --driver test_driver/offline_demo.dart \
+flutter drive --flavor demo --driver test_driver/offline_demo.dart \
   --target integration_test/offline_demo_test.dart \
   --dart-define=DIGIGYM_DEMO_BUILD=true -d DEVICE_ID
 ```
+
+The native presentation test now also starts on empty login, rejects incorrect
+credentials, signs in through the form, saves a workout, logs out and back in,
+and checks the same session/history/groceries before running Reset Demo. HTTP
+client construction is forbidden throughout, and the real client must remain
+uninitialized. The local authentication gate is composed only by `DemoApp`;
+the normal entry retains real authentication and Serverpod.
 
 The Phase 3C presentation sequence passed on Pixel 10 Pro, iPhone 18 Pro and
 expanded-landscape Duo, with zero HTTP-client attempts. Device Hub controls

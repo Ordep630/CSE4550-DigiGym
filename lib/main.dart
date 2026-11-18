@@ -217,6 +217,7 @@ class _DigiGymAppState extends State<DigiGymApp> with WidgetsBindingObserver {
         onUpdateProfile: _updateProfile,
         api: widget.api,
         deviceProfile: widget.deviceProfile,
+        observeNativeRegions: false,
       );
     }
 
@@ -230,6 +231,8 @@ class _DigiGymAppState extends State<DigiGymApp> with WidgetsBindingObserver {
           theme: DigiGymDashboardTheme.light(_baseTheme()),
           darkTheme: DigiGymDashboardTheme.dark(_baseTheme()),
           themeMode: _appearance.mode,
+          builder: (context, child) =>
+              DuoPoseScope(deviceProfile: widget.deviceProfile, child: child!),
           home: home,
           routes: {
             '/verify-email': (context) => VerifyEmailScreen(api: widget.api),

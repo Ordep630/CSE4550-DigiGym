@@ -25,6 +25,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'duo_home_layout_test.dart' as duo;
 import 'workout_theme_visual_test.dart' show loadWorkoutVisualFonts;
+import 'support/demo_harness.dart' show demoSignIn;
 
 Future<void> destination(WidgetTester tester, int index) async {
   await tester.tap(
@@ -68,6 +69,9 @@ void main() {
             () async {
               await tester.pumpWidget(DemoApp(environment: environment));
               await tester.pumpAndSettle();
+              expect(find.byType(LoginScreen), findsOneWidget);
+              expect(find.byType(HomeScreen), findsNothing);
+              await demoSignIn(tester);
               final home = tester.widget<HomeScreen>(find.byType(HomeScreen));
               expect(home.user.name, 'Demo User');
               expect(home.user.email, 'demo@digigym.test');
@@ -152,6 +156,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await demoSignIn(tester);
     expect(
       tester
           .widget<FloatingBottomNavigationBar>(
@@ -210,6 +215,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await demoSignIn(tester);
     Future<void> emit() async {
       await messenger.handlePlatformMessage(
         channel,
@@ -297,6 +303,9 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(find.byType(DemoApp), findsOneWidget);
+        expect(find.byType(LoginScreen), findsOneWidget);
+        expect(find.byType(HomeScreen), findsNothing);
+        await demoSignIn(tester);
         expect(keys, isNotEmpty);
         expect(
           keys.every((key) => key.contains(DemoAppearanceStorage.prefix)),

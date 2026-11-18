@@ -218,7 +218,7 @@ void main() {
         );
         expect(groceries.items.any((item) => item.name == 'Demo oats'), isTrue);
         await demoTab(tester, 4);
-        expect(demoKey('profile-logout'), findsNothing);
+        expect(demoKey('profile-logout'), findsOneWidget);
         expect(demoKey('profile-change-password'), findsNothing);
         await demoTap(tester, demoKey('profile-menu-edit'));
         await tester.enterText(find.byType(TextField).first, 'Demo Presenter');
@@ -427,6 +427,7 @@ void main() {
       );
       await tester.pumpWidget(DemoApp(environment: reopened));
       await demoPump(tester);
+      await demoSignIn(tester);
       expect(reopened.profile.name, 'Demo User');
       expect(await reopened.repository.getWorkoutHistory(), hasLength(12));
       expect(reopened.appearance.mode, ThemeMode.light);

@@ -145,11 +145,17 @@ class ProfileGlassLighting extends StatelessWidget {
 /// background, allocating a backdrop filter, or changing the child's geometry.
 class ProfileUpperLighting extends StatelessWidget {
   final Widget child;
+  final bool enabled;
 
-  const ProfileUpperLighting({super.key, required this.child});
+  const ProfileUpperLighting({
+    super.key,
+    required this.child,
+    this.enabled = true,
+  });
 
   @override
-  Widget build(BuildContext context) => DigiGymScreenTheme.isLight(context)
+  Widget build(BuildContext context) =>
+      !enabled || DigiGymScreenTheme.isLight(context)
       ? child
       : DecoratedBox(
           decoration: BoxDecoration(

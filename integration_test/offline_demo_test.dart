@@ -6,6 +6,7 @@ import 'package:digigym/main_demo.dart' as entry;
 import 'package:digigym/screens/dashboard_screen.dart';
 import 'package:digigym/screens/grocery_screen.dart';
 import 'package:digigym/screens/home_screen.dart';
+import 'package:digigym/screens/login_screen.dart';
 import 'package:digigym/screens/meal_page.dart';
 import 'package:digigym/screens/meal_details_screen.dart';
 import 'package:digigym/screens/workouts_screen.dart';
@@ -19,7 +20,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 
 import '../test/support/demo_harness.dart'
-    show demoKey, demoTap, demoTab, demoPump;
+    show demoKey, demoTap, demoTab, demoPump, demoSignIn;
 
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -37,7 +38,7 @@ void main() {
           await entry.main();
           for (
             var i = 0;
-            i < 12 && find.byType(HomeScreen).evaluate().isEmpty;
+            i < 12 && find.byType(LoginScreen).evaluate().isEmpty;
             i++
           ) {
             await tester.pump(const Duration(milliseconds: 500));
@@ -47,13 +48,6 @@ void main() {
           final environment = root.environment;
           await environment.appearance.select(ThemeMode.dark);
           await demoPump(tester);
-          final dashboard = tester.widget<DashboardPage>(
-            find.byType(DashboardPage),
-          );
-          final session = dashboard.session!;
-          expect(dashboard.user.name, 'Demo User');
-          expect(dashboard.streakDays, 3);
-          expect(session.history.value, hasLength(12));
           expect(() => real.client, throwsA(isA<Error>()));
           final sizes = <String>[];
           var androidSurfaceConverted = false;
@@ -68,6 +62,30 @@ void main() {
             await binding.takeScreenshot('${deviceLabel}_$name');
           }
 
+          expect(find.byType(LoginScreen), findsOneWidget);
+          expect(find.byType(HomeScreen), findsNothing);
+          expect(find.textContaining('Demo'), findsNothing);
+          for (final key in ['login-email', 'login-password']) {
+            expect(
+              tester.widget<TextField>(demoKey(key)).controller!.text,
+              isEmpty,
+            );
+          }
+          await capture('00_login');
+          await tester.enterText(demoKey('login-email'), 'demo@digigym.test');
+          await tester.enterText(demoKey('login-password'), 'incorrect');
+          await demoTap(tester, find.widgetWithText(ElevatedButton, 'Login'));
+          expect(find.text('Incorrect email or password.'), findsOneWidget);
+          expect(find.byType(HomeScreen), findsNothing);
+          await capture('00_rejected_login');
+          await demoSignIn(tester);
+          final dashboard = tester.widget<DashboardPage>(
+            find.byType(DashboardPage),
+          );
+          final session = dashboard.session!;
+          expect(dashboard.user.name, 'Demo User');
+          expect(dashboard.streakDays, 3);
+          expect(session.history.value, hasLength(12));
           await capture('01_initial_home');
           await demoTab(tester, 1);
           await demoTap(tester, demoKey('start-live-workout'));
@@ -177,8 +195,37 @@ void main() {
           await capture('06_changed_groceries');
 
           await demoTab(tester, 4);
-          expect(demoKey('profile-logout'), findsNothing);
+          expect(demoKey('profile-logout'), findsOneWidget);
           expect(demoKey('profile-change-password'), findsNothing);
+          await demoTap(tester, demoKey('profile-logout'));
+          await demoTap(tester, demoKey('confirm-logout'));
+          expect(find.byType(LoginScreen), findsOneWidget);
+          expect(find.byType(HomeScreen), findsNothing);
+          for (final key in ['login-email', 'login-password']) {
+            expect(
+              tester.widget<TextField>(demoKey(key)).controller!.text,
+              isEmpty,
+            );
+          }
+          await capture('07_logged_out');
+          await demoSignIn(tester);
+          final resumed = tester.widget<DashboardPage>(
+            find.byType(DashboardPage),
+          );
+          expect(resumed.session, same(session));
+          expect(resumed.streakDays, 4);
+          expect(session.history.value, hasLength(13));
+          await demoTab(tester, 3);
+          expect(
+            tester.widget<GroceryScreen>(find.byType(GroceryScreen)).controller,
+            same(groceries),
+          );
+          expect(groceries.purchasedCount, 1);
+          expect(
+            groceries.items.any((item) => item.name == 'Presentation oats'),
+            isTrue,
+          );
+          await demoTab(tester, 4);
           await demoTap(tester, demoKey('profile-menu-appearance'));
           await demoTap(tester, find.text('Light Mode'));
           expect(environment.appearance.mode, ThemeMode.light);
@@ -239,6 +286,10 @@ void main() {
           expect(networkAttempts, 0);
           binding.reportData!['verification'] = {
             'device': deviceLabel,
+            'manualLoginRequired': true,
+            'incorrectCredentialsRejected': true,
+            'logoutClearedLoginFields': true,
+            'reloginPreservedSessionAndGroceries': true,
             'networkClientAttempts': networkAttempts,
             'historyAfterSave': 13,
             'streakAfterSave': 4,

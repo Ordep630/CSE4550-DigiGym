@@ -52,7 +52,7 @@ android {
         create("demo") {
             dimension = "environment"
             applicationIdSuffix = ".demo"
-            resValue("string", "app_name", "DigiGym Demo")
+            resValue("string", "app_name", "DigiGym")
         }
     }
 }
