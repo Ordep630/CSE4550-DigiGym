@@ -144,7 +144,8 @@ portrait/landscape were inspected, including a paused workout retaining its
 exact remaining time. Programmatic orientation requests are refused by the
 expanded simulator window; the actual pose checks used Device Hub instead.
 All five poses also retain widget/golden coverage. Physical-device Airplane
-Mode testing remains later work. Results and evidence are recorded in
+Mode testing was still pending at Phase 3C; the subsequent physical installation
+is described below. Phase 3C results and evidence are recorded in
 `docs/offline_demo_phase3c_report.md`.
 
 A reset lifecycle regression was found during native visual verification:
@@ -183,25 +184,96 @@ Extended without discarding the Phase 3A foundation:
 - `pubspec.yaml` and `pubspec.lock` (Flutter SDK integration-test tooling only)
 
 
-## Physical-device signing later
+## Physical iPhone installation and updates
 
-No team, provisioning profile, certificate or private key is configured by this
-phase. Existing Android signing settings are unchanged (the template currently
-uses the debug signing configuration for release too; that is not a private
-release distribution key). Do not distribute a production release on that basis.
+The working local iOS `Debug-demo`, `Profile-demo`, and `Release-demo` Runner
+configurations use automatic development signing with the owner's Personal
+Team. These machine-specific changes in `ios/Runner.xcodeproj/project.pbxproj`
+are intentionally uncommitted. Keep the personal Development Team ID and local
+signing settings out of project commits; stage portable files explicitly rather
+than staging the entire worktree. The local project file must retain those
+settings for subsequent builds.
 
-For an iPhone later: add the user's regular Apple Account in Xcode Settings,
-prepare the demo configuration above, open Runner.xcworkspace and select demo.
-In Signing & Capabilities choose the user's Personal Team for the demo
-configurations only and let Xcode manage development signing. If Apple's
-registration requires a unique identifier, choose a user-owned demo identifier
-and update only demo native settings plus `BuildIdentity.demoId`; leave the
-normal identifier unchanged. Select the attached iPhone, enable Developer Mode
-and trust the development account/device when requested. Xcode may need network
-access for provisioning. Personal Team installations have Apple's provisioning
-limits and may need renewal. Signing, installation and offline operation on a
-physical device have not been verified here. Do not commit personal signing
-settings or material. See [Apple Personal Team guidance](https://developer.apple.com/help/account/basics/about-your-developer-account).
+Certificates and private keys remain in the macOS Keychain; provisioning
+profiles remain in Xcode's local stores and ignored build products. Never commit
+signing credentials or provisioning files. Do not delete or replace existing
+certificates or profiles merely to create a Git checkpoint. Production signing
+and identifiers are unchanged, as are existing Android signing settings.
+
+Keep the installed demo identifier **`com.example.digigym.demo`** and the same
+compatible Personal Team when updating. The display name remains DigiGym and
+the icon catalog remains `AppIconDemo`. Apple accepted this identifier for the
+first physical Duo installation; do not generate a different identifier for
+each build or renewal. The normal application's identifier remains
+`com.example.digigym`.
+
+Before the first install, sign in directly in Xcode Settings → Apple Accounts,
+connect and unlock the phone, trust the Mac, and enable Developer Mode under
+Settings → Privacy & Security. Confirm Developer Mode after its required
+restart. Complete provisioning and any developer trust under Settings → General
+→ VPN & Device Management while the phone has internet access. Never enter
+Apple Account credentials into the application, repository, or a chat.
+
+On a fresh checkout or another Mac, configure the Runner target's Signing &
+Capabilities for `Debug-demo`, `Profile-demo`, and `Release-demo` only: enable
+Automatically manage signing and select the same compatible Personal Team.
+Keep the resulting personal project settings local. Do not apply that team to
+the production configurations or change the bundle identifier.
+
+The first physical Duo installation was verified on November 18, 2026. The user
+confirmed the approved icon, manual login, all five tabs and supported Duo poses,
+workout saving, logout/login and Reset Demo. With the Mac disconnected and both
+Wi-Fi and cellular disabled, cold launch/login and the complete presentation
+sequence passed: saving produced 13 historical sessions and a four-day streak;
+reset restored 12 sessions and a three-day streak. A repeat installation over
+the existing app also succeeded without uninstalling it.
+
+For future updates, keep the phone connected and unlocked, use this worktree
+on `isaac/offline-demo`, and substitute its physical UDID below. Obtain the UDID
+from `xcrun devicectl list devices`; select the physical Duo, not a simulator or
+an older phone with the same name. These commands build a standalone,
+development-signed **Release-demo** without a Flutter debugging session:
+
+```sh
+cd /Users/isaac/Desktop/CSE4550-DigiGym-offline-demo
+test "$(git branch --show-current)" = 'isaac/offline-demo' || exit 1
+DIGIGYM_DEVICE_ID='YOUR_PHYSICAL_DUO_UDID'
+
+/Users/isaac/Desktop/flutter/bin/flutter build ios \
+  --config-only --release --no-codesign --flavor demo \
+  --target lib/main_demo.dart --dart-define=DIGIGYM_DEMO_BUILD=true
+
+xcodebuild -workspace ios/Runner.xcworkspace -scheme demo \
+  -configuration Release-demo -destination "id=$DIGIGYM_DEVICE_ID" \
+  -derivedDataPath build/ios/physical-demo \
+  -allowProvisioningUpdates -allowProvisioningDeviceRegistration build
+
+xcrun devicectl device install app --device "$DIGIGYM_DEVICE_ID" \
+  build/ios/physical-demo/Build/Products/Release-demo-iphoneos/Runner.app
+
+xcrun devicectl device process launch --device "$DIGIGYM_DEVICE_ID" \
+  com.example.digigym.demo
+```
+
+The first command prepares Flutter's offline entry point and compile-time demo
+flag; the following Xcode command performs the actual development signing.
+The existing scheme's normal Run action remains Debug-demo. Use the explicit
+Release-demo workflow above for untethered presentation testing.
+
+Installing over the same identifier with compatible signing updates the app
+without uninstalling it and retains its application container. Demo workout,
+profile and grocery data are intentionally in memory: terminating or updating
+the process still starts the seeded run again and requires manual login.
+Namespaced appearance preferences remain local. Do not uninstall merely to
+refresh code or provisioning.
+
+Free Personal Team provisioning profiles expire seven days after issuance;
+rebuild and reinstall with Xcode signed in and internet available when renewal
+is needed. Apple also limits free teams to three installed apps per device,
+three registered devices, and ten App IDs. The app can be tested offline after
+initial provisioning/trust, within the profile's validity. This is personal
+on-device testing, not App Store distribution. See
+[Apple Personal Team guidance](https://developer.apple.com/help/account/basics/about-your-developer-account/).
 
 ## Bringing future shared UI changes into the demo
 
