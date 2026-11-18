@@ -129,6 +129,7 @@ class DashboardPage extends StatelessWidget {
   Widget _monthlyActivity(
     Color accent, {
     required bool expandCard,
+    bool integratedHeader = false,
     TextStyle? headingStyle,
   }) {
     final workout = session;
@@ -139,6 +140,7 @@ class DashboardPage extends StatelessWidget {
       highlightColor: accent,
       days: days,
       expandCard: expandCard,
+      integratedHeader: integratedHeader,
       headingStyle: headingStyle,
       onCompletedDate: workout == null ? null : onActivitySelected,
       onTodayChanged: workout == null ? null : onActivityDayChanged,
@@ -188,6 +190,25 @@ class DashboardPage extends StatelessWidget {
         digitsWidth + scaler.scale(DigiGymDotTypography.unitGap) + unit.width;
     unit.dispose();
     return width;
+  }
+
+  TextStyle _portraitProgressHeading(
+    BuildContext context,
+    TextStyle style,
+    double width,
+  ) {
+    final painter = TextPainter(
+      text: TextSpan(text: "Today's Progress", style: style),
+      textDirection: Directionality.of(context),
+    )..layout();
+    // Fit the base font to the actual card measure, then retain the user's
+    // text scaling. Accessibility text may wrap naturally rather than shrink.
+    final size = math.min(
+      style.fontSize!,
+      style.fontSize! * width / painter.width,
+    );
+    painter.dispose();
+    return style.copyWith(fontSize: (size * 10).floorToDouble() / 10);
   }
 
   Widget _featuredFooter(Widget readout, Widget? action, String? active) =>
@@ -262,6 +283,11 @@ class DashboardPage extends StatelessWidget {
                   const featuredMinHeight = 560.0;
                   final largeText =
                       MediaQuery.textScalerOf(context).scale(14) > 18.2;
+                  final duoPortrait = switch (DuoLayout.poseOf(context)) {
+                    DuoPose.closedPortrait || DuoPose.expandedPortrait => true,
+                    _ => false,
+                  };
+                  final portraitGap = duoPortrait ? 12.0 : 18.0;
                   // Both sections need a phone-width measure after safe
                   // areas and the scroll view's gutters are accounted for.
                   final sideBySide = DuoLayout.fitsColumns(
@@ -274,16 +300,13 @@ class DashboardPage extends StatelessWidget {
                       sideBySide &&
                       constraints.maxWidth >= featuredMinWidth &&
                       constraints.maxHeight >= featuredMinHeight;
-                  final previousHeading = featured
+                  final previousHeading = featured || duoPortrait
                       ? WeeklyWorkoutSchedule.headingStyle(theme)
                             ?.copyWith(fontSize: 18.6)
                       : null;
                   final featuredHeading = previousHeading?.copyWith(
                     fontSize: 17.3,
                   );
-                  final statisticFit = featured
-                      ? StackFit.passthrough
-                      : StackFit.loose;
                   final contentWidth = constraints.constrainWidth(
                     sideBySide ? 800 : 640,
                   );
@@ -291,11 +314,23 @@ class DashboardPage extends StatelessWidget {
                       ? (contentWidth - activityGap) / 2
                       : contentWidth;
                   final stacked = sectionWidth < 320 || largeText;
+                  final portraitColumns = contentWidth >= 320 && !largeText;
+                  final statisticFit =
+                      featured || (duoPortrait && portraitColumns)
+                      ? StackFit.passthrough
+                      : StackFit.loose;
+                  final portraitColumnWidth = portraitColumns
+                      ? (contentWidth - 12) / 2
+                      : contentWidth;
                   final featuredWidth = (contentWidth - activityGap) * .43;
                   Widget workoutStat(String? active, {bool embedded = false}) =>
                       StatCard(
                         key: embedded
-                            ? const ValueKey('dashboard-featured-workout-time')
+                            ? ValueKey(
+                                duoPortrait
+                                    ? 'dashboard-portrait-workout-time'
+                                    : 'dashboard-featured-workout-time',
+                              )
                             : null,
                         title: active == null ? 'Workout' : 'Active time',
                         iconGlowOnly: true,
@@ -314,7 +349,7 @@ class DashboardPage extends StatelessWidget {
                   final goal = _liveMetric((context) {
                     final metric = _workoutProgress();
                     final elapsed = metric.elapsed;
-                    final active = featured && elapsed != null
+                    final active = (featured || duoPortrait) && elapsed != null
                         ? formatWorkoutTime(elapsed)
                         : null;
                     final progressLabel = metric.caption == null
@@ -353,16 +388,31 @@ class DashboardPage extends StatelessWidget {
                     final progress = DashboardProgressCard(
                       progress: metric.progress,
                       caption: metric.caption,
-                      showHeading: featured || !sideBySide,
-                      headingStyle: featuredHeading,
+                      showHeading: featured || duoPortrait || !sideBySide,
+                      headingStyle: duoPortrait
+                          ? _portraitProgressHeading(
+                              context,
+                              featuredHeading!,
+                              portraitColumnWidth - 32,
+                            )
+                          : featuredHeading,
                       headingStrutStyle: previousHeading == null
                           ? null
                           : StrutStyle.fromTextStyle(
                               previousHeading,
                               forceStrutHeight: true,
                             ),
-                      progressAction: featured ? progressAction : null,
-                      footer: featured
+                      progressAction: featured || duoPortrait
+                          ? progressAction
+                          : null,
+                      footer: duoPortrait
+                          ? DashboardCardAction(
+                              key: const ValueKey('dashboard-workout-action'),
+                              label: '${workoutLabel(active)}. Open Workout',
+                              onTap: openWorkout,
+                              child: workoutStat(active, embedded: true),
+                            )
+                          : featured
                           ? _featuredFooter(
                               DashboardCardAction(
                                 label: '${workoutLabel(active)}. Open Workout',
@@ -375,6 +425,14 @@ class DashboardPage extends StatelessWidget {
                           : null,
                       ringDiameter: featured
                           ? 196
+                          : duoPortrait
+                          ? math.min(
+                              168.0,
+                              (portraitColumns
+                                      ? (contentWidth - 12) / 2
+                                      : contentWidth) -
+                                  32,
+                            )
                           : (148 *
                                     MediaQuery.textScalerOf(context).scale(12) /
                                     12)
@@ -387,13 +445,15 @@ class DashboardPage extends StatelessWidget {
                                 ),
                       // Match the reference proportion at a 390px-wide
                       // display. This is a minimum, never a clipping height.
-                      minimumHeight: sideBySide
+                      minimumHeight: sideBySide || duoPortrait
                           ? 0
                           : MediaQuery.sizeOf(context).width
                                     .clamp(320.0, 430.0) *
                                 (190 / 390),
                     );
-                    return featured ? progress : progressAction(progress);
+                    return featured || duoPortrait
+                        ? progress
+                        : progressAction(progress);
                   });
                   final workout = _liveMetric((context) {
                     final elapsed = _workoutProgress().elapsed;
@@ -407,13 +467,16 @@ class DashboardPage extends StatelessWidget {
                       child: workoutStat(active),
                     );
                   });
-                  Widget statisticSurface(StatCard card) => featured
+                  Widget statisticSurface(StatCard card) =>
+                      featured || duoPortrait
                       ? DashboardGlassCard(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 14,
                             vertical: 8,
                           ),
-                          child: card,
+                          child: duoPortrait && portraitColumns
+                              ? Center(child: card)
+                              : card,
                         )
                       : card;
                   final statisticCards = [
@@ -425,7 +488,9 @@ class DashboardPage extends StatelessWidget {
                       onTap: onSelectTab == null ? null : () => onSelectTab!(2),
                       child: statisticSurface(
                         StatCard(
-                          title: 'Daily calorie target',
+                          title: duoPortrait
+                              ? 'Calorie Goal'
+                              : 'Daily calorie target',
                           statisticTypography: true,
                           iconGlowOnly: true,
                           value: CalorieFormat.format(user.estimatedCalories),
@@ -503,6 +568,35 @@ class DashboardPage extends StatelessWidget {
                       ],
                     ),
                   );
+                  final portraitStatistics = portraitColumns
+                      ? _EqualMetricCards(
+                          key: const ValueKey('dashboard-portrait-statistics'),
+                          children: statisticCards,
+                        )
+                      : Column(
+                          key: const ValueKey('dashboard-portrait-statistics'),
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: 10,
+                          children: statisticCards,
+                        );
+                  final portraitMetrics = portraitColumns
+                      ? _EqualHeightColumns(
+                          key: const ValueKey('dashboard-portrait-metrics'),
+                          direction: Directionality.of(context),
+                          children: [
+                            SizedBox(width: portraitColumnWidth, child: goal),
+                            SizedBox(
+                              width: portraitColumnWidth,
+                              child: portraitStatistics,
+                            ),
+                          ],
+                        )
+                      : Column(
+                          key: const ValueKey('dashboard-portrait-metrics'),
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: 12,
+                          children: [goal, portraitStatistics],
+                        );
                   final metricCards = Row(
                     crossAxisAlignment: sideBySide
                         ? CrossAxisAlignment.start
@@ -584,20 +678,21 @@ class DashboardPage extends StatelessWidget {
                         seeAllColor: surfaces.accent,
                         currentDayColor: surfaces.accent,
                         titleStyle: featuredHeading,
-                        integratedHeader: featured,
+                        integratedHeader: featured || duoPortrait,
                         onSeeAll:
                             onSeeWeek ??
                             (onSelectTab == null
                                 ? null
                                 : () => onSelectTab!(1)),
                       ),
-                      SizedBox(height: sideBySide ? activityGap : 18),
+                      SizedBox(height: sideBySide ? activityGap : portraitGap),
                       // Preserve the calendar across both measurements and folding.
                       Flexible(
                         flex: featured ? 1 : 0,
                         child: _monthlyActivity(
                           surfaces.accent,
                           expandCard: featured,
+                          integratedHeader: duoPortrait,
                           headingStyle: featuredHeading,
                         ),
                       ),
@@ -730,12 +825,16 @@ class DashboardPage extends StatelessWidget {
                           direction: sideBySide
                               ? Axis.horizontal
                               : Axis.vertical,
-                          gap: sideBySide ? activityGap : 18,
+                          gap: sideBySide ? activityGap : portraitGap,
                           firstWidth: featured ? featuredWidth : sectionWidth,
                           secondWidth: featured
                               ? contentWidth - featuredWidth - activityGap
                               : sectionWidth,
-                          first: featured ? goal : metrics,
+                          first: duoPortrait
+                              ? portraitMetrics
+                              : featured
+                              ? goal
+                              : metrics,
                           activity: activity,
                         ),
                         if (featured) ...[
@@ -827,7 +926,11 @@ class _DashboardSectionsState extends State<_DashboardSections> {
 class _EqualHeightColumns extends MultiChildRenderObjectWidget {
   final TextDirection direction;
 
-  const _EqualHeightColumns({required this.direction, required super.children});
+  const _EqualHeightColumns({
+    super.key,
+    required this.direction,
+    required super.children,
+  });
 
   @override
   _RenderEqualHeightColumns createRenderObject(BuildContext context) =>
@@ -843,6 +946,67 @@ class _EqualHeightColumns extends MultiChildRenderObjectWidget {
 }
 
 class _EqualHeightColumnData extends ContainerBoxParentData<RenderBox> {}
+
+/// Natural metric heights determine the minimum; a shared column constraint
+/// then gives all three cards the same height without stretching the numerals.
+class _EqualMetricCards extends MultiChildRenderObjectWidget {
+  const _EqualMetricCards({super.key, required super.children});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderEqualMetricCards();
+}
+
+class _RenderEqualMetricCards extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _EqualHeightColumnData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _EqualHeightColumnData> {
+  static const gap = 10.0;
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _EqualHeightColumnData) {
+      child.parentData = _EqualHeightColumnData();
+    }
+  }
+
+  @override
+  void performLayout() {
+    final natural = BoxConstraints.tightFor(width: constraints.maxWidth);
+    var tallest = 0.0;
+    RenderBox? card = firstChild;
+    while (card != null) {
+      card.layout(natural, parentUsesSize: true);
+      tallest = math.max(tallest, card.size.height);
+      card = childAfter(card);
+    }
+    final gaps = gap * (childCount - 1);
+    final height = constraints.hasBoundedHeight
+        ? constraints.maxHeight
+        : tallest * childCount + gaps;
+    size = constraints.constrain(Size(constraints.maxWidth, height));
+    final cardHeight = (size.height - gaps) / childCount;
+    card = firstChild;
+    var top = 0.0;
+    while (card != null) {
+      card.layout(
+        BoxConstraints.tight(Size(size.width, cardHeight)),
+        parentUsesSize: true,
+      );
+      (card.parentData! as _EqualHeightColumnData).offset = Offset(0, top);
+      top += cardHeight + gap;
+      card = childAfter(card);
+    }
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) =>
+      defaultPaint(context, offset);
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      defaultHitTestChildren(result, position: position);
+}
 
 class _RenderEqualHeightColumns extends RenderBox
     with

@@ -216,6 +216,7 @@ class DuoLayout extends InheritedWidget {
     super.key,
     required this.sideNavigation,
     this.expandedLandscape = false,
+    this.pose,
     required super.child,
   });
 
@@ -230,6 +231,10 @@ class DuoLayout extends InheritedWidget {
   /// A new outer-display rail can coexist with the compact page layouts.
   final bool sideNavigation;
   final bool expandedLandscape;
+  final DuoPose? pose;
+
+  static DuoPose? poseOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<DuoLayout>()?.pose;
 
   static bool hasSideNavigation(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<DuoLayout>()?.sideNavigation ??
@@ -257,7 +262,8 @@ class DuoLayout extends InheritedWidget {
   @override
   bool updateShouldNotify(DuoLayout oldWidget) =>
       sideNavigation != oldWidget.sideNavigation ||
-      expandedLandscape != oldWidget.expandedLandscape;
+      expandedLandscape != oldWidget.expandedLandscape ||
+      pose != oldWidget.pose;
 }
 
 /// Keeps both sections mounted when the window switches between layouts.

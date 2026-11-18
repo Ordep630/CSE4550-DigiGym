@@ -495,6 +495,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 top: false,
                 bottom: false,
                 child: DuoLayout(
+                  pose: regions?.matches(viewport) == true ? pose : null,
                   sideNavigation: landscapeLayout,
                   expandedLandscape:
                       expandedLandscape &&
