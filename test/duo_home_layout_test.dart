@@ -154,6 +154,7 @@ Future<void> pumpHome(
   TargetPlatform platform = TargetPlatform.iOS,
   DuoNavigationRegions? navigationRegions = rightRegions,
   MemoryScheduleStorage? workoutPreferenceStorage,
+  MemoryScheduleStorage? workoutSessionStorage,
 }) async {
   await tester.pumpWidget(
     app(
@@ -165,7 +166,7 @@ Future<void> pumpHome(
         clock: () => today,
         onLogout: () async {},
         onUpdateProfile: (_) {},
-        workoutSessionStorage: MemoryScheduleStorage(),
+        workoutSessionStorage: workoutSessionStorage ?? MemoryScheduleStorage(),
         workoutPreferenceStorage:
             workoutPreferenceStorage ?? MemoryScheduleStorage(),
         workoutMonotonicNow: workoutClock,
@@ -197,6 +198,7 @@ void main() {
     for (final (pose, viewport) in [
       ('closed', closed),
       ('inner_landscape', innerLandscape),
+      ('inner_portrait', innerPortrait),
     ]) {
       testWidgets('Duo Home golden $pose ${mode.name}', (tester) async {
         setViewport(tester, viewport);
@@ -207,9 +209,11 @@ void main() {
             tester,
             homeApi(),
             mode: mode,
-            navigationRegions: viewport == closed
-                ? outerPortraitRegions
-                : rightRegions,
+            navigationRegions: switch (pose) {
+              'closed' => outerPortraitRegions,
+              'inner_portrait' => innerPortraitRegions,
+              _ => rightRegions,
+            },
           );
           final home = tester.element(find.byType(HomeScreen));
           await tester.runAsync(() async {

@@ -18,6 +18,7 @@ class MonthlyActivityCalendar extends StatefulWidget {
   final ValueChanged<DateTime>? onCompletedDate;
   final VoidCallback? onTodayChanged;
   final bool expandCard;
+  final bool integratedHeader;
   final TextStyle? headingStyle;
 
   const MonthlyActivityCalendar({
@@ -28,6 +29,7 @@ class MonthlyActivityCalendar extends StatefulWidget {
     this.onCompletedDate,
     this.onTodayChanged,
     this.expandCard = false,
+    this.integratedHeader = false,
     this.headingStyle,
   });
 
@@ -249,12 +251,13 @@ class _MonthlyActivityCalendarState extends State<MonthlyActivityCalendar>
         );
       },
     );
+    final enclosedHeader = widget.expandCard || widget.integratedHeader;
     final card = DashboardGlassCard(
       padding: EdgeInsets.symmetric(
         horizontal: 12,
-        vertical: widget.expandCard ? 10 : 6,
+        vertical: enclosedHeader ? 10 : 6,
       ),
-      child: widget.expandCard
+      child: enclosedHeader
           ? Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -271,7 +274,7 @@ class _MonthlyActivityCalendarState extends State<MonthlyActivityCalendar>
             )
           : grid,
     );
-    if (widget.expandCard) return card;
+    if (enclosedHeader) return card;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [header, const SizedBox(height: 8), card],
