@@ -7,6 +7,7 @@ import 'package:digigym/demo/demo_environment.dart';
 import 'package:digigym/demo/demo_seed.dart';
 import 'package:digigym/demo/demo_storage.dart';
 import 'package:digigym/main_demo.dart' as entry;
+import 'package:digigym/main.dart' as production;
 import 'package:digigym/models/session.dart';
 import 'package:digigym/models/workout_record_details.dart';
 import 'package:digigym/screens/dashboard_screen.dart';
@@ -171,11 +172,97 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('demo reset keeps one native geometry subscription alive', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetPadding);
+    addTearDown(tester.view.resetViewPadding);
+    duo.setViewport(tester, duo.innerLandscape);
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    const channel = 'digigym/duo_navigation_regions';
+    final messenger = tester.binding.defaultBinaryMessenger;
+    var listens = 0;
+    var cancels = 0;
+    messenger.setMockMethodCallHandler(const MethodChannel(channel), (
+      call,
+    ) async {
+      if (call.method == 'listen') listens++;
+      if (call.method == 'cancel') cancels++;
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(
+        const MethodChannel(channel),
+        null,
+      ),
+    );
+    final environment = await DemoEnvironment.create(
+      appearanceStorage: DemoMemoryStorage(),
+    );
+    await tester.pumpWidget(
+      DemoApp(
+        environment: environment,
+        deviceProfile: DeviceLayoutProfile.iPhoneDuo,
+      ),
+    );
+    await tester.pumpAndSettle();
+    Future<void> emit() async {
+      await messenger.handlePlatformMessage(
+        channel,
+        const StandardMethodCodec().encodeSuccessEnvelope(<num>[
+          951,
+          669,
+          0,
+          0,
+          84,
+          34,
+          2,
+          2,
+          0,
+        ]),
+        (_) {},
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await emit();
+    bool vertical() => tester
+        .widget<FloatingBottomNavigationBar>(
+          find.byType(FloatingBottomNavigationBar),
+        )
+        .vertical;
+    expect(vertical(), isTrue);
+    final reset = tester
+        .widget<HomeScreen>(find.byType(HomeScreen))
+        .onResetDemo!;
+    await reset();
+    await tester.pumpAndSettle();
+    expect(environment.generation, 1);
+    expect(listens, 1);
+    expect(cancels, 0);
+    expect(vertical(), isTrue);
+    await emit();
+    expect(vertical(), isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    expect(cancels, 1);
+    expect(tester.takeException(), isNull);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
   testWidgets(
     'dedicated entry requires compile-time opt-in before any auth access',
     (tester) async {
       expect(() => real.client, throwsA(isA<Error>()));
-      if (!entry.demoBuildEnabled) {
+      if (entry.demoBuildEnabled || appFlavor == 'demo') {
+        await expectLater(production.main(), throwsStateError);
+        expect(() => real.client, throwsA(isA<Error>()));
+      }
+      if (!entry.demoBuildEnabled || appFlavor != 'demo') {
         await expectLater(entry.main(), throwsStateError);
         expect(find.byType(DemoApp), findsNothing);
       } else {

@@ -51,6 +51,7 @@ class HomeScreen extends StatefulWidget {
   final Duration Function()? workoutMonotonicNow;
   final DeviceLayoutProfile deviceProfile;
   final DuoNavigationRegions? navigationRegions;
+  final bool observeNativeRegions;
 
   const HomeScreen({
     super.key,
@@ -70,6 +71,7 @@ class HomeScreen extends StatefulWidget {
     this.workoutMonotonicNow,
     this.deviceProfile = DeviceLayoutProfile.standard,
     this.navigationRegions,
+    this.observeNativeRegions = true,
   });
 
   @override
@@ -190,7 +192,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   void _observeDuoRegions() {
-    if (widget.deviceProfile != DeviceLayoutProfile.iPhoneDuo ||
+    if (!widget.observeNativeRegions ||
+        widget.deviceProfile != DeviceLayoutProfile.iPhoneDuo ||
         widget.navigationRegions != null ||
         kIsWeb ||
         defaultTargetPlatform != TargetPlatform.iOS) {
@@ -361,7 +364,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   void didUpdateWidget(HomeScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.deviceProfile != oldWidget.deviceProfile ||
+    if (widget.observeNativeRegions != oldWidget.observeNativeRegions ||
+        widget.deviceProfile != oldWidget.deviceProfile ||
         (widget.navigationRegions == null) !=
             (oldWidget.navigationRegions == null)) {
       unawaited(_duoRegionsSubscription?.cancel());

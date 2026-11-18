@@ -12,6 +12,7 @@ import 'package:digigym/screens/workouts_screen.dart';
 import 'package:digigym/services/workout_session_controller.dart';
 import 'package:digigym/widgets/dashboard_progress_card.dart';
 import 'package:digigym/widgets/duo_layout.dart';
+import 'package:digigym/widgets/floating_bottom_navigation_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -206,6 +207,22 @@ void main() {
             0,
           );
           expect(environment.appearance.mode, ThemeMode.dark);
+          if (root.deviceProfile == DeviceLayoutProfile.iPhoneDuo) {
+            final home = tester.widget<HomeScreen>(find.byType(HomeScreen));
+            final viewport = MediaQuery.of(
+              tester.element(find.byType(HomeScreen)),
+            );
+            expect(home.navigationRegions, isNotNull);
+            expect(home.navigationRegions!.matches(viewport), isTrue);
+            expect(
+              tester
+                  .widget<FloatingBottomNavigationBar>(
+                    find.byType(FloatingBottomNavigationBar),
+                  )
+                  .vertical,
+              home.navigationRegions!.pillFrame(viewport) != null,
+            );
+          }
           await capture('09_reset_home');
           await demoTab(tester, 3);
           final resetGroceries = tester

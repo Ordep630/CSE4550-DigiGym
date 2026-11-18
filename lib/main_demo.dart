@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'config/current_build.dart';
 import 'demo/demo_app.dart';
 import 'demo/demo_environment.dart';
 import 'widgets/duo_layout.dart';
@@ -9,12 +10,7 @@ import 'widgets/duo_layout.dart';
 const demoBuildEnabled = bool.fromEnvironment('DIGIGYM_DEMO_BUILD');
 
 Future<void> main() async {
-  if (!demoBuildEnabled) {
-    throw StateError(
-      'The dedicated demo entry point requires '
-      '--dart-define=DIGIGYM_DEMO_BUILD=true.',
-    );
-  }
+  validateCurrentBuild(demoEntry: true);
   WidgetsFlutterBinding.ensureInitialized();
   final device = DeviceLayoutProfile.detect();
   final environment = await DemoEnvironment.create();

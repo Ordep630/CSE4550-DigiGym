@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../screens/home_screen.dart';
@@ -30,6 +33,29 @@ class DemoApp extends StatefulWidget {
 class _DemoAppState extends State<DemoApp> with WidgetsBindingObserver {
   final _messenger = GlobalKey<ScaffoldMessengerState>();
   var _navigator = GlobalKey<NavigatorState>();
+  StreamSubscription<DuoNavigationRegions?>? _navigationSubscription;
+  DuoNavigationRegions? _navigationRegions;
+
+  bool get _ownsNativeRegions =>
+      widget.navigationRegions == null &&
+      widget.deviceProfile == DeviceLayoutProfile.iPhoneDuo &&
+      !kIsWeb &&
+      defaultTargetPlatform == TargetPlatform.iOS;
+
+  void _observeNavigation() {
+    if (!_ownsNativeRegions) return;
+    // Keep one native EventChannel subscription across reset generations.
+    // Disposing the old Home after mounting the new Home must not cancel the
+    // replacement listener on the same platform channel.
+    _navigationSubscription = DuoNavigationRegions.observe().listen(
+      (regions) {
+        if (mounted) setState(() => _navigationRegions = regions);
+      },
+      onError: (Object _) {
+        if (mounted) setState(() => _navigationRegions = null);
+      },
+    );
+  }
 
   Future<void> _resetDemo(DemoEnvironment environment, int generation) async {
     if (!mounted ||
@@ -51,6 +77,7 @@ class _DemoAppState extends State<DemoApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _observeNavigation();
   }
 
   @override
@@ -63,6 +90,14 @@ class _DemoAppState extends State<DemoApp> with WidgetsBindingObserver {
   @override
   void didUpdateWidget(DemoApp oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.deviceProfile != oldWidget.deviceProfile ||
+        (widget.navigationRegions == null) !=
+            (oldWidget.navigationRegions == null)) {
+      unawaited(_navigationSubscription?.cancel());
+      _navigationSubscription = null;
+      _navigationRegions = null;
+      _observeNavigation();
+    }
     if (oldWidget.environment != widget.environment) {
       oldWidget.environment.dispose();
       _navigator = GlobalKey<NavigatorState>();
@@ -72,6 +107,7 @@ class _DemoAppState extends State<DemoApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    unawaited(_navigationSubscription?.cancel());
     widget.environment.dispose();
     super.dispose();
   }
@@ -123,7 +159,8 @@ class _DemoAppState extends State<DemoApp> with WidgetsBindingObserver {
                 );
               },
               deviceProfile: widget.deviceProfile,
-              navigationRegions: widget.navigationRegions,
+              navigationRegions: widget.navigationRegions ?? _navigationRegions,
+              observeNativeRegions: !_ownsNativeRegions,
             ),
           ),
         );

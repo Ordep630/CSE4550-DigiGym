@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'client.dart';
+import 'config/current_build.dart';
 import 'models/user_profile.dart';
 import 'models/session.dart';
 import 'services/digigym_api.dart';
@@ -19,6 +20,7 @@ import 'widgets/digigym_form_components.dart';
 import 'widgets/duo_layout.dart';
 
 Future<void> main() async {
+  validateCurrentBuild(demoEntry: false);
   WidgetsFlutterBinding.ensureInitialized();
   final deviceProfile = DeviceLayoutProfile.detect();
   await initializeClient();
