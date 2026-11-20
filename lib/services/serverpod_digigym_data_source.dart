@@ -1,16 +1,39 @@
 import 'package:digigym_backend_client/digigym_backend_client.dart'
-    show CompletedWorkout;
+    show CompletedWorkout, FoodEntry, MealOption;
 
 import '../models/user_profile.dart';
 import '../models/workout_record_details.dart';
 import 'digigym_api.dart';
 import 'digigym_data_source.dart';
+import 'nutrition_data_source.dart';
 
 /// Delegates to the existing authenticated API without changing its requests,
 /// authorization, completion receipts, or server-managed streak semantics.
-class ServerpodDigiGymDataSource implements DigiGymDataSource {
+class ServerpodDigiGymDataSource
+    implements DigiGymDataSource, NutritionDataSource {
   final DigiGymApi api;
   const ServerpodDigiGymDataSource({this.api = digiGymApi});
+
+  @override
+  Future<List<MealOption>> getMyMealOptions() => api.getMyMealOptions();
+  @override
+  Future<FoodEntry> addFoodEntry(
+    String name,
+    int calories,
+    DateTime consumedAt,
+  ) => api.addFoodEntry(name, calories, consumedAt);
+  @override
+  Future<List<FoodEntry>> findFoodEntries(DateTime day) =>
+      api.findFoodEntries(day);
+  @override
+  Future<FoodEntry?> updateFoodEntry(
+    int id,
+    String name,
+    int calories,
+    DateTime consumedAt,
+  ) => api.updateFoodEntry(id, name, calories, consumedAt);
+  @override
+  Future<bool> deleteFoodEntry(int id) => api.deleteFoodEntry(id);
 
   @override
   String? get ownerId => api.authenticatedAccountId;

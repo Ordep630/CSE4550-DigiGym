@@ -3,12 +3,10 @@ import 'package:flutter/material.dart';
 import '../models/user_profile.dart';
 import '../models/meal.dart';
 import '../services/meal_recommendation_service.dart';
-import '../theme/digigym_dashboard_theme.dart';
 import '../utils/calorie_format.dart';
 import '../widgets/dashboard_glass_card.dart';
-import '../widgets/dashboard_card_action.dart';
 import '../widgets/dashboard_number.dart';
-import '../widgets/meal_nutrition_summary.dart';
+import '../widgets/meal_recommendation_card.dart';
 import '../widgets/soft_glow_icon.dart';
 import '../widgets/workout_app_bar.dart';
 import '../widgets/duo_layout.dart';
@@ -56,76 +54,12 @@ class _MealPageState extends State<MealPage> {
   }
 
   Widget _recommendationCard(Meal meal, {required bool expanded}) {
-    final theme = Theme.of(context);
-    final selected = expanded && meal.id == _selectedMealId;
-    return DashboardCardAction(
+    return MealRecommendationCard(
       key: ValueKey('meal-${meal.id}'),
-      selected: expanded ? selected : null,
-      label:
-          '${meal.name}. Approximately ${CalorieFormat.format(meal.calories)}. '
-          'Protein ${meal.proteinGrams} grams, carbohydrates ${meal.carbohydrateGrams} grams, '
-          'fat ${meal.fatGrams} grams. ${meal.serving}. View meal details',
+      meal: meal,
+      iconIndex: widget.getMeals().indexWhere((item) => item.id == meal.id),
+      selected: expanded ? meal.id == _selectedMealId : null,
       onTap: () => _selectMeal(meal, expanded: expanded),
-      child: DecoratedBox(
-        position: DecorationPosition.foreground,
-        decoration: selected
-            ? BoxDecoration(
-                borderRadius: BorderRadius.circular(
-                  DigiGymDashboardTheme.cardRadius,
-                ),
-                border: Border.all(
-                  color: theme.colorScheme.primary.withValues(alpha: .45),
-                ),
-              )
-            : const BoxDecoration(),
-        child: DashboardGlassCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Text(
-                      meal.name,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Icon(
-                    selected
-                        ? Icons.check_circle_outline_rounded
-                        : Icons.chevron_right_rounded,
-                    color: selected
-                        ? theme.colorScheme.primary
-                        : theme.colorScheme.onSurfaceVariant,
-                    size: 20,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              DashboardNumber(
-                value: CalorieFormat.format(meal.calories),
-                dotted: false,
-                fontSize: 30,
-                unitFontSize: 16,
-                fitToWidth: true,
-              ),
-              const SizedBox(height: 8),
-              MealNutritionSummary(meal: meal),
-              const SizedBox(height: 10),
-              Text(
-                meal.serving,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 

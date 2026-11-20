@@ -3,6 +3,7 @@ import 'package:digigym_backend_client/digigym_backend_client.dart'
 import 'package:flutter/material.dart';
 
 import '../models/workout_record_details.dart';
+import '../utils/workout_calories.dart';
 import '../services/digigym_api.dart';
 import '../services/digigym_data_source.dart';
 import '../services/serverpod_digigym_data_source.dart';
@@ -83,6 +84,13 @@ class _WorkoutHistoryScreenState extends State<WorkoutHistoryScreen> {
     try {
       await request;
     } catch (_) {}
+  }
+
+  /// Total saved workouts, e.g. "Workout History (411)". Read from the shared
+  /// history so it changes as soon as a workout is saved or deleted.
+  String get _title {
+    final total = widget.session?.history.value.length;
+    return total == null ? 'Workout History' : 'Workout History ($total)';
   }
 
   String _date(BuildContext context, DateTime value) =>
@@ -226,6 +234,14 @@ class _WorkoutHistoryScreenState extends State<WorkoutHistoryScreen> {
                   Text('Planned duration: ${workout.durationMinutes} minutes'),
                   if (elapsed != null)
                     Text('Active time: ${formatWorkoutTime(elapsed)}'),
+                  if (details.caloriesBurned case final estimate?) ...[
+                    Text(
+                      'Plan calorie estimate: ${WorkoutCalories.format(estimate)}',
+                    ),
+                    const Text(
+                      'Estimate for the planned exercises, not measured energy expenditure.',
+                    ),
+                  ],
                   const SizedBox(height: 18),
                   Text(
                     'Exercises',
@@ -278,7 +294,7 @@ class _WorkoutHistoryScreenState extends State<WorkoutHistoryScreen> {
             title: _selectionMode
                 ? '${_selectedIds.length} selected'
                 : widget.day == null
-                ? 'Workout History'
+                ? _title
                 : _date(context, widget.day!),
             showBack: true,
             theme: theme,

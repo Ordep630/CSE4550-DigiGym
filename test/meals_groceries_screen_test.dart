@@ -224,27 +224,25 @@ void main() {
       );
       final firstCard = find.byKey(ValueKey('meal-${meals.first.id}'));
       await reveal(tester, firstCard);
-      final cardNumber = tester.widget<DashboardNumber>(
-        find.descendant(of: firstCard, matching: find.byType(DashboardNumber)),
-      );
-      expect(cardNumber.dotted, isFalse);
       final calorieText = tester.widget<Text>(
-        find.descendant(of: firstCard, matching: find.byType(Text)).at(1),
+        find.descendant(
+          of: firstCard,
+          matching: find.text('${meals.first.calories} Cal'),
+        ),
       );
+      expect(calorieText.style?.fontWeight, FontWeight.w800);
       expect(
-        ((calorieText.textSpan! as TextSpan).children!.first as TextSpan)
-            .style
-            ?.fontFamily,
-        DigiGymDashboardTheme.textFont,
+        calorieText.style?.color,
+        DigiGymSurfaces.of(tester.element(firstCard)).accent,
       );
       final chevron = tester.widget<Icon>(
         find.descendant(
           of: firstCard,
-          matching: find.byIcon(Icons.chevron_right_rounded),
+          matching: find.byIcon(Icons.arrow_forward_ios_rounded),
         ),
       );
       expect(chevron.color, DigiGymDarkColors.secondaryText);
-      expect(chevron.size, 20);
+      expect(chevron.size, 16);
       expect(
         tester
             .widget<Text>(

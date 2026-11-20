@@ -7,11 +7,12 @@ import 'package:serverpod_auth_idp_client/serverpod_auth_idp_client.dart'
         EmailAccountPasswordResetException,
         EmailAccountPasswordResetExceptionReason;
 import 'package:digigym_backend_client/digigym_backend_client.dart'
-    show CompletedWorkout;
+    show CompletedWorkout, FoodEntry, MealOption;
 
 import '../client.dart';
 import '../models/profile_mapping.dart';
 import '../models/user_profile.dart';
+import 'nutrition_data_source.dart';
 
 class ProfileSetupRequiredException implements Exception {
   final String email;
@@ -62,13 +63,56 @@ class PasswordChangeException implements Exception {
 ///
 /// Keeping the API boundary here makes the screens testable without a live
 /// backend while preserving the generated client as the source of truth.
-class DigiGymApi {
+class DigiGymApi implements NutritionDataSource {
   const DigiGymApi();
 
   bool get isAuthenticated => client.auth.isAuthenticated;
 
   String? get authenticatedAccountId =>
       client.auth.authInfo?.authUserId.toString();
+
+  void _requireNutritionAccount() {
+    if (!isAuthenticated) throw StateError('Sign in to use nutrition data.');
+  }
+
+  @override
+  Future<List<MealOption>> getMyMealOptions() {
+    _requireNutritionAccount();
+    return client.mealRecommendation.getMyMealOptions();
+  }
+
+  @override
+  Future<FoodEntry> addFoodEntry(
+    String name,
+    int calories,
+    DateTime consumedAt,
+  ) {
+    _requireNutritionAccount();
+    return client.foodEntry.addFoodEntry(name, calories, consumedAt);
+  }
+
+  @override
+  Future<List<FoodEntry>> findFoodEntries(DateTime day) {
+    _requireNutritionAccount();
+    return client.foodEntry.findFoodEntries(day);
+  }
+
+  @override
+  Future<FoodEntry?> updateFoodEntry(
+    int id,
+    String name,
+    int calories,
+    DateTime consumedAt,
+  ) {
+    _requireNutritionAccount();
+    return client.foodEntry.updateFoodEntry(id, name, calories, consumedAt);
+  }
+
+  @override
+  Future<bool> deleteFoodEntry(int id) {
+    _requireNutritionAccount();
+    return client.foodEntry.deleteFoodEntry(id);
+  }
 
   Future<String> startPasswordReset(String email) => _recover(() async {
     final id = await client.emailIdp.startPasswordReset(email: email);

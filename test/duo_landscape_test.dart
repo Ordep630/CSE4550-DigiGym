@@ -5,10 +5,10 @@ import 'package:digigym/screens/meal_details_screen.dart';
 import 'package:digigym/screens/meal_page.dart';
 import 'package:digigym/screens/workouts_screen.dart';
 import 'package:digigym/services/workout_session_controller.dart';
-import 'package:digigym/widgets/dashboard_card_action.dart';
 import 'package:digigym/widgets/duo_layout.dart';
 import 'package:digigym/widgets/floating_bottom_navigation_bar.dart';
 import 'package:digigym/widgets/meal_nutrition_summary.dart';
+import 'package:digigym/widgets/meal_recommendation_card.dart';
 import 'package:digigym/widgets/workout_week_view.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -519,7 +519,7 @@ void main() {
 
     await visibleTap(tester, mealButton(first));
     expect(
-      tester.widget<DashboardCardAction>(mealCard(first)).selected,
+      tester.widget<MealRecommendationCard>(mealCard(first)).selected,
       isTrue,
     );
     expect(tester.widget<MealDetailsContent>(details).meal.id, first.id);
@@ -537,11 +537,11 @@ void main() {
     final detailMeal = tester.widget<MealDetailsContent>(details).meal;
     expect(detailMeal.id, second.id);
     expect(
-      tester.widget<DashboardCardAction>(mealCard(first)).selected,
+      tester.widget<MealRecommendationCard>(mealCard(first)).selected,
       isFalse,
     );
     expect(
-      tester.widget<DashboardCardAction>(mealCard(second)).selected,
+      tester.widget<MealRecommendationCard>(mealCard(second)).selected,
       isTrue,
     );
     expect(ingredients, findsOneWidget);
