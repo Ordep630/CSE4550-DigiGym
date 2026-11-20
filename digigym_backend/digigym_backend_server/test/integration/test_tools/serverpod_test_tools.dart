@@ -716,8 +716,9 @@ class _FoodEntryEndpoint {
 
   _ida.Future<List<_ipfw0aai.FoodEntry>> findFoodEntries(
     _ist.TestSessionBuilder sessionBuilder,
-    DateTime day,
-  ) async {
+    DateTime day, {
+    DateTime? endExclusive,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -729,7 +730,10 @@ class _FoodEntryEndpoint {
           createSessionCallback: (_) => _localUniqueSession,
           endpointPath: 'foodEntry',
           methodName: 'findFoodEntries',
-          parameters: _ist.testObjectToJson({'day': day}),
+          parameters: _ist.testObjectToJson({
+            'day': day,
+            'endExclusive': endExclusive,
+          }),
           serializationManager: _serializationManager,
         );
         var _localReturnValue =

@@ -59,7 +59,7 @@ void main() {
         MaterialApp(home: CalorieTrackerScreen(dataSource: source)),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Food entries (UTC day)'), findsOneWidget);
+      expect(find.text('Food entries (local day)'), findsOneWidget);
       await tester.tap(find.byType(DashboardCardAction));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).first, 'Breakfast');

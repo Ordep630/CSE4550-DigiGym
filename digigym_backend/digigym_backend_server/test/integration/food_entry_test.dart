@@ -34,6 +34,14 @@ void main() {
         rejected,
       );
       await expectLater(
+        endpoints.foodEntry.findFoodEntries(
+          sessionBuilder,
+          day,
+          endExclusive: day.add(const Duration(days: 1)),
+        ),
+        rejected,
+      );
+      await expectLater(
         endpoints.foodEntry.updateFoodEntry(
           sessionBuilder,
           1,
@@ -105,7 +113,7 @@ void main() {
     });
 
     test(
-      'UTC day grouping remains explicit across a local midnight boundary',
+      'legacy requests without an end retain their UTC-day behavior',
       () async {
         final session = await authenticatedSession();
         final lateLocal = DateTime.parse('2026-11-19T23:30:00-08:00');
@@ -132,6 +140,181 @@ void main() {
       },
     );
 
+    for (final (name, startText, endText) in [
+      (
+        'negative offset includes a late meal after UTC midnight',
+        '2026-11-19T00:00:00-08:00',
+        '2026-11-20T00:00:00-08:00',
+      ),
+      (
+        'positive fractional offset includes the preceding UTC evening',
+        '2026-11-20T00:00:00+05:45',
+        '2026-11-21T00:00:00+05:45',
+      ),
+      (
+        'UTC plus fourteen has the correct local date',
+        '2026-11-20T00:00:00+14:00',
+        '2026-11-21T00:00:00+14:00',
+      ),
+      (
+        'spring-forward day is 23 hours',
+        '2026-03-08T00:00:00-08:00',
+        '2026-03-09T00:00:00-07:00',
+      ),
+      (
+        'fall-back day is 25 hours',
+        '2026-11-01T00:00:00-07:00',
+        '2026-11-02T00:00:00-08:00',
+      ),
+      (
+        'half-hour spring-forward day is 23.5 hours',
+        '2026-10-04T00:00:00+10:30',
+        '2026-10-05T00:00:00+11:00',
+      ),
+      (
+        'half-hour fall-back day is 24.5 hours',
+        '2026-04-05T00:00:00+11:00',
+        '2026-04-06T00:00:00+10:30',
+      ),
+    ]) {
+      test('local-day range: $name', () async {
+        final session = await authenticatedSession();
+        final start = DateTime.parse(startText);
+        final end = DateTime.parse(endText);
+        // Insert out of order to verify ordering as well as both exact edges.
+        for (final (label, at) in [
+          ('Next day', end),
+          ('Last instant', end.subtract(const Duration(microseconds: 1))),
+          ('Previous day', start.subtract(const Duration(microseconds: 1))),
+          ('First instant', start),
+        ]) {
+          await endpoints.foodEntry.addFoodEntry(session, label, 100, at);
+        }
+        final entries = await endpoints.foodEntry.findFoodEntries(
+          session,
+          start,
+          endExclusive: end,
+        );
+        expect(entries.map((row) => row.name), [
+          'First instant',
+          'Last instant',
+        ]);
+      });
+    }
+
+    test(
+      'both repeated fall-back hours appear on the same local day',
+      () async {
+        final session = await authenticatedSession();
+        for (final offset in ['-07:00', '-08:00']) {
+          await endpoints.foodEntry.addFoodEntry(
+            session,
+            'Repeated hour $offset',
+            100,
+            DateTime.parse('2026-11-01T01:30:00$offset'),
+          );
+        }
+        final entries = await endpoints.foodEntry.findFoodEntries(
+          session,
+          DateTime.parse('2026-11-01T00:00:00-07:00'),
+          endExclusive: DateTime.parse('2026-11-02T00:00:00-08:00'),
+        );
+        expect(entries.map((row) => row.name), [
+          'Repeated hour -07:00',
+          'Repeated hour -08:00',
+        ]);
+      },
+    );
+
+    test('adjacent local days do not duplicate a midnight entry', () async {
+      final session = await authenticatedSession();
+      final start = DateTime.parse('2026-03-08T00:00:00-08:00');
+      final midnight = DateTime.parse('2026-03-09T00:00:00-07:00');
+      final nextEnd = DateTime.parse('2026-03-10T00:00:00-07:00');
+      await endpoints.foodEntry.addFoodEntry(
+        session,
+        'Midnight',
+        100,
+        midnight,
+      );
+      expect(
+        await endpoints.foodEntry.findFoodEntries(
+          session,
+          start,
+          endExclusive: midnight,
+        ),
+        isEmpty,
+      );
+      expect(
+        await endpoints.foodEntry.findFoodEntries(
+          session,
+          midnight,
+          endExclusive: nextEnd,
+        ),
+        hasLength(1),
+      );
+    });
+
+    test('editing consumedAt moves a meal to the correct local day', () async {
+      final session = await authenticatedSession();
+      final start = DateTime.parse('2026-11-19T00:00:00-08:00');
+      final midnight = DateTime.parse('2026-11-20T00:00:00-08:00');
+      final entry = await endpoints.foodEntry.addFoodEntry(
+        session,
+        'Late meal',
+        300,
+        midnight.subtract(const Duration(minutes: 1)),
+      );
+      expect(
+        await endpoints.foodEntry.findFoodEntries(
+          session,
+          start,
+          endExclusive: midnight,
+        ),
+        hasLength(1),
+      );
+      final updated = await endpoints.foodEntry.updateFoodEntry(
+        session,
+        entry.id!,
+        'Corrected meal',
+        350,
+        midnight,
+      );
+      expect(updated?.consumedAt, midnight);
+      expect(updated?.calories, 350);
+      expect(
+        await endpoints.foodEntry.findFoodEntries(
+          session,
+          start,
+          endExclusive: midnight,
+        ),
+        isEmpty,
+      );
+      expect(
+        (await endpoints.foodEntry.findFoodEntries(
+          session,
+          midnight,
+          endExclusive: DateTime.parse('2026-11-21T00:00:00-08:00'),
+        )).single.id,
+        entry.id,
+      );
+    });
+
+    test('empty and reversed explicit ranges are rejected', () async {
+      final session = await authenticatedSession();
+      final start = DateTime.utc(2026, 11, 19, 8);
+      for (final end in [start, start.subtract(const Duration(seconds: 1))]) {
+        await expectLater(
+          endpoints.foodEntry.findFoodEntries(
+            session,
+            start,
+            endExclusive: end,
+          ),
+          throwsArgumentError,
+        );
+      }
+    });
+
     test('another account cannot read, update or delete an entry', () async {
       final owner = await authenticatedSession();
       final other = await authenticatedSession();
@@ -143,6 +326,14 @@ void main() {
         day,
       );
       expect(await endpoints.foodEntry.findFoodEntries(other, day), isEmpty);
+      expect(
+        await endpoints.foodEntry.findFoodEntries(
+          other,
+          day,
+          endExclusive: day.add(const Duration(days: 1)),
+        ),
+        isEmpty,
+      );
       expect(
         await endpoints.foodEntry.updateFoodEntry(
           other,
@@ -160,6 +351,14 @@ void main() {
       expect(
         await endpoints.foodEntry.findFoodEntries(owner, day),
         hasLength(1),
+      );
+      expect(
+        (await endpoints.foodEntry.findFoodEntries(
+          owner,
+          day,
+          endExclusive: day.add(const Duration(days: 1)),
+        )).single.name,
+        'Private meal',
       );
     });
 

@@ -325,12 +325,20 @@ class EndpointFoodEntry extends _isc.EndpointRef {
     },
   );
 
-  _ida.Future<List<_iztfsiw8.FoodEntry>> findFoodEntries(DateTime day) =>
-      caller.callServerEndpoint<List<_iztfsiw8.FoodEntry>>(
-        'foodEntry',
-        'findFoodEntries',
-        {'day': day},
-      );
+  /// Fetch the authenticated user's entries in [day, endExclusive).
+  /// The device resolves both local calendar boundaries to UTC, including DST.
+  /// Omitting [endExclusive] preserves the UTC-day query for legacy clients.
+  _ida.Future<List<_iztfsiw8.FoodEntry>> findFoodEntries(
+    DateTime day, {
+    DateTime? endExclusive,
+  }) => caller.callServerEndpoint<List<_iztfsiw8.FoodEntry>>(
+    'foodEntry',
+    'findFoodEntries',
+    {
+      'day': day,
+      'endExclusive': endExclusive,
+    },
+  );
 
   _ida.Future<_iztfsiw8.FoodEntry?> updateFoodEntry(
     int entryId,

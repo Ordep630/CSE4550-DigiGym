@@ -61,13 +61,26 @@ tracker requires that capability explicitly and makes no global-client calls.
 There is no new Food Diary model and no new entry point on the current Meals
 screen. Demo composition does not select the production nutrition adapter.
 
-`FoodEntryEndpoint.findFoodEntries(day)` still queries a **UTC calendar day**.
-For example, a meal consumed at `2026-11-19T23:30:00-08:00` belongs to November 20
-under this endpoint. Workout summaries and calendars use device-local days.
-The backend regression test records this discrepancy deliberately. Food totals
-are not combined with local-day Home totals, and workout estimates never alter
-food consumption. The Food Diary implementation must first approve one date
-policy and test midnight, DST and time-zone changes.
+Food Diary Phase 1A uses the **device's current local calendar date**, matching
+workout summaries and calendars. `DigiGymApi.findFoodEntries(day)` converts the
+instant to local time, constructs that date's start and the next calendar date's
+start independently, then sends both as UTC instants. The endpoint queries
+`start <= consumedAt < endExclusive`. A meal at `2026-11-19T23:30:00-08:00` is
+therefore included in November 19. Both repeated fall-back hours are included;
+spring/fall days can span 23/25 hours, or 23.5/24.5 with half-hour DST changes.
+Adding a fixed 24 hours or applying today's offset to another date would be
+incorrect ([Dart DateTime guidance](https://api.dart.dev/dart-core/DateTime/add.html)).
+
+`consumedAt` remains a UTC instant. Viewing existing entries after changing the
+device timezone groups them in the new device timezone, just like workouts;
+the original entry timezone is not persisted. No schema migration, data rewrite
+or timezone package is required. Authentication, ownership and CRUD are unchanged.
+The endpoint's new optional `endExclusive` parameter preserves the old UTC-day
+behavior when omitted, because legacy clients supply no device-day boundaries.
+The current Flutter adapter always supplies both bounds. Deploy the updated
+server bindings with the updated client; an older server cannot honor the new
+range. Food totals remain separate from Home totals, and workout estimates never
+alter food consumption.
 
 Workout calorie values are estimates for the planned exercises, frozen when a
 session is prepared. They are not measured expenditure or a time-proportional

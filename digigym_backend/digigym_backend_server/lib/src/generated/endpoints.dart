@@ -399,6 +399,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<DateTime>(),
               nullable: false,
             ),
+            'endExclusive': _is.ParameterDescription(
+              name: 'endExclusive',
+              type: _is.getType<DateTime?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -408,6 +413,7 @@ class Endpoints extends _is.EndpointDispatch {
                   .findFoodEntries(
                     session,
                     params['day'],
+                    endExclusive: params['endExclusive'],
                   ),
         ),
         'updateFoodEntry': _is.MethodConnector(

@@ -12,6 +12,7 @@ import 'package:digigym_backend_client/digigym_backend_client.dart'
 import '../client.dart';
 import '../models/profile_mapping.dart';
 import '../models/user_profile.dart';
+import '../utils/food_entry_day.dart';
 import 'nutrition_data_source.dart';
 
 class ProfileSetupRequiredException implements Exception {
@@ -94,7 +95,11 @@ class DigiGymApi implements NutritionDataSource {
   @override
   Future<List<FoodEntry>> findFoodEntries(DateTime day) {
     _requireNutritionAccount();
-    return client.foodEntry.findFoodEntries(day);
+    final range = foodEntryDayRange(day);
+    return client.foodEntry.findFoodEntries(
+      range.start,
+      endExclusive: range.endExclusive,
+    );
   }
 
   @override

@@ -38,19 +38,31 @@ class FoodEntryEndpoint extends Endpoint {
     );
   }
 
+  /// Fetch the authenticated user's entries in [day, endExclusive).
+  /// The device resolves both local calendar boundaries to UTC, including DST.
+  /// Omitting [endExclusive] preserves the UTC-day query for legacy clients.
   Future<List<FoodEntry>> findFoodEntries(
-    // update and retrieve daily food entries in ascending order
     Session session,
-    DateTime day,
-  ) async {
+    DateTime day, {
+    DateTime? endExclusive,
+  }) async {
     final authUserId = session.authenticated?.authUserId;
     if (authUserId == null) {
       throw StateError('User is not authenticated');
     }
 
     final dayUtc = day.toUtc();
-    final start = DateTime.utc(dayUtc.year, dayUtc.month, dayUtc.day);
-    final end = start.add(const Duration(days: 1));
+    final start = endExclusive == null
+        ? DateTime.utc(dayUtc.year, dayUtc.month, dayUtc.day)
+        : dayUtc;
+    final end = endExclusive?.toUtc() ?? start.add(const Duration(days: 1));
+    if (!end.isAfter(start)) {
+      throw ArgumentError.value(
+        endExclusive,
+        'endExclusive',
+        'Must be after the start of the requested day.',
+      );
+    }
 
     return FoodEntry.db.find(
       session,

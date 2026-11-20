@@ -175,7 +175,7 @@ class _CalorieTrackerScreenState extends State<CalorieTrackerScreen> {
               ),
             ),
             const SizedBox(height: 28),
-            Text("Food entries (UTC day)", style: theme.textTheme.titleLarge),
+            Text('Food entries (local day)', style: theme.textTheme.titleLarge),
             const SizedBox(height: 4),
             Text(
               'Tap a food item to edit',
