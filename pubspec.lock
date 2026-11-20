@@ -120,6 +120,13 @@ packages:
       relative: true
     source: path
     version: "0.0.0"
+  digigym_nutrition:
+    dependency: "direct main"
+    description:
+      path: "digigym_backend/digigym_nutrition"
+      relative: true
+    source: path
+    version: "0.0.0"
   email_validator:
     dependency: transitive
     description:

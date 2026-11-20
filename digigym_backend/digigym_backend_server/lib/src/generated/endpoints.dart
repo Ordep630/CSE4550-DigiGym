@@ -10,6 +10,8 @@
 // ignore_for_file: invalid_use_of_internal_member
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:digigym_backend_server/src/generated/nutrition/food_portion.dart'
+    as _i8ie6qdw;
 import 'package:digigym_backend_server/src/generated/user/fitness_goal.dart'
     as _i4runcty;
 import 'package:digigym_backend_server/src/generated/user/fitness_level.dart'
@@ -24,6 +26,8 @@ import '../auth/jwt_refresh_endpoint.dart' as _inwq3ztq;
 import '../greetings/greeting_endpoint.dart' as _il624ik7;
 import '../meal/meal_recommendation_endpoint.dart' as _ix7sbnmc;
 import '../nutrition/food_entry_endpoint.dart' as _iou2di2v;
+import '../nutrition/food_search_endpoint.dart' as _izzfz23k;
+import '../nutrition/meal_plan_endpoint.dart' as _in7d52yt;
 import '../user/profile_endpoint.dart' as _i6a309j1;
 import '../workout/workout_history_endpoint.dart' as _i8pjsjqh;
 import '../workout/workout_recommendation_endpoint.dart' as _if4v7cf2;
@@ -62,6 +66,18 @@ class Endpoints extends _is.EndpointDispatch {
         ..initialize(
           server,
           'foodEntry',
+          null,
+        ),
+      'foodSearch': _izzfz23k.FoodSearchEndpoint()
+        ..initialize(
+          server,
+          'foodSearch',
+          null,
+        ),
+      'mealPlan': _in7d52yt.MealPlanEndpoint()
+        ..initialize(
+          server,
+          'mealPlan',
           null,
         ),
       'profile': _i6a309j1.ProfileEndpoint()
@@ -378,6 +394,21 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<DateTime>(),
               nullable: false,
             ),
+            'portion': _is.ParameterDescription(
+              name: 'portion',
+              type: _is.getType<_i8ie6qdw.FoodPortion?>(),
+              nullable: true,
+            ),
+            'mealCategory': _is.ParameterDescription(
+              name: 'mealCategory',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+            'requestId': _is.ParameterDescription(
+              name: 'requestId',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -389,6 +420,9 @@ class Endpoints extends _is.EndpointDispatch {
                     params['name'],
                     params['calories'],
                     params['consumedAt'],
+                    portion: params['portion'],
+                    mealCategory: params['mealCategory'],
+                    requestId: params['requestId'],
                   ),
         ),
         'findFoodEntries': _is.MethodConnector(
@@ -439,6 +473,16 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<DateTime>(),
               nullable: false,
             ),
+            'portion': _is.ParameterDescription(
+              name: 'portion',
+              type: _is.getType<_i8ie6qdw.FoodPortion?>(),
+              nullable: true,
+            ),
+            'mealCategory': _is.ParameterDescription(
+              name: 'mealCategory',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -451,6 +495,8 @@ class Endpoints extends _is.EndpointDispatch {
                     params['name'],
                     params['calories'],
                     params['consumedAt'],
+                    portion: params['portion'],
+                    mealCategory: params['mealCategory'],
                   ),
         ),
         'deleteFoodEntry': _is.MethodConnector(
@@ -470,6 +516,301 @@ class Endpoints extends _is.EndpointDispatch {
                   .deleteFoodEntry(
                     session,
                     params['entryId'],
+                  ),
+        ),
+        'recentFoods': _is.MethodConnector(
+          name: 'recentFoods',
+          params: {},
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['foodEntry'] as _iou2di2v.FoodEntryEndpoint)
+                  .recentFoods(session),
+        ),
+      },
+    );
+    connectors['foodSearch'] = _is.EndpointConnector(
+      name: 'foodSearch',
+      endpoint: endpoints['foodSearch']!,
+      methodConnectors: {
+        'search': _is.MethodConnector(
+          name: 'search',
+          params: {
+            'query': _is.ParameterDescription(
+              name: 'query',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['foodSearch'] as _izzfz23k.FoodSearchEndpoint)
+                      .search(
+                        session,
+                        params['query'],
+                      ),
+        ),
+      },
+    );
+    connectors['mealPlan'] = _is.EndpointConnector(
+      name: 'mealPlan',
+      endpoint: endpoints['mealPlan']!,
+      methodConnectors: {
+        'listPlans': _is.MethodConnector(
+          name: 'listPlans',
+          params: {},
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['mealPlan'] as _in7d52yt.MealPlanEndpoint)
+                  .listPlans(session),
+        ),
+        'createPlan': _is.MethodConnector(
+          name: 'createPlan',
+          params: {
+            'name': _is.ParameterDescription(
+              name: 'name',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['mealPlan'] as _in7d52yt.MealPlanEndpoint)
+                  .createPlan(
+                    session,
+                    params['name'],
+                  ),
+        ),
+        'renamePlan': _is.MethodConnector(
+          name: 'renamePlan',
+          params: {
+            'planId': _is.ParameterDescription(
+              name: 'planId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'name': _is.ParameterDescription(
+              name: 'name',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['mealPlan'] as _in7d52yt.MealPlanEndpoint)
+                  .renamePlan(
+                    session,
+                    params['planId'],
+                    params['name'],
+                  ),
+        ),
+        'deletePlan': _is.MethodConnector(
+          name: 'deletePlan',
+          params: {
+            'planId': _is.ParameterDescription(
+              name: 'planId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['mealPlan'] as _in7d52yt.MealPlanEndpoint)
+                  .deletePlan(
+                    session,
+                    params['planId'],
+                  ),
+        ),
+        'items': _is.MethodConnector(
+          name: 'items',
+          params: {
+            'planId': _is.ParameterDescription(
+              name: 'planId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['mealPlan'] as _in7d52yt.MealPlanEndpoint).items(
+                    session,
+                    params['planId'],
+                  ),
+        ),
+        'duplicatePlan': _is.MethodConnector(
+          name: 'duplicatePlan',
+          params: {
+            'planId': _is.ParameterDescription(
+              name: 'planId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'name': _is.ParameterDescription(
+              name: 'name',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['mealPlan'] as _in7d52yt.MealPlanEndpoint)
+                  .duplicatePlan(
+                    session,
+                    params['planId'],
+                    params['name'],
+                  ),
+        ),
+        'addItem': _is.MethodConnector(
+          name: 'addItem',
+          params: {
+            'planId': _is.ParameterDescription(
+              name: 'planId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'dayOfWeek': _is.ParameterDescription(
+              name: 'dayOfWeek',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'mealCategory': _is.ParameterDescription(
+              name: 'mealCategory',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'name': _is.ParameterDescription(
+              name: 'name',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'portion': _is.ParameterDescription(
+              name: 'portion',
+              type: _is.getType<_i8ie6qdw.FoodPortion>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['mealPlan'] as _in7d52yt.MealPlanEndpoint).addItem(
+                    session,
+                    params['planId'],
+                    params['dayOfWeek'],
+                    params['mealCategory'],
+                    params['name'],
+                    params['portion'],
+                  ),
+        ),
+        'updateItem': _is.MethodConnector(
+          name: 'updateItem',
+          params: {
+            'itemId': _is.ParameterDescription(
+              name: 'itemId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'dayOfWeek': _is.ParameterDescription(
+              name: 'dayOfWeek',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'mealCategory': _is.ParameterDescription(
+              name: 'mealCategory',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'name': _is.ParameterDescription(
+              name: 'name',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'portion': _is.ParameterDescription(
+              name: 'portion',
+              type: _is.getType<_i8ie6qdw.FoodPortion>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['mealPlan'] as _in7d52yt.MealPlanEndpoint)
+                  .updateItem(
+                    session,
+                    params['itemId'],
+                    params['dayOfWeek'],
+                    params['mealCategory'],
+                    params['name'],
+                    params['portion'],
+                  ),
+        ),
+        'deleteItem': _is.MethodConnector(
+          name: 'deleteItem',
+          params: {
+            'itemId': _is.ParameterDescription(
+              name: 'itemId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['mealPlan'] as _in7d52yt.MealPlanEndpoint)
+                  .deleteItem(
+                    session,
+                    params['itemId'],
+                  ),
+        ),
+        'logItem': _is.MethodConnector(
+          name: 'logItem',
+          params: {
+            'itemId': _is.ParameterDescription(
+              name: 'itemId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'consumedAt': _is.ParameterDescription(
+              name: 'consumedAt',
+              type: _is.getType<DateTime>(),
+              nullable: false,
+            ),
+            'requestId': _is.ParameterDescription(
+              name: 'requestId',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['mealPlan'] as _in7d52yt.MealPlanEndpoint).logItem(
+                    session,
+                    params['itemId'],
+                    params['consumedAt'],
+                    params['requestId'],
                   ),
         ),
       },

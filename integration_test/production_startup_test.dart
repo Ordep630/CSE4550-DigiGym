@@ -8,8 +8,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:serverpod_auth_idp_flutter/serverpod_auth_idp_flutter.dart';
 
+import 'nutrition_workflow.dart';
+
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  if (const bool.fromEnvironment('NUTRITION_VERIFY')) {
+    registerNutritionWorkflow(binding);
+    return;
+  }
   testWidgets('normal native identity retains real login startup', (
     tester,
   ) async {

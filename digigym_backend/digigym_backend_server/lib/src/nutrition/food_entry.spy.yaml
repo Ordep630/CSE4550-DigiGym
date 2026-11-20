@@ -5,3 +5,16 @@ fields:
   name: String
   calories: int
   consumedAt: DateTime
+  proteinGrams: double?
+  carbohydrateGrams: double?
+  fatGrams: double?
+  portion: FoodPortion?
+  mealCategory: String?
+  requestId: String?
+
+indexes:
+  food_entry_owner_request_idx:
+    fields: authUserId, requestId
+    unique: true
+  food_entry_owner_consumed_idx:
+    fields: authUserId, consumedAt

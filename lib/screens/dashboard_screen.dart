@@ -6,6 +6,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import '../models/user_profile.dart';
+import '../models/nutrition.dart';
+import '../services/nutrition_controller.dart';
 import '../models/workout_plan.dart';
 import '../models/workout_record_details.dart';
 import '../services/dashboard_personalization.dart';
@@ -46,6 +48,7 @@ abstract final class DashboardHeaderPreview {
 
 class DashboardPage extends StatelessWidget {
   final UserProfile user;
+  final NutritionController? nutrition;
   final String motivationalMessage;
   final DateTime Function()? clock;
   final int? streakDays;
@@ -65,6 +68,7 @@ class DashboardPage extends StatelessWidget {
   const DashboardPage({
     super.key,
     required this.user,
+    this.nutrition,
     this.motivationalMessage = DashboardPersonalization.defaultMessage,
     this.clock,
     this.streakDays,
@@ -115,6 +119,15 @@ class DashboardPage extends StatelessWidget {
 
   static double _percentage(Duration elapsed, Duration planned) =>
       (100 * elapsed.inMilliseconds / planned.inMilliseconds).clamp(0.0, 100.0);
+
+  Widget _nutritionMetric(Widget Function(DailyNutrition?) build) {
+    final controller = nutrition;
+    if (controller == null) return build(null);
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (_, _) => build(controller.todayTotals),
+    );
+  }
 
   Widget _liveMetric(WidgetBuilder build) {
     final workout = session;
@@ -480,29 +493,39 @@ class DashboardPage extends StatelessWidget {
                         )
                       : card;
                   final statisticCards = [
-                    DashboardCardAction(
-                      key: const ValueKey('dashboard-calories-action'),
-                      fit: statisticFit,
-                      label:
-                          'Daily calorie target: ${CalorieFormat.format(user.estimatedCalories)}. Open Meals',
-                      onTap: onSelectTab == null ? null : () => onSelectTab!(2),
-                      child: statisticSurface(
-                        StatCard(
-                          title: duoPortrait
-                              ? 'Calorie Goal'
-                              : 'Daily calorie target',
-                          statisticTypography: true,
-                          iconGlowOnly: true,
-                          value: CalorieFormat.format(user.estimatedCalories),
-                          icon: Icons.local_fire_department,
-                          iconColor: theme.brightness == Brightness.light
-                              ? SoftGlowIcon.lightCalorieFlame
-                              : surfaces.warmAccent,
-                          solidIcon: theme.brightness == Brightness.light,
-                          lightIconShadow:
-                              DigiGymDashboardTheme.calorieFlameLightShadow,
-                          embedded: true,
-                          fitNumber: true,
+                    _nutritionMetric(
+                      (daily) => DashboardCardAction(
+                        key: const ValueKey('dashboard-calories-action'),
+                        fit: statisticFit,
+                        label: daily == null
+                            ? 'Daily calorie target: ${CalorieFormat.format(user.estimatedCalories)}. Open Meals'
+                            : 'Consumed: ${daily.calories} Cal. Daily target: ${user.estimatedCalories} Cal. '
+                                  '${daily.calories <= user.estimatedCalories ? '${user.estimatedCalories - daily.calories} remaining' : '${daily.calories - user.estimatedCalories} over goal'}. Open Food Diary',
+                        onTap: onSelectTab == null
+                            ? null
+                            : () => onSelectTab!(2),
+                        child: statisticSurface(
+                          StatCard(
+                            title: daily != null
+                                ? 'of ${CalorieFormat.format(user.estimatedCalories)} goal'
+                                : duoPortrait
+                                ? 'Calorie Goal'
+                                : 'Daily calorie target',
+                            statisticTypography: true,
+                            iconGlowOnly: true,
+                            value: CalorieFormat.format(
+                              daily?.calories ?? user.estimatedCalories,
+                            ),
+                            icon: Icons.local_fire_department,
+                            iconColor: theme.brightness == Brightness.light
+                                ? SoftGlowIcon.lightCalorieFlame
+                                : surfaces.warmAccent,
+                            solidIcon: theme.brightness == Brightness.light,
+                            lightIconShadow:
+                                DigiGymDashboardTheme.calorieFlameLightShadow,
+                            embedded: true,
+                            fitNumber: true,
+                          ),
                         ),
                       ),
                     ),

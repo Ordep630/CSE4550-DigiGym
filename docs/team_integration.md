@@ -58,8 +58,10 @@ The integrated client retains `MealOption`, `MealIngredientOption`,
 authenticated `foodEntry` CRUD methods. `NutritionDataSource` is an optional
 injected capability of the existing production adapter. The deferred calorie
 tracker requires that capability explicitly and makes no global-client calls.
-There is no new Food Diary model and no new entry point on the current Meals
-screen. Demo composition does not select the production nutrition adapter.
+At the integration checkpoint there was no Food Diary entry point. Subsequent
+[Meals 2.0 development](meals_2.md) adds the standard-device production workspace,
+persisted portions/plans and shared Home totals. Demo composition still does not
+select the production nutrition adapter.
 
 Food Diary Phase 1A uses the **device's current local calendar date**, matching
 workout summaries and calendars. `DigiGymApi.findFoodEntries(day)` converts the
@@ -79,8 +81,8 @@ The endpoint's new optional `endExclusive` parameter preserves the old UTC-day
 behavior when omitted, because legacy clients supply no device-day boundaries.
 The current Flutter adapter always supplies both bounds. Deploy the updated
 server bindings with the updated client; an older server cannot honor the new
-range. Food totals remain separate from Home totals, and workout estimates never
-alter food consumption.
+range. Meals 2.0 shares confirmed daily food totals with Home; workout estimates
+remain separate and never alter food consumption.
 
 Workout calorie values are estimates for the planned exercises, frozen when a
 session is prepared. They are not measured expenditure or a time-proportional

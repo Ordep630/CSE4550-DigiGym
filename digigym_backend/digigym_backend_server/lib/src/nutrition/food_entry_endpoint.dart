@@ -2,6 +2,7 @@ import 'package:serverpod/serverpod.dart';
 import 'package:serverpod_auth_idp_server/core.dart';
 
 import '../generated/protocol.dart';
+import 'nutrition_rules.dart';
 
 class FoodEntryEndpoint extends Endpoint {
   @override
@@ -12,28 +13,21 @@ class FoodEntryEndpoint extends Endpoint {
     Session session,
     String name,
     int calories,
-    DateTime consumedAt,
-  ) async {
-    final authUserId = session.authenticated?.authUserId;
-    if (authUserId == null) {
-      throw StateError('User is not authenticated');
-    }
-
-    if (name.trim().isEmpty) {
-      throw ArgumentError.value(name, 'name');
-    }
-
-    if (calories < 0) {
-      throw ArgumentError.value(calories, 'calories');
-    }
-
-    return FoodEntry.db.insertRow(
+    DateTime consumedAt, {
+    FoodPortion? portion,
+    String? mealCategory,
+    String? requestId,
+  }) async {
+    return NutritionRules.saveNew(
       session,
-      FoodEntry(
-        authUserId: authUserId,
-        name: name.trim(),
-        calories: calories,
-        consumedAt: consumedAt.toUtc(),
+      NutritionRules.entry(
+        session,
+        name,
+        calories,
+        consumedAt,
+        portion: portion,
+        mealCategory: mealCategory,
+        requestId: requestId,
       ),
     );
   }
@@ -80,8 +74,10 @@ class FoodEntryEndpoint extends Endpoint {
     int entryId,
     String name,
     int calories,
-    DateTime consumedAt,
-  ) async {
+    DateTime consumedAt, {
+    FoodPortion? portion,
+    String? mealCategory,
+  }) async {
     final authUserId = session.authenticated?.authUserId;
     if (authUserId == null) {
       throw StateError('User is not authenticated');
@@ -104,12 +100,41 @@ class FoodEntryEndpoint extends Endpoint {
       return null;
     }
 
+    final previous = existingEntry.portion;
+    if (portion != null &&
+        previous != null &&
+        ((previous.referenceProtein != null &&
+                portion.referenceProtein == null) ||
+            (previous.referenceCarbs != null &&
+                portion.referenceCarbs == null) ||
+            (previous.referenceFat != null && portion.referenceFat == null))) {
+      throw ArgumentError(
+        'Include existing reference nutrients when editing a portion.',
+      );
+    }
+
+    // Omitted new fields preserve an existing snapshot for older app builds.
+    // Changing calories alone on a portion-backed record is rejected, rather
+    // than silently desynchronizing its macros and reference serving.
+    final next = NutritionRules.entry(
+      session,
+      name,
+      calories,
+      consumedAt,
+      portion: portion ?? existingEntry.portion,
+      mealCategory: mealCategory ?? existingEntry.mealCategory,
+    );
     return FoodEntry.db.updateRow(
       session,
       existingEntry.copyWith(
-        name: name.trim(),
-        calories: calories,
-        consumedAt: consumedAt.toUtc(),
+        name: next.name,
+        calories: next.calories,
+        consumedAt: next.consumedAt,
+        portion: next.portion,
+        mealCategory: next.mealCategory,
+        proteinGrams: next.proteinGrams,
+        carbohydrateGrams: next.carbohydrateGrams,
+        fatGrams: next.fatGrams,
       ),
     );
   }
@@ -129,5 +154,16 @@ class FoodEntryEndpoint extends Endpoint {
       where: (t) => t.id.equals(entryId) & t.authUserId.equals(authUserId),
     );
     return deleted.isNotEmpty;
+  }
+
+  Future<List<FoodEntry>> recentFoods(Session session) async {
+    final owner = session.authenticated?.authUserId;
+    if (owner == null) throw StateError('Sign in to view recent foods.');
+    return FoodEntry.db.find(
+      session,
+      where: (t) => t.authUserId.equals(owner),
+      orderBy: (t) => t.consumedAt.desc(),
+      limit: 100,
+    );
   }
 }

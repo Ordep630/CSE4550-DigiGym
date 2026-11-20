@@ -7,11 +7,19 @@ import 'package:serverpod_auth_idp_client/serverpod_auth_idp_client.dart'
         EmailAccountPasswordResetException,
         EmailAccountPasswordResetExceptionReason;
 import 'package:digigym_backend_client/digigym_backend_client.dart'
-    show CompletedWorkout, FoodEntry, MealOption;
+    show
+        CompletedWorkout,
+        FoodEntry,
+        MealOption,
+        FoodPortion,
+        MealPlan,
+        MealPlanItem,
+        FoodSearchResult;
 
 import '../client.dart';
 import '../models/profile_mapping.dart';
 import '../models/user_profile.dart';
+import '../models/nutrition.dart';
 import '../utils/food_entry_day.dart';
 import 'nutrition_data_source.dart';
 
@@ -117,6 +125,99 @@ class DigiGymApi implements NutritionDataSource {
   Future<bool> deleteFoodEntry(int id) {
     _requireNutritionAccount();
     return client.foodEntry.deleteFoodEntry(id);
+  }
+
+  Future<FoodEntry> saveFood({
+    int? id,
+    required String name,
+    required FoodPortion portion,
+    required DateTime consumedAt,
+    required String category,
+    required String requestId,
+  }) async {
+    _requireNutritionAccount();
+    final calories = portionTotals(portion).calories;
+    if (id == null) {
+      return client.foodEntry.addFoodEntry(
+        name,
+        calories,
+        consumedAt,
+        portion: portion,
+        mealCategory: category,
+        requestId: requestId,
+      );
+    }
+    final saved = await client.foodEntry.updateFoodEntry(
+      id,
+      name,
+      calories,
+      consumedAt,
+      portion: portion,
+      mealCategory: category,
+    );
+    if (saved == null) {
+      throw StateError('The food entry is no longer available.');
+    }
+    return saved;
+  }
+
+  Future<List<FoodEntry>> recentFoods() {
+    _requireNutritionAccount();
+    return client.foodEntry.recentFoods();
+  }
+
+  Future<FoodSearchResult> searchCatalog(String query) {
+    _requireNutritionAccount();
+    return client.foodSearch.search(query);
+  }
+
+  Future<List<MealPlan>> listPlans() {
+    _requireNutritionAccount();
+    return client.mealPlan.listPlans();
+  }
+
+  Future<MealPlan> createPlan(String name) {
+    _requireNutritionAccount();
+    return client.mealPlan.createPlan(name);
+  }
+
+  Future<MealPlan> renamePlan(int id, String name) {
+    _requireNutritionAccount();
+    return client.mealPlan.renamePlan(id, name);
+  }
+
+  Future<bool> deletePlan(int id) {
+    _requireNutritionAccount();
+    return client.mealPlan.deletePlan(id);
+  }
+
+  Future<MealPlan> duplicatePlan(int id, String name) {
+    _requireNutritionAccount();
+    return client.mealPlan.duplicatePlan(id, name);
+  }
+
+  Future<List<MealPlanItem>> planItems(int id) {
+    _requireNutritionAccount();
+    return client.mealPlan.items(id);
+  }
+
+  Future<MealPlanItem> savePlanItem({
+    int? id,
+    required int planId,
+    required int day,
+    required String category,
+    required String name,
+    required FoodPortion portion,
+  }) {
+    _requireNutritionAccount();
+    return id == null
+        ? client.mealPlan.addItem(planId, day, category, name, portion)
+        : client.mealPlan.updateItem(id, day, category, name, portion);
+  }
+
+  Future<bool> deletePlanItem(int id) {
+    _requireNutritionAccount();
+    return client.mealPlan.deleteItem(id);
   }
 
   Future<String> startPasswordReset(String email) => _recover(() async {

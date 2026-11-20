@@ -1,16 +1,23 @@
 import 'package:digigym_backend_client/digigym_backend_client.dart'
-    show CompletedWorkout, FoodEntry, MealOption;
+    show
+        CompletedWorkout,
+        FoodEntry,
+        MealOption,
+        FoodPortion,
+        MealPlan,
+        MealPlanItem,
+        FoodSearchResult;
 
 import '../models/user_profile.dart';
 import '../models/workout_record_details.dart';
 import 'digigym_api.dart';
 import 'digigym_data_source.dart';
-import 'nutrition_data_source.dart';
+import 'nutrition_workspace_data_source.dart';
 
 /// Delegates to the existing authenticated API without changing its requests,
 /// authorization, completion receipts, or server-managed streak semantics.
 class ServerpodDigiGymDataSource
-    implements DigiGymDataSource, NutritionDataSource {
+    implements DigiGymDataSource, NutritionWorkspaceDataSource {
   final DigiGymApi api;
   const ServerpodDigiGymDataSource({this.api = digiGymApi});
 
@@ -34,6 +41,59 @@ class ServerpodDigiGymDataSource
   ) => api.updateFoodEntry(id, name, calories, consumedAt);
   @override
   Future<bool> deleteFoodEntry(int id) => api.deleteFoodEntry(id);
+
+  @override
+  Future<FoodEntry> saveFood({
+    int? id,
+    required String name,
+    required FoodPortion portion,
+    required DateTime consumedAt,
+    required String category,
+    required String requestId,
+  }) => api.saveFood(
+    id: id,
+    name: name,
+    portion: portion,
+    consumedAt: consumedAt,
+    category: category,
+    requestId: requestId,
+  );
+  @override
+  Future<List<FoodEntry>> recentFoods() => api.recentFoods();
+  @override
+  Future<FoodSearchResult> searchCatalog(String query) =>
+      api.searchCatalog(query);
+  @override
+  Future<List<MealPlan>> listPlans() => api.listPlans();
+  @override
+  Future<MealPlan> createPlan(String name) => api.createPlan(name);
+  @override
+  Future<MealPlan> renamePlan(int id, String name) => api.renamePlan(id, name);
+  @override
+  Future<bool> deletePlan(int id) => api.deletePlan(id);
+  @override
+  Future<MealPlan> duplicatePlan(int id, String name) =>
+      api.duplicatePlan(id, name);
+  @override
+  Future<List<MealPlanItem>> planItems(int id) => api.planItems(id);
+  @override
+  Future<MealPlanItem> savePlanItem({
+    int? id,
+    required int planId,
+    required int day,
+    required String category,
+    required String name,
+    required FoodPortion portion,
+  }) => api.savePlanItem(
+    id: id,
+    planId: planId,
+    day: day,
+    category: category,
+    name: name,
+    portion: portion,
+  );
+  @override
+  Future<bool> deletePlanItem(int id) => api.deletePlanItem(id);
 
   @override
   String? get ownerId => api.authenticatedAccountId;

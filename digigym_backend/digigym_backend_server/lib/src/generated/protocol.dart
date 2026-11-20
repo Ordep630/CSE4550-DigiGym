@@ -15,6 +15,10 @@ import 'package:digigym_backend_server/src/generated/meal/meal_options.dart'
     as _iyrh9rih;
 import 'package:digigym_backend_server/src/generated/nutrition/food_entry.dart'
     as _ipfw0aai;
+import 'package:digigym_backend_server/src/generated/nutrition/meal_plan.dart'
+    as _i2rmc2ag;
+import 'package:digigym_backend_server/src/generated/nutrition/meal_plan_item.dart'
+    as _i1xwa2k3;
 import 'package:digigym_backend_server/src/generated/workout/completed_workout.dart'
     as _ihjluj51;
 import 'package:serverpod/protocol.dart' as _isp;
@@ -30,6 +34,11 @@ import 'meal/meal_ingredient_opt.dart' as _iy37bkub;
 import 'meal/meal_options.dart' as _ia9a4p3p;
 import 'meal/meal_recommendation.dart' as _icj2h90j;
 import 'nutrition/food_entry.dart' as _iyluxuq6;
+import 'nutrition/food_portion.dart' as _i9kz13us;
+import 'nutrition/food_search_food.dart' as _iz9zfb9z;
+import 'nutrition/food_search_result.dart' as _i1morkk7;
+import 'nutrition/meal_plan.dart' as _ikszzehe;
+import 'nutrition/meal_plan_item.dart' as _i8kk9y0v;
 import 'user/fitness_goal.dart' as _ifss0aho;
 import 'user/fitness_level.dart' as _ifclzg6e;
 import 'user/user.dart' as _izvcgnx4;
@@ -44,6 +53,11 @@ export 'meal/meal_ingredient_opt.dart';
 export 'meal/meal_options.dart';
 export 'meal/meal_recommendation.dart';
 export 'nutrition/food_entry.dart';
+export 'nutrition/food_portion.dart';
+export 'nutrition/food_search_food.dart';
+export 'nutrition/food_search_result.dart';
+export 'nutrition/meal_plan.dart';
+export 'nutrition/meal_plan_item.dart';
 export 'user/fitness_goal.dart';
 export 'user/fitness_level.dart';
 export 'user/user.dart';
@@ -277,6 +291,42 @@ class Protocol extends _is.DatabaseSerializationManager {
           isNullable: false,
           dartType: 'DateTime',
         ),
+        _isp.ColumnDefinition(
+          name: 'proteinGrams',
+          columnType: _isp.ColumnType.doublePrecision,
+          isNullable: true,
+          dartType: 'double?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'carbohydrateGrams',
+          columnType: _isp.ColumnType.doublePrecision,
+          isNullable: true,
+          dartType: 'double?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'fatGrams',
+          columnType: _isp.ColumnType.doublePrecision,
+          isNullable: true,
+          dartType: 'double?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'portion',
+          columnType: _isp.ColumnType.json,
+          isNullable: true,
+          dartType: 'protocol:FoodPortion?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'mealCategory',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'requestId',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
       ],
       foreignKeys: [
         _isp.ForeignKeyDefinition(
@@ -290,7 +340,186 @@ class Protocol extends _is.DatabaseSerializationManager {
           matchType: null,
         ),
       ],
-      indexes: [],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'food_entry_owner_request_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'authUserId',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'requestId',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+        _isp.IndexDefinition(
+          indexName: 'food_entry_owner_consumed_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'authUserId',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'consumedAt',
+            ),
+          ],
+          type: 'btree',
+          isUnique: false,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
+      name: 'meal_plan',
+      dartName: 'MealPlan',
+      schema: 'public',
+      module: 'digigym_backend',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'authUserId',
+          columnType: _isp.ColumnType.uuid,
+          isNullable: false,
+          dartType: 'UuidValue',
+        ),
+        _isp.ColumnDefinition(
+          name: 'name',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'createdAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'updatedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+      ],
+      foreignKeys: [
+        _isp.ForeignKeyDefinition(
+          constraintName: 'meal_plan_fk_0',
+          columns: ['authUserId'],
+          referenceTable: 'serverpod_auth_core_user',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.cascade,
+          matchType: null,
+        ),
+      ],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'meal_plan_owner_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'authUserId',
+            ),
+          ],
+          type: 'btree',
+          isUnique: false,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
+      name: 'meal_plan_item',
+      dartName: 'MealPlanItem',
+      schema: 'public',
+      module: 'digigym_backend',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'planId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'dayOfWeek',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'mealCategory',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'name',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'portion',
+          columnType: _isp.ColumnType.json,
+          isNullable: false,
+          dartType: 'protocol:FoodPortion',
+        ),
+      ],
+      foreignKeys: [
+        _isp.ForeignKeyDefinition(
+          constraintName: 'meal_plan_item_fk_0',
+          columns: ['planId'],
+          referenceTable: 'meal_plan',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.cascade,
+          matchType: null,
+        ),
+      ],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'meal_plan_item_plan_day_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'planId',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'dayOfWeek',
+            ),
+          ],
+          type: 'btree',
+          isUnique: false,
+          isPrimary: false,
+        ),
+      ],
       managed: true,
     ),
     _isp.TableDefinition(
@@ -462,6 +691,21 @@ class Protocol extends _is.DatabaseSerializationManager {
     if (t == _iyluxuq6.FoodEntry) {
       return _iyluxuq6.FoodEntry.fromJson(data) as T;
     }
+    if (t == _i9kz13us.FoodPortion) {
+      return _i9kz13us.FoodPortion.fromJson(data) as T;
+    }
+    if (t == _iz9zfb9z.FoodSearchFood) {
+      return _iz9zfb9z.FoodSearchFood.fromJson(data) as T;
+    }
+    if (t == _i1morkk7.FoodSearchResult) {
+      return _i1morkk7.FoodSearchResult.fromJson(data) as T;
+    }
+    if (t == _ikszzehe.MealPlan) {
+      return _ikszzehe.MealPlan.fromJson(data) as T;
+    }
+    if (t == _i8kk9y0v.MealPlanItem) {
+      return _i8kk9y0v.MealPlanItem.fromJson(data) as T;
+    }
     if (t == _ifss0aho.FitnessGoal) {
       return _ifss0aho.FitnessGoal.fromJson(data) as T;
     }
@@ -509,6 +753,23 @@ class Protocol extends _is.DatabaseSerializationManager {
     if (t == _is.getType<_iyluxuq6.FoodEntry?>()) {
       return (data != null ? _iyluxuq6.FoodEntry.fromJson(data) : null) as T;
     }
+    if (t == _is.getType<_i9kz13us.FoodPortion?>()) {
+      return (data != null ? _i9kz13us.FoodPortion.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_iz9zfb9z.FoodSearchFood?>()) {
+      return (data != null ? _iz9zfb9z.FoodSearchFood.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_i1morkk7.FoodSearchResult?>()) {
+      return (data != null ? _i1morkk7.FoodSearchResult.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_ikszzehe.MealPlan?>()) {
+      return (data != null ? _ikszzehe.MealPlan.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_i8kk9y0v.MealPlanItem?>()) {
+      return (data != null ? _i8kk9y0v.MealPlanItem.fromJson(data) : null) as T;
+    }
     if (t == _is.getType<_ifss0aho.FitnessGoal?>()) {
       return (data != null ? _ifss0aho.FitnessGoal.fromJson(data) : null) as T;
     }
@@ -551,6 +812,12 @@ class Protocol extends _is.DatabaseSerializationManager {
               .toList()
           as T;
     }
+    if (t == List<_iz9zfb9z.FoodSearchFood>) {
+      return (data as List)
+              .map((e) => deserialize<_iz9zfb9z.FoodSearchFood>(e))
+              .toList()
+          as T;
+    }
     if (t == List<int>) {
       return (data as List).map((e) => deserialize<int>(e)).toList() as T;
     }
@@ -563,6 +830,18 @@ class Protocol extends _is.DatabaseSerializationManager {
     if (t == List<_ipfw0aai.FoodEntry>) {
       return (data as List)
               .map((e) => deserialize<_ipfw0aai.FoodEntry>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_i2rmc2ag.MealPlan>) {
+      return (data as List)
+              .map((e) => deserialize<_i2rmc2ag.MealPlan>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_i1xwa2k3.MealPlanItem>) {
+      return (data as List)
+              .map((e) => deserialize<_i1xwa2k3.MealPlanItem>(e))
               .toList()
           as T;
     }
@@ -602,6 +881,11 @@ class Protocol extends _is.DatabaseSerializationManager {
       _ia9a4p3p.MealOption => 'MealOption',
       _icj2h90j.MealRecommendation => 'MealRecommendation',
       _iyluxuq6.FoodEntry => 'FoodEntry',
+      _i9kz13us.FoodPortion => 'FoodPortion',
+      _iz9zfb9z.FoodSearchFood => 'FoodSearchFood',
+      _i1morkk7.FoodSearchResult => 'FoodSearchResult',
+      _ikszzehe.MealPlan => 'MealPlan',
+      _i8kk9y0v.MealPlanItem => 'MealPlanItem',
       _ifss0aho.FitnessGoal => 'FitnessGoal',
       _ifclzg6e.FitnessLevel => 'FitnessLevel',
       _izvcgnx4.DigiGymUser => 'DigiGymUser',
@@ -640,6 +924,16 @@ class Protocol extends _is.DatabaseSerializationManager {
         return 'MealRecommendation';
       case _iyluxuq6.FoodEntry():
         return 'FoodEntry';
+      case _i9kz13us.FoodPortion():
+        return 'FoodPortion';
+      case _iz9zfb9z.FoodSearchFood():
+        return 'FoodSearchFood';
+      case _i1morkk7.FoodSearchResult():
+        return 'FoodSearchResult';
+      case _ikszzehe.MealPlan():
+        return 'MealPlan';
+      case _i8kk9y0v.MealPlanItem():
+        return 'MealPlanItem';
       case _ifss0aho.FitnessGoal():
         return 'FitnessGoal';
       case _ifclzg6e.FitnessLevel():
@@ -700,6 +994,21 @@ class Protocol extends _is.DatabaseSerializationManager {
     }
     if (dataClassName == 'FoodEntry') {
       return deserialize<_iyluxuq6.FoodEntry>(data['data']);
+    }
+    if (dataClassName == 'FoodPortion') {
+      return deserialize<_i9kz13us.FoodPortion>(data['data']);
+    }
+    if (dataClassName == 'FoodSearchFood') {
+      return deserialize<_iz9zfb9z.FoodSearchFood>(data['data']);
+    }
+    if (dataClassName == 'FoodSearchResult') {
+      return deserialize<_i1morkk7.FoodSearchResult>(data['data']);
+    }
+    if (dataClassName == 'MealPlan') {
+      return deserialize<_ikszzehe.MealPlan>(data['data']);
+    }
+    if (dataClassName == 'MealPlanItem') {
+      return deserialize<_i8kk9y0v.MealPlanItem>(data['data']);
     }
     if (dataClassName == 'FitnessGoal') {
       return deserialize<_ifss0aho.FitnessGoal>(data['data']);
@@ -765,6 +1074,10 @@ class Protocol extends _is.DatabaseSerializationManager {
     switch (t) {
       case _iyluxuq6.FoodEntry:
         return _iyluxuq6.FoodEntry.t;
+      case _ikszzehe.MealPlan:
+        return _ikszzehe.MealPlan.t;
+      case _i8kk9y0v.MealPlanItem:
+        return _i8kk9y0v.MealPlanItem.t;
       case _izvcgnx4.DigiGymUser:
         return _izvcgnx4.DigiGymUser.t;
       case _ikkxl43r.CompletedWorkout:

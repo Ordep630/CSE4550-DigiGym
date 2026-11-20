@@ -19,6 +19,20 @@ foodEntry:
   - findFoodEntries:
   - updateFoodEntry:
   - deleteFoodEntry:
+  - recentFoods:
+foodSearch:
+  - search:
+mealPlan:
+  - listPlans:
+  - createPlan:
+  - renamePlan:
+  - deletePlan:
+  - items:
+  - duplicatePlan:
+  - addItem:
+  - updateItem:
+  - deleteItem:
+  - logItem:
 profile:
   - getMyProfile:
   - updateMyProfile:

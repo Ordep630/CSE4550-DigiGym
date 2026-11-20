@@ -13,6 +13,8 @@ import '../widgets/floating_bottom_navigation_bar.dart';
 import '../widgets/digigym_atmospheric_background.dart';
 import '../services/digigym_api.dart';
 import '../services/digigym_data_source.dart';
+import '../services/nutrition_controller.dart';
+import '../services/nutrition_workspace_data_source.dart';
 import '../services/serverpod_digigym_data_source.dart';
 import '../services/dashboard_personalization.dart';
 import '../services/meal_recommendation_service.dart';
@@ -40,6 +42,7 @@ class HomeScreen extends StatefulWidget {
   final Function(UserProfile) onUpdateProfile;
   final DigiGymApi api;
   final DigiGymDataSource? dataSource;
+  final NutritionWorkspaceDataSource? nutritionDataSource;
   final String? avatarInitials;
   final Future<void> Function()? onResetDemo;
   final bool demoResetting;
@@ -60,6 +63,7 @@ class HomeScreen extends StatefulWidget {
     required this.onUpdateProfile,
     this.api = digiGymApi,
     this.dataSource,
+    this.nutritionDataSource,
     this.avatarInitials,
     this.onResetDemo,
     this.demoResetting = false,
@@ -80,6 +84,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   int selectedIndex = 0;
+  NutritionController? _nutrition;
   StreamSubscription<DuoNavigationRegions?>? _duoRegionsSubscription;
   DuoNavigationRegions? _duoRegions;
   GroceryListController? _groceries;
@@ -215,6 +220,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _bindSchedule();
     _bindWorkoutSession();
     _bindWorkoutStartPreference();
+    _bindNutrition();
     WidgetsBinding.instance.addObserver(this);
     _observeDuoRegions();
     unawaited(_loadStreak());
@@ -225,6 +231,29 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final foreground = state == AppLifecycleState.resumed;
     _workoutSession?.foregroundChanged(foreground: foreground);
     if (foreground) unawaited(_loadStreak());
+    if (foreground && _nutrition != null) unawaited(_nutrition!.refreshToday());
+  }
+
+  void _bindNutrition() {
+    _nutrition?.dispose();
+    _nutrition = null;
+    final source = widget.nutritionDataSource;
+    final account = widget.user.accountId;
+    // The existing demo and Duo workspaces retain their approved composition.
+    // The new shared workspace is first enabled for standard-device production.
+    if (widget.deviceProfile != DeviceLayoutProfile.standard ||
+        widget.user.isDemo ||
+        source == null ||
+        account == null ||
+        source.ownerId != account) {
+      return;
+    }
+    _nutrition = NutritionController(
+      source: source,
+      accountId: account,
+      clock: widget.clock,
+    );
+    unawaited(_nutrition!.initialize());
   }
 
   void _bindWorkoutSession() {
@@ -280,6 +309,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _logout() async {
+    await _nutrition?.waitForIdle();
     await _workoutSession?.prepareLogout();
     if (mounted) {
       // The local account keeps this subtree while signed out; return to Home
@@ -369,6 +399,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   void didUpdateWidget(HomeScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.user.accountId != oldWidget.user.accountId ||
+        widget.user.isDemo != oldWidget.user.isDemo ||
+        widget.nutritionDataSource != oldWidget.nutritionDataSource ||
+        widget.deviceProfile != oldWidget.deviceProfile) {
+      _bindNutrition();
+    }
     if (widget.observeNativeRegions != oldWidget.observeNativeRegions ||
         widget.deviceProfile != oldWidget.deviceProfile ||
         (widget.navigationRegions == null) !=
@@ -423,6 +459,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _nutrition?.dispose();
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_duoRegionsSubscription?.cancel());
     _invalidateStreakPopup();
@@ -462,6 +499,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final pages = [
       DashboardPage(
         user: widget.user,
+        nutrition: _nutrition,
         motivationalMessage: widget.motivationalMessage,
         streakDays: _streakDays,
         streakUnavailable: _streakUnavailable,
@@ -491,7 +529,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         focusSchedule: _focusSchedule,
         onScheduleShown: () => _focusSchedule = false,
       ),
-      MealPage(user: widget.user, recommendations: meals),
+      MealPage(
+        user: widget.user,
+        recommendations: meals,
+        nutrition: _nutrition,
+      ),
       GroceryScreen(controller: _groceries),
       ProfilePage(
         user: widget.user,

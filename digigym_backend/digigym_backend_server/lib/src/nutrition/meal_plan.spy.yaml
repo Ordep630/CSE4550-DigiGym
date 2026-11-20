@@ -1,0 +1,10 @@
+class: MealPlan
+table: meal_plan
+fields:
+  authUser: module:serverpod_auth_core:AuthUser?, relation(onDelete=Cascade)
+  name: String
+  createdAt: DateTime
+  updatedAt: DateTime
+indexes:
+  meal_plan_owner_idx:
+    fields: authUserId

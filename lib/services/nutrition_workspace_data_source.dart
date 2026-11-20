@@ -1,0 +1,34 @@
+import 'package:digigym_backend_client/digigym_backend_client.dart';
+
+import 'nutrition_data_source.dart';
+
+/// Explicit production capability. No global client is accessed by the UI.
+abstract interface class NutritionWorkspaceDataSource
+    implements NutritionDataSource {
+  String? get ownerId;
+  Future<FoodEntry> saveFood({
+    int? id,
+    required String name,
+    required FoodPortion portion,
+    required DateTime consumedAt,
+    required String category,
+    required String requestId,
+  });
+  Future<List<FoodEntry>> recentFoods();
+  Future<FoodSearchResult> searchCatalog(String query);
+  Future<List<MealPlan>> listPlans();
+  Future<MealPlan> createPlan(String name);
+  Future<MealPlan> renamePlan(int id, String name);
+  Future<bool> deletePlan(int id);
+  Future<MealPlan> duplicatePlan(int id, String name);
+  Future<List<MealPlanItem>> planItems(int id);
+  Future<MealPlanItem> savePlanItem({
+    int? id,
+    required int planId,
+    required int day,
+    required String category,
+    required String name,
+    required FoodPortion portion,
+  });
+  Future<bool> deletePlanItem(int id);
+}

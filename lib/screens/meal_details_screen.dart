@@ -11,7 +11,14 @@ import '../widgets/workout_app_bar.dart';
 
 class MealDetailsScreen extends StatelessWidget {
   final Meal meal;
-  const MealDetailsScreen({super.key, required this.meal});
+  final VoidCallback? onLog;
+  final VoidCallback? onAddToPlan;
+  const MealDetailsScreen({
+    super.key,
+    required this.meal,
+    this.onLog,
+    this.onAddToPlan,
+  });
   @override
   Widget build(BuildContext context) {
     final theme = DigiGymScreenTheme.route(context);
@@ -26,7 +33,14 @@ class MealDetailsScreen extends StatelessWidget {
             showBack: true,
             theme: theme,
           ),
-          body: SafeArea(top: false, child: MealDetailsContent(meal: meal)),
+          body: SafeArea(
+            top: false,
+            child: MealDetailsContent(
+              meal: meal,
+              onLog: onLog,
+              onAddToPlan: onAddToPlan,
+            ),
+          ),
         ),
       ),
     );
@@ -38,12 +52,16 @@ class MealDetailsContent extends StatelessWidget {
   final Meal meal;
   final bool embedded;
   final EdgeInsets padding;
+  final VoidCallback? onLog;
+  final VoidCallback? onAddToPlan;
 
   const MealDetailsContent({
     super.key,
     required this.meal,
     this.embedded = false,
     this.padding = const EdgeInsets.all(20),
+    this.onLog,
+    this.onAddToPlan,
   });
 
   @override
@@ -84,6 +102,29 @@ class MealDetailsContent extends StatelessWidget {
           ],
         ),
       ),
+      if (onLog != null || onAddToPlan != null) ...[
+        const SizedBox(height: 16),
+        Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          children: [
+            if (onLog != null)
+              FilledButton.icon(
+                key: const ValueKey('log-recommended-meal'),
+                onPressed: onLog,
+                icon: const Icon(Icons.add),
+                label: const Text('Log Meal'),
+              ),
+            if (onAddToPlan != null)
+              OutlinedButton.icon(
+                key: const ValueKey('plan-recommended-meal'),
+                onPressed: onAddToPlan,
+                icon: const Icon(Icons.calendar_month_outlined),
+                label: const Text('Add to Plan'),
+              ),
+          ],
+        ),
+      ],
       const SizedBox(height: 24),
       Text('Ingredients', style: theme.textTheme.titleLarge),
       const SizedBox(height: 12),

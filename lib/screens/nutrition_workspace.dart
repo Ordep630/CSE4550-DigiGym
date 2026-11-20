@@ -1,0 +1,629 @@
+import 'package:digigym_backend_client/digigym_backend_client.dart';
+import 'package:digigym_nutrition/digigym_nutrition.dart';
+import 'package:flutter/material.dart';
+
+import '../models/meal.dart';
+import '../models/nutrition.dart';
+import '../models/user_profile.dart';
+import '../services/nutrition_controller.dart';
+import '../widgets/daily_calorie_progress_card.dart';
+import '../widgets/dashboard_glass_card.dart';
+import '../widgets/meal_recommendation_card.dart';
+import '../widgets/workout_app_bar.dart';
+import 'food_entry_editor.dart';
+import 'meal_details_screen.dart';
+import 'meal_plan_editor.dart';
+
+class NutritionWorkspace extends StatefulWidget {
+  final UserProfile user;
+  final NutritionController controller;
+  final List<Meal> recommendations;
+  const NutritionWorkspace({
+    super.key,
+    required this.user,
+    required this.controller,
+    required this.recommendations,
+  });
+  @override
+  State<NutritionWorkspace> createState() => _NutritionWorkspaceState();
+}
+
+class _NutritionWorkspaceState extends State<NutritionWorkspace>
+    with SingleTickerProviderStateMixin {
+  late final TabController _tabs;
+  String _query = '';
+  NutritionController get data => widget.controller;
+  @override
+  void initState() {
+    super.initState();
+    _tabs = TabController(length: 3, vsync: this, initialIndex: data.section);
+    _tabs.addListener(() => data.section = _tabs.index);
+  }
+
+  void _message(String text) {
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+    }
+  }
+
+  Future<void> _editor({
+    FoodTemplate? template,
+    FoodEntry? entry,
+    String? category,
+    int? planId,
+  }) async {
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => FoodEntryEditor(
+          controller: data,
+          template: template,
+          entry: entry,
+          category: category,
+          planId: planId,
+        ),
+      ),
+    );
+    if (saved == true) {
+      _message(planId == null ? 'Food saved.' : 'Meal added to plan.');
+    }
+  }
+
+  Future<void> _add({String? category}) async {
+    final food = await chooseNutritionFood(
+      context,
+      data,
+      widget.recommendations,
+    );
+    if (food != null && mounted) {
+      await _editor(template: food, category: category);
+    }
+  }
+
+  Future<void> _delete(FoodEntry entry) async {
+    if (!await confirmNutritionDelete(context, 'Delete food entry?') ||
+        !mounted) {
+      return;
+    }
+    try {
+      await data.mutate(() async {
+        if (!await data.source.deleteFoodEntry(entry.id!)) {
+          throw StateError('Food unavailable.');
+        }
+      }, food: true);
+      _message('Food entry deleted.');
+    } catch (_) {
+      _message('Could not delete. Please retry.');
+    }
+  }
+
+  Future<MealPlan?> _createPlan() async {
+    final name = await promptMealPlanName(context);
+    if (name == null || !mounted) return null;
+    try {
+      return await data.mutate(() => data.source.createPlan(name));
+    } catch (_) {
+      _message('Could not create the plan. Please retry.');
+      return null;
+    }
+  }
+
+  Future<void> _planFood(FoodTemplate template) async {
+    final chosen = await showModalBottomSheet<int>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.all(20),
+          children: [
+            Text(
+              'Add to meal plan',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            for (final plan in data.plans)
+              ListTile(
+                title: Text(plan.name),
+                onTap: () => Navigator.pop(context, plan.id),
+              ),
+            ListTile(
+              leading: const Icon(Icons.add),
+              title: const Text('Create new plan'),
+              onTap: () => Navigator.pop(context, -1),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (chosen == null || !mounted) return;
+    final id = chosen == -1 ? (await _createPlan())?.id : chosen;
+    if (id != null && mounted) await _editor(template: template, planId: id);
+  }
+
+  void _details(Meal meal) => Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      builder: (_) => MealDetailsScreen(
+        meal: meal,
+        onLog: () => _editor(template: FoodTemplate.meal(meal)),
+        onAddToPlan: () => _planFood(FoodTemplate.meal(meal)),
+      ),
+    ),
+  );
+  Future<void> _openPlan(MealPlan plan) async =>
+      Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => MealPlanEditor(
+            controller: data,
+            plan: plan,
+            user: widget.user,
+            recommendations: widget.recommendations,
+          ),
+        ),
+      );
+  Future<void> _planAction(MealPlan plan, String action) async {
+    if (action == 'delete') {
+      if (!await confirmNutritionDelete(context, 'Delete meal plan?') ||
+          !mounted) {
+        return;
+      }
+      try {
+        await data.mutate(() => data.source.deletePlan(plan.id!));
+      } catch (_) {
+        _message('Could not delete the plan. Please retry.');
+      }
+      return;
+    }
+    final name = await promptMealPlanName(
+      context,
+      initial: action == 'copy' ? '${plan.name} copy' : plan.name,
+    );
+    if (name == null || !mounted) return;
+    try {
+      await data.mutate(
+        () => action == 'copy'
+            ? data.source.duplicatePlan(plan.id!, name)
+            : data.source.renamePlan(plan.id!, name),
+      );
+    } catch (_) {
+      _message('Could not save the plan. Please retry.');
+    }
+  }
+
+  Widget _diary() {
+    final theme = Theme.of(context);
+    final date = data.date;
+    final rows = data.entries;
+    return RefreshIndicator(
+      onRefresh: () => data.loadDay(date),
+      child: ListView(
+        primary: false,
+        key: PageStorageKey('food-diary-${data.accountId}-$date'),
+        padding: EdgeInsets.fromLTRB(
+          20,
+          16,
+          20,
+          28 + MediaQuery.paddingOf(context).bottom,
+        ),
+        children: [
+          Row(
+            children: [
+              IconButton(
+                tooltip: 'Previous day',
+                onPressed: data.busy
+                    ? null
+                    : () => data.loadDay(
+                        DateTime(date.year, date.month, date.day - 1),
+                      ),
+                icon: const Icon(Icons.chevron_left),
+              ),
+              Expanded(
+                child: TextButton(
+                  key: const ValueKey('diary-date'),
+                  onPressed: data.busy
+                      ? null
+                      : () async {
+                          final day = await showDatePicker(
+                            context: context,
+                            initialDate: date,
+                            firstDate: DateTime(1900),
+                            lastDate: DateTime(2200),
+                          );
+                          if (day != null) await data.loadDay(day);
+                        },
+                  child: Text(
+                    nutritionLocalDate(data.clock()) == date
+                        ? 'Today · ${MaterialLocalizations.of(context).formatMediumDate(date)}'
+                        : MaterialLocalizations.of(context)
+                              .formatMediumDate(date),
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Next day',
+                onPressed: data.busy
+                    ? null
+                    : () => data.loadDay(
+                        DateTime(date.year, date.month, date.day + 1),
+                      ),
+                icon: const Icon(Icons.chevron_right),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          DailyCalorieProgressCard(
+            user: widget.user,
+            consumed: data.totals?.calories,
+          ),
+          const SizedBox(height: 14),
+          DailyMacroSummary(totals: data.totals),
+          if (data.loading)
+            const Padding(
+              padding: EdgeInsets.only(top: 12),
+              child: LinearProgressIndicator(),
+            ),
+          if (data.error != null) ...[
+            const SizedBox(height: 12),
+            Text(data.error!),
+            TextButton(
+              onPressed: () => data.loadDay(date),
+              child: const Text('Retry'),
+            ),
+          ],
+          const SizedBox(height: 18),
+          FilledButton.icon(
+            key: const ValueKey('add-food'),
+            onPressed: data.busy ? null : () => _add(),
+            icon: const Icon(Icons.add),
+            label: const Text('Add Food'),
+          ),
+          if (!data.loading && data.error == null && rows.isEmpty)
+            const Padding(
+              padding: EdgeInsets.only(top: 18),
+              child: Text(
+                'Nothing logged yet. Add what you actually ate to track this day.',
+              ),
+            ),
+          for (final category in [
+            ...NutritionMath.categories,
+            if (rows.any((row) => row.mealCategory == null)) 'Unassigned',
+          ]) ...[
+            const SizedBox(height: 22),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    category,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                Text(
+                  '${rows.where((row) => (row.mealCategory ?? 'Unassigned') == category).fold(0, (n, row) => n + row.calories)} Cal',
+                  style: theme.textTheme.labelLarge,
+                ),
+              ],
+            ),
+            const SizedBox(height: 9),
+            for (final entry in rows.where(
+              (row) => (row.mealCategory ?? 'Unassigned') == category,
+            ))
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: DashboardGlassCard(
+                  key: ValueKey('diary-entry-${entry.id}'),
+                  padding: const EdgeInsets.all(14),
+                  child: InkWell(
+                    onTap: data.busy ? null : () => _editor(entry: entry),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                entry.name,
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 5),
+                              Text(
+                                '${entry.portion == null ? 'Legacy serving' : '${NutritionMath.format(entry.portion!.quantity)} ${entry.portion!.unit}'} · '
+                                '${TimeOfDay.fromDateTime(entry.consumedAt.toLocal()).format(context)}',
+                                style: theme.textTheme.bodySmall,
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                '${entry.calories} Cal',
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  color: DailyCalorieProgressCard.orange,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'P ${entry.proteinGrams == null ? '?' : NutritionMath.format(entry.proteinGrams!)} · '
+                                'C ${entry.carbohydrateGrams == null ? '?' : NutritionMath.format(entry.carbohydrateGrams!)} · '
+                                'F ${entry.fatGrams == null ? '?' : NutritionMath.format(entry.fatGrams!)} g',
+                                style: theme.textTheme.bodySmall,
+                              ),
+                            ],
+                          ),
+                        ),
+                        PopupMenuButton<String>(
+                          enabled: !data.busy,
+                          onSelected: (action) => action == 'edit'
+                              ? _editor(entry: entry)
+                              : _delete(entry),
+                          itemBuilder: (_) => const [
+                            PopupMenuItem(value: 'edit', child: Text('Edit')),
+                            PopupMenuItem(
+                              value: 'delete',
+                              child: Text('Delete'),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            if (!rows.any(
+              (row) => (row.mealCategory ?? 'Unassigned') == category,
+            ))
+              Text('No food logged.', style: theme.textTheme.bodySmall),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _discover() => ListView(
+    primary: false,
+    key: PageStorageKey('nutrition-discover-${data.accountId}'),
+    padding: EdgeInsets.fromLTRB(
+      20,
+      20,
+      20,
+      20 + MediaQuery.paddingOf(context).bottom,
+    ),
+    children: [
+      TextField(
+        key: const ValueKey('discover-food-search'),
+        decoration: const InputDecoration(
+          labelText: 'Search meals and recent foods',
+          prefixIcon: Icon(Icons.search),
+        ),
+        maxLength: 100,
+        onChanged: (value) {
+          setState(() => _query = value);
+          data.searchCatalog(value);
+        },
+      ),
+      const SizedBox(height: 12),
+      const Text(
+        'Recipe nutrition is approximate. Recent foods keep their saved serving and nutrition.',
+      ),
+      if (data.libraryError != null) ...[
+        Text(data.libraryError!),
+        TextButton(
+          onPressed: data.loadLibrary,
+          child: const Text('Retry saved foods'),
+        ),
+      ],
+      const SizedBox(height: 18),
+      if (data.searchingCatalog) const LinearProgressIndicator(),
+      if (_query.trim().isNotEmpty && data.catalogMessage != null) ...[
+        Text(data.catalogMessage!),
+        const SizedBox(height: 12),
+      ],
+      if (_query.trim().isEmpty) ...[
+        Text(
+          'Recommended for you',
+          style: Theme.of(context).textTheme.titleMedium
+              ?.copyWith(fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 12),
+        for (var i = 0; i < widget.recommendations.length; i++)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 14),
+            child: MealRecommendationCard(
+              key: ValueKey('meal-${widget.recommendations[i].id}'),
+              meal: widget.recommendations[i],
+              iconIndex: i,
+              onTap: () => _details(widget.recommendations[i]),
+            ),
+          ),
+        if (widget.recommendations.isEmpty)
+          const Text(
+            'No recommendations match your current profile. You can still search recent foods or enter food manually.',
+          ),
+        const SizedBox(height: 10),
+        Text(
+          'Recent & custom foods',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        for (final food in data.foods(const [], '')) _searchResult(food),
+      ] else ...[
+        if (data.foods(widget.recommendations, _query).isEmpty)
+          const Text('No matches. Enter this food manually using its label.'),
+        for (final food in data.foods(widget.recommendations, _query))
+          _searchResult(food),
+      ],
+      const SizedBox(height: 16),
+      OutlinedButton.icon(
+        onPressed: () =>
+            _editor(template: FoodTemplate('', manualFoodPortion())),
+        icon: const Icon(Icons.edit_outlined),
+        label: const Text('Enter Food Manually'),
+      ),
+    ],
+  );
+
+  Widget _searchResult(FoodTemplate food) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 6),
+    child: DashboardGlassCard(
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(food.name, style: Theme.of(context).textTheme.titleSmall),
+          Text(
+            '${portionTotals(food.portion).calories} Cal · ${NutritionMath.format(food.portion.quantity)} ${food.portion.unit}',
+          ),
+          Wrap(
+            spacing: 8,
+            children: [
+              TextButton(
+                onPressed: data.busy ? null : () => _editor(template: food),
+                child: const Text('Log Food'),
+              ),
+              TextButton(
+                onPressed: data.busy ? null : () => _planFood(food),
+                child: const Text('Add to Plan'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _plans() => ListView(
+    primary: false,
+    key: PageStorageKey('nutrition-plans-${data.accountId}'),
+    padding: EdgeInsets.fromLTRB(
+      20,
+      20,
+      20,
+      20 + MediaQuery.paddingOf(context).bottom,
+    ),
+    children: [
+      Text(
+        'Your week, your meals',
+        style: Theme.of(context).textTheme.titleLarge,
+      ),
+      const SizedBox(height: 8),
+      const Text(
+        'Build a seven-day plan. Planning never counts food as consumed.',
+      ),
+      const SizedBox(height: 18),
+      FilledButton.icon(
+        key: const ValueKey('create-meal-plan'),
+        onPressed: data.busy
+            ? null
+            : () async {
+                final plan = await _createPlan();
+                if (plan != null && mounted) await _openPlan(plan);
+              },
+        icon: const Icon(Icons.add),
+        label: const Text('Create Plan'),
+      ),
+      if (data.libraryLoading) const LinearProgressIndicator(),
+      if (data.libraryError != null) ...[
+        Text(data.libraryError!),
+        TextButton(onPressed: data.loadLibrary, child: const Text('Retry')),
+      ],
+      if (!data.libraryLoading &&
+          data.libraryError == null &&
+          data.plans.isEmpty)
+        const Padding(
+          padding: EdgeInsets.only(top: 20),
+          child: Text('No saved plans yet. Create your first meal plan.'),
+        ),
+      for (final plan in data.plans)
+        Padding(
+          padding: const EdgeInsets.only(top: 14),
+          child: DashboardGlassCard(
+            padding: const EdgeInsets.all(12),
+            child: ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(
+                Icons.calendar_month_outlined,
+                color: Theme.of(context).colorScheme.primary,
+              ),
+              title: Text(plan.name),
+              subtitle: const Text('7-day meal plan'),
+              onTap: () => _openPlan(plan),
+              trailing: PopupMenuButton<String>(
+                enabled: !data.busy,
+                onSelected: (value) => _planAction(plan, value),
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'rename', child: Text('Rename')),
+                  PopupMenuItem(value: 'copy', child: Text('Duplicate')),
+                  PopupMenuItem(value: 'delete', child: Text('Delete')),
+                ],
+              ),
+            ),
+          ),
+        ),
+    ],
+  );
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: Colors.transparent,
+    appBar: workoutAppBar(
+      context,
+      title: 'Meals',
+      large: true,
+      centerTitle: false,
+    ),
+    body: SafeArea(
+      top: false,
+      bottom: false,
+      child: Column(
+        children: [
+          TabBar(
+            controller: _tabs,
+            isScrollable: MediaQuery.textScalerOf(context).scale(14) > 21,
+            tabAlignment: MediaQuery.textScalerOf(context).scale(14) > 21
+                ? TabAlignment.start
+                : TabAlignment.fill,
+            tabs: [
+              for (final label in ['Food Diary', 'Discover', 'My Plans'])
+                Tab(
+                  height: MediaQuery.textScalerOf(context).scale(16) + 28,
+                  text: label,
+                ),
+            ],
+          ),
+          Expanded(
+            child: AnimatedBuilder(
+              animation: data,
+              builder: (_, _) => TabBarView(
+                controller: _tabs,
+                children: [
+                  _KeepNutritionPage(child: _diary()),
+                  _KeepNutritionPage(child: _discover()),
+                  _KeepNutritionPage(child: _plans()),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+  @override
+  void dispose() {
+    _tabs.dispose();
+    super.dispose();
+  }
+}
+
+class _KeepNutritionPage extends StatefulWidget {
+  final Widget child;
+  const _KeepNutritionPage({required this.child});
+  @override
+  State<_KeepNutritionPage> createState() => _KeepNutritionPageState();
+}
+
+class _KeepNutritionPageState extends State<_KeepNutritionPage>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
+  }
+}

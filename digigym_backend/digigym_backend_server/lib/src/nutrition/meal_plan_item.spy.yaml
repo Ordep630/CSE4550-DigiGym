@@ -1,0 +1,11 @@
+class: MealPlanItem
+table: meal_plan_item
+fields:
+  plan: MealPlan?, relation(onDelete=Cascade)
+  dayOfWeek: int
+  mealCategory: String
+  name: String
+  portion: FoodPortion
+indexes:
+  meal_plan_item_plan_day_idx:
+    fields: planId, dayOfWeek

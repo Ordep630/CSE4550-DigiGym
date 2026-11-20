@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/user_profile.dart';
 import '../models/meal.dart';
 import '../services/meal_recommendation_service.dart';
+import '../services/nutrition_controller.dart';
 import '../utils/calorie_format.dart';
 import '../widgets/dashboard_glass_card.dart';
 import '../widgets/dashboard_number.dart';
@@ -11,11 +12,18 @@ import '../widgets/soft_glow_icon.dart';
 import '../widgets/workout_app_bar.dart';
 import '../widgets/duo_layout.dart';
 import 'meal_details_screen.dart';
+import 'nutrition_workspace.dart';
 
 class MealPage extends StatefulWidget {
   final UserProfile user;
   final List<Meal>? recommendations;
-  const MealPage({super.key, required this.user, this.recommendations});
+  final NutritionController? nutrition;
+  const MealPage({
+    super.key,
+    required this.user,
+    this.recommendations,
+    this.nutrition,
+  });
 
   List<Meal> getMeals() =>
       recommendations ?? const MealRecommendationService().recommend(user);
@@ -65,6 +73,13 @@ class _MealPageState extends State<MealPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.nutrition != null) {
+      return NutritionWorkspace(
+        user: widget.user,
+        controller: widget.nutrition!,
+        recommendations: widget.getMeals(),
+      );
+    }
     final user = widget.user;
     final meals = widget.getMeals();
     final selected = meals

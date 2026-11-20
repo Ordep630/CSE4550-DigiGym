@@ -5,6 +5,7 @@ import 'config/current_build.dart';
 import 'models/user_profile.dart';
 import 'models/session.dart';
 import 'services/digigym_api.dart';
+import 'services/serverpod_digigym_data_source.dart';
 import 'services/dashboard_personalization.dart';
 import 'theme/appearance_controller.dart';
 import 'theme/digigym_dashboard_theme.dart';
@@ -54,11 +55,13 @@ class _DigiGymAppState extends State<DigiGymApp> with WidgetsBindingObserver {
   String? sessionRestoreError;
   late final DashboardPersonalization _personalization;
   late final AppearanceController _appearance;
+  late final ServerpodDigiGymDataSource _nutritionSource;
   String _motivationalMessage = DashboardPersonalization.defaultMessage;
 
   @override
   void initState() {
     super.initState();
+    _nutritionSource = ServerpodDigiGymDataSource(api: widget.api);
     _personalization = widget.personalization ?? DashboardPersonalization();
     _appearance = widget.appearance ?? AppearanceController();
     WidgetsBinding.instance.addObserver(this);
@@ -211,6 +214,7 @@ class _DigiGymAppState extends State<DigiGymApp> with WidgetsBindingObserver {
     } else {
       home = HomeScreen(
         user: DigiGymSession.currentUser!,
+        nutritionDataSource: _nutritionSource,
         motivationalMessage: _motivationalMessage,
         clock: widget.clock,
         onLogout: _logout,

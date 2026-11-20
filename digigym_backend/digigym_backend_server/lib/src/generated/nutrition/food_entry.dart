@@ -16,6 +16,7 @@ import 'package:digigym_backend_server/src/generated/protocol.dart'
 import 'package:serverpod/serverpod.dart' as _is;
 import 'package:serverpod_auth_core_server/serverpod_auth_core_server.dart'
     as _iacs;
+import '../nutrition/food_portion.dart' as _ine0b2id;
 
 abstract class FoodEntry
     implements _is.TableRow<int?>, _is.ProtocolSerialization {
@@ -26,6 +27,12 @@ abstract class FoodEntry
     required this.name,
     required this.calories,
     required this.consumedAt,
+    this.proteinGrams,
+    this.carbohydrateGrams,
+    this.fatGrams,
+    this.portion,
+    this.mealCategory,
+    this.requestId,
   });
 
   factory FoodEntry({
@@ -35,6 +42,12 @@ abstract class FoodEntry
     required String name,
     required int calories,
     required DateTime consumedAt,
+    double? proteinGrams,
+    double? carbohydrateGrams,
+    double? fatGrams,
+    _ine0b2id.FoodPortion? portion,
+    String? mealCategory,
+    String? requestId,
   }) = _FoodEntryImpl;
 
   factory FoodEntry.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -53,6 +66,17 @@ abstract class FoodEntry
       consumedAt: _is.DateTimeJsonExtension.fromJson(
         jsonSerialization['consumedAt'],
       ),
+      proteinGrams: (jsonSerialization['proteinGrams'] as num?)?.toDouble(),
+      carbohydrateGrams: (jsonSerialization['carbohydrateGrams'] as num?)
+          ?.toDouble(),
+      fatGrams: (jsonSerialization['fatGrams'] as num?)?.toDouble(),
+      portion: jsonSerialization['portion'] == null
+          ? null
+          : _iy52kuyx.Protocol().deserialize<_ine0b2id.FoodPortion>(
+              jsonSerialization['portion'],
+            ),
+      mealCategory: jsonSerialization['mealCategory'] as String?,
+      requestId: jsonSerialization['requestId'] as String?,
     );
   }
 
@@ -73,6 +97,18 @@ abstract class FoodEntry
 
   DateTime consumedAt;
 
+  double? proteinGrams;
+
+  double? carbohydrateGrams;
+
+  double? fatGrams;
+
+  _ine0b2id.FoodPortion? portion;
+
+  String? mealCategory;
+
+  String? requestId;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -86,6 +122,12 @@ abstract class FoodEntry
     String? name,
     int? calories,
     DateTime? consumedAt,
+    double? proteinGrams,
+    double? carbohydrateGrams,
+    double? fatGrams,
+    _ine0b2id.FoodPortion? portion,
+    String? mealCategory,
+    String? requestId,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -97,6 +139,12 @@ abstract class FoodEntry
       'name': name,
       'calories': calories,
       'consumedAt': consumedAt.toJson(),
+      if (proteinGrams != null) 'proteinGrams': proteinGrams,
+      if (carbohydrateGrams != null) 'carbohydrateGrams': carbohydrateGrams,
+      if (fatGrams != null) 'fatGrams': fatGrams,
+      if (portion != null) 'portion': portion?.toJson(),
+      if (mealCategory != null) 'mealCategory': mealCategory,
+      if (requestId != null) 'requestId': requestId,
     };
   }
 
@@ -110,6 +158,12 @@ abstract class FoodEntry
       'name': name,
       'calories': calories,
       'consumedAt': consumedAt.toJson(),
+      if (proteinGrams != null) 'proteinGrams': proteinGrams,
+      if (carbohydrateGrams != null) 'carbohydrateGrams': carbohydrateGrams,
+      if (fatGrams != null) 'fatGrams': fatGrams,
+      if (portion != null) 'portion': portion?.toJsonForProtocol(),
+      if (mealCategory != null) 'mealCategory': mealCategory,
+      if (requestId != null) 'requestId': requestId,
     };
   }
 
@@ -151,6 +205,12 @@ class _FoodEntryImpl extends FoodEntry {
     required String name,
     required int calories,
     required DateTime consumedAt,
+    double? proteinGrams,
+    double? carbohydrateGrams,
+    double? fatGrams,
+    _ine0b2id.FoodPortion? portion,
+    String? mealCategory,
+    String? requestId,
   }) : super._(
          id: id,
          authUserId: authUserId,
@@ -158,6 +218,12 @@ class _FoodEntryImpl extends FoodEntry {
          name: name,
          calories: calories,
          consumedAt: consumedAt,
+         proteinGrams: proteinGrams,
+         carbohydrateGrams: carbohydrateGrams,
+         fatGrams: fatGrams,
+         portion: portion,
+         mealCategory: mealCategory,
+         requestId: requestId,
        );
 
   /// Returns a shallow copy of this [FoodEntry]
@@ -171,6 +237,12 @@ class _FoodEntryImpl extends FoodEntry {
     String? name,
     int? calories,
     DateTime? consumedAt,
+    Object? proteinGrams = _Undefined,
+    Object? carbohydrateGrams = _Undefined,
+    Object? fatGrams = _Undefined,
+    Object? portion = _Undefined,
+    Object? mealCategory = _Undefined,
+    Object? requestId = _Undefined,
   }) {
     return FoodEntry(
       id: id is int? ? id : this.id,
@@ -181,6 +253,16 @@ class _FoodEntryImpl extends FoodEntry {
       name: name ?? this.name,
       calories: calories ?? this.calories,
       consumedAt: consumedAt ?? this.consumedAt,
+      proteinGrams: proteinGrams is double? ? proteinGrams : this.proteinGrams,
+      carbohydrateGrams: carbohydrateGrams is double?
+          ? carbohydrateGrams
+          : this.carbohydrateGrams,
+      fatGrams: fatGrams is double? ? fatGrams : this.fatGrams,
+      portion: portion is _ine0b2id.FoodPortion?
+          ? portion
+          : this.portion?.copyWith(),
+      mealCategory: mealCategory is String? ? mealCategory : this.mealCategory,
+      requestId: requestId is String? ? requestId : this.requestId,
     );
   }
 }
@@ -210,6 +292,41 @@ class FoodEntryUpdateTable extends _is.UpdateTable<FoodEntryTable> {
         table.consumedAt,
         value,
       );
+
+  _is.ColumnValue<double, double> proteinGrams(double? value) =>
+      _is.ColumnValue(
+        table.proteinGrams,
+        value,
+      );
+
+  _is.ColumnValue<double, double> carbohydrateGrams(double? value) =>
+      _is.ColumnValue(
+        table.carbohydrateGrams,
+        value,
+      );
+
+  _is.ColumnValue<double, double> fatGrams(double? value) => _is.ColumnValue(
+    table.fatGrams,
+    value,
+  );
+
+  _is.ColumnValue<_ine0b2id.FoodPortion, _ine0b2id.FoodPortion> portion(
+    _ine0b2id.FoodPortion? value,
+  ) => _is.ColumnValue(
+    table.portion,
+    value,
+  );
+
+  _is.ColumnValue<String, String> mealCategory(String? value) =>
+      _is.ColumnValue(
+        table.mealCategory,
+        value,
+      );
+
+  _is.ColumnValue<String, String> requestId(String? value) => _is.ColumnValue(
+    table.requestId,
+    value,
+  );
 }
 
 class FoodEntryTable extends _is.Table<int?> {
@@ -231,6 +348,30 @@ class FoodEntryTable extends _is.Table<int?> {
       'consumedAt',
       this,
     );
+    proteinGrams = _is.ColumnDouble(
+      'proteinGrams',
+      this,
+    );
+    carbohydrateGrams = _is.ColumnDouble(
+      'carbohydrateGrams',
+      this,
+    );
+    fatGrams = _is.ColumnDouble(
+      'fatGrams',
+      this,
+    );
+    portion = _is.ColumnSerializable<_ine0b2id.FoodPortion>(
+      'portion',
+      this,
+    );
+    mealCategory = _is.ColumnString(
+      'mealCategory',
+      this,
+    );
+    requestId = _is.ColumnString(
+      'requestId',
+      this,
+    );
   }
 
   late final FoodEntryUpdateTable updateTable;
@@ -244,6 +385,18 @@ class FoodEntryTable extends _is.Table<int?> {
   late final _is.ColumnInt calories;
 
   late final _is.ColumnDateTime consumedAt;
+
+  late final _is.ColumnDouble proteinGrams;
+
+  late final _is.ColumnDouble carbohydrateGrams;
+
+  late final _is.ColumnDouble fatGrams;
+
+  late final _is.ColumnSerializable<_ine0b2id.FoodPortion> portion;
+
+  late final _is.ColumnString mealCategory;
+
+  late final _is.ColumnString requestId;
 
   _iacs.AuthUserTable get authUser {
     if (_authUser != null) return _authUser!;
@@ -265,6 +418,12 @@ class FoodEntryTable extends _is.Table<int?> {
     name,
     calories,
     consumedAt,
+    proteinGrams,
+    carbohydrateGrams,
+    fatGrams,
+    portion,
+    mealCategory,
+    requestId,
   ];
 
   @override
