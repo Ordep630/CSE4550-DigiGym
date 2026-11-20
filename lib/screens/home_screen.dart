@@ -9,6 +9,7 @@ import '../models/user_profile.dart';
 import '../models/workout_record_details.dart';
 import '../theme/digigym_dashboard_theme.dart';
 import '../theme/digigym_screen_theme.dart';
+import '../theme/meals_theme.dart';
 import '../widgets/floating_bottom_navigation_bar.dart';
 import '../widgets/digigym_atmospheric_background.dart';
 import '../services/digigym_api.dart';
@@ -591,11 +592,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final awaitingGeometry =
         nativeRegions != null && regions?.matches(viewport) == false;
     final showBottomNavigation = !reserveSide && !awaitingGeometry;
-    final navigation = FloatingBottomNavigationBar(
+    Widget navigation = FloatingBottomNavigationBar(
       selectedIndex: selectedIndex,
       onDestinationSelected: selectTab,
       vertical: sideNavigation,
     );
+    if (_nutrition != null && selectedIndex == 2) {
+      navigation = MealsTheme(child: navigation);
+    }
 
     return Theme(
       data: theme,

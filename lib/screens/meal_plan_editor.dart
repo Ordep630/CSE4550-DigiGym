@@ -6,6 +6,7 @@ import '../models/meal.dart';
 import '../models/nutrition.dart';
 import '../models/user_profile.dart';
 import '../services/nutrition_controller.dart';
+import '../theme/meals_theme.dart';
 import '../widgets/daily_calorie_progress_card.dart';
 import '../widgets/dashboard_glass_card.dart';
 import '../widgets/dashboard_number.dart';
@@ -136,12 +137,14 @@ class _MealPlanEditorState extends State<MealPlanEditor> {
     if (!mounted || (item == null && template == null)) return;
     await Navigator.of(context).push<bool>(
       MaterialPageRoute(
-        builder: (_) => FoodEntryEditor(
-          controller: widget.controller,
-          template: template,
-          planId: widget.plan.id!,
-          planItem: item,
-          planDay: _day,
+        builder: (_) => MealsTheme(
+          child: FoodEntryEditor(
+            controller: widget.controller,
+            template: template,
+            planId: widget.plan.id!,
+            planItem: item,
+            planDay: _day,
+          ),
         ),
       ),
     );
@@ -171,16 +174,18 @@ class _MealPlanEditorState extends State<MealPlanEditor> {
   Future<void> _log(MealPlanItem item) async {
     await Navigator.of(context).push<bool>(
       MaterialPageRoute(
-        builder: (_) => FoodEntryEditor(
-          controller: widget.controller,
-          template: FoodTemplate(
-            item.name,
-            item.portion.copyWith(
-              sourceType: 'plan',
-              sourceId: item.id.toString(),
+        builder: (_) => MealsTheme(
+          child: FoodEntryEditor(
+            controller: widget.controller,
+            template: FoodTemplate(
+              item.name,
+              item.portion.copyWith(
+                sourceType: 'plan',
+                sourceId: item.id.toString(),
+              ),
             ),
+            category: item.mealCategory,
           ),
-          category: item.mealCategory,
         ),
       ),
     );

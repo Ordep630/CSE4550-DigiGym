@@ -4,6 +4,7 @@ import '../models/user_profile.dart';
 import '../models/meal.dart';
 import '../services/meal_recommendation_service.dart';
 import '../services/nutrition_controller.dart';
+import '../theme/meals_theme.dart';
 import '../utils/calorie_format.dart';
 import '../widgets/dashboard_glass_card.dart';
 import '../widgets/dashboard_number.dart';
@@ -74,10 +75,12 @@ class _MealPageState extends State<MealPage> {
   @override
   Widget build(BuildContext context) {
     if (widget.nutrition != null) {
-      return NutritionWorkspace(
-        user: widget.user,
-        controller: widget.nutrition!,
-        recommendations: widget.getMeals(),
+      return MealsTheme(
+        child: NutritionWorkspace(
+          user: widget.user,
+          controller: widget.nutrition!,
+          recommendations: widget.getMeals(),
+        ),
       );
     }
     final user = widget.user;

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/meal.dart';
 import '../utils/calorie_format.dart';
 import '../theme/digigym_screen_theme.dart';
+import '../theme/meals_theme.dart';
 import '../widgets/dashboard_glass_card.dart';
 import '../widgets/dashboard_number.dart';
 import '../widgets/digigym_atmospheric_background.dart';
@@ -21,7 +22,10 @@ class MealDetailsScreen extends StatelessWidget {
   });
   @override
   Widget build(BuildContext context) {
-    final theme = DigiGymScreenTheme.route(context);
+    final routeTheme = DigiGymScreenTheme.route(context);
+    final theme = onLog != null || onAddToPlan != null
+        ? MealsTheme.apply(routeTheme)
+        : routeTheme;
     return Theme(
       data: theme,
       child: DigiGymAtmosphericBackground(

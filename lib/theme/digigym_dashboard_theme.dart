@@ -6,6 +6,8 @@ abstract final class DigiGymDarkColors {
   static const graphite = Color(0xFF0C1010);
   static const charcoal = Color(0xFF1A201E);
   static const electricGreen = Color(0xFF70FF45);
+  // Existing left-hand stop of the normal enabled Login button.
+  static const loginGreen = Color(0xFF3CBF5F);
   // Softer right-hand stop of the approved Login button gradient.
   static const softGreen = Color(0xFF67E780);
   // Existing Profile Log Out red, shared with destructive dialog actions.

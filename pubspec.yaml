@@ -32,6 +32,7 @@ dependencies:
     path: digigym_backend/digigym_nutrition
   flutter:
     sdk: flutter
+  flutter_svg: 2.3.0
 
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
@@ -68,6 +69,8 @@ flutter:
   uses-material-design: true
 
   assets:
+    - assets/images/nutrition_flame_approved.png
+    - assets/images/nutrition_flame_watermark.svg
     - assets/images/nutrition_flame.png
     - assets/images/digigym_logo_official.png
     - assets/images/digigym_workout_icon.png

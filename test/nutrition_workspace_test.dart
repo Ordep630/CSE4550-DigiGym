@@ -33,8 +33,9 @@ void main() {
     );
   });
   tearDown(() => data.dispose());
-  ThemeData theme(Brightness brightness) =>
-      DigiGymDashboardTheme.resolve(ThemeData(brightness: brightness));
+  ThemeData theme(Brightness brightness) => brightness == Brightness.light
+      ? DigiGymDashboardTheme.light(ThemeData(brightness: brightness))
+      : DigiGymDashboardTheme.dark(ThemeData(brightness: brightness));
 
   testWidgets(
     'Meals tabs tap and swipe, preserve recommendation cards and plan separation',

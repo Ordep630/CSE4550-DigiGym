@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 312" fill="none">
+  <defs>
+    <linearGradient id="body" x1="158" y1="7" x2="97" y2="310" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#DA8726"/>
+      <stop offset=".36" stop-color="#CF631B"/>
+      <stop offset=".72" stop-color="#BC4E1C"/>
+      <stop offset="1" stop-color="#A8441F" stop-opacity=".72"/>
+    </linearGradient>
+    <linearGradient id="sweep" x1="143" y1="15" x2="70" y2="280" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#EA9B34"/>
+      <stop offset=".43" stop-color="#D27A26" stop-opacity=".78"/>
+      <stop offset="1" stop-color="#A64B1B" stop-opacity=".38"/>
+    </linearGradient>
+    <linearGradient id="lobe" x1="198" y1="102" x2="172" y2="302" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#E28C2E"/>
+      <stop offset=".56" stop-color="#D46A26" stop-opacity=".8"/>
+      <stop offset="1" stop-color="#A64A23" stop-opacity=".35"/>
+    </linearGradient>
+    <linearGradient id="inner" x1="131" y1="158" x2="116" y2="309" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#E48C35" stop-opacity=".85"/>
+      <stop offset=".55" stop-color="#D7792A" stop-opacity=".75"/>
+      <stop offset="1" stop-color="#C15525" stop-opacity=".3"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#body)" d="M116 3C151 15 172 45 160 78C152 100 132 116 137 139C141 156 155 169 168 166C188 161 184 126 187 102C197 126 216 144 226 173C244 225 219 269 179 292C135 317 80 313 40 288C9 268-2 235 7 202C16 167 47 145 77 125C106 106 126 87 128 62C131 39 124 17 116 3Z"/>
+  <path fill="url(#sweep)" d="M116 3C143 20 153 45 148 65C142 91 117 107 94 122C56 147 26 175 26 212C24 246 43 274 77 294C41 285 18 261 15 230C9 194 32 162 60 140C85 120 111 106 124 82C140 54 132 24 116 3Z"/>
+  <path fill="url(#lobe)" d="M187 102C187 134 190 155 176 170C166 181 148 180 141 168C148 196 183 205 190 232C196 256 181 288 154 304C190 297 220 272 228 240C240 195 211 150 187 102Z"/>
+  <path fill="url(#inner)" d="M132 158C137 184 116 201 104 218C89 238 94 258 110 272C122 284 125 298 117 308C88 305 66 290 63 267C58 242 74 225 94 207C113 190 128 178 132 158Z"/>
+</svg>

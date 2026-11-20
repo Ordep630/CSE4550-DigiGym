@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/nutrition.dart';
 import '../models/user_profile.dart';
 import '../theme/digigym_dashboard_theme.dart';
+import '../theme/nutrition_macro_colors.dart';
 import '../utils/calorie_format.dart';
 import 'dashboard_glass_card.dart';
 import 'dashboard_number.dart';
@@ -48,30 +49,50 @@ class DailyCalorieProgressCard extends StatelessWidget {
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     gradient: RadialGradient(
-                      center: const Alignment(.9, -.65),
-                      radius: 1.3,
+                      center: const Alignment(.78, -.4),
+                      radius: 1.1,
                       colors: [
-                        orange.withValues(alpha: dark ? .085 : .055),
+                        const Color(0xFFCD731F)
+                            .withValues(alpha: dark ? .055 : .17),
+                        const Color(0xFFB55224)
+                            .withValues(alpha: dark ? .018 : .085),
                         Colors.transparent,
                       ],
+                      stops: const [0, .58, 1],
                     ),
                   ),
                 ),
               ),
             ),
-            Positioned(
-              top: -12,
-              right: -22,
-              width: 185,
-              height: 185,
+            Positioned.fill(
               child: IgnorePointer(
                 child: ExcludeSemantics(
-                  child: Opacity(
-                    opacity: dark ? .24 : .12,
-                    child: Image.asset(
-                      'assets/images/nutrition_flame.png',
-                      fit: BoxFit.contain,
-                    ),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final height =
+                          (constraints.maxHeight * .8).clamp(
+                            0.0,
+                            constraints.maxWidth * .66,
+                          ) *
+                          .95 *
+                          .65;
+                      return Align(
+                        alignment: Alignment.topRight,
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 6, right: 4),
+                          child: Opacity(
+                            opacity: dark ? .075 : .105,
+                            child: Image.asset(
+                              'assets/images/nutrition_flame_approved.png',
+                              key: const ValueKey('calorie-flame-watermark'),
+                              height: height,
+                              fit: BoxFit.contain,
+                              filterQuality: FilterQuality.high,
+                            ),
+                          ),
+                        ),
+                      );
+                    },
                   ),
                 ),
               ),
@@ -139,6 +160,7 @@ class DailyCalorieProgressCard extends StatelessWidget {
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(20),
                       child: Container(
+                        key: const ValueKey('calorie-progress-track'),
                         height: 12,
                         color: ink.withValues(alpha: dark ? .13 : .06),
                         alignment: Alignment.centerLeft,
@@ -166,29 +188,17 @@ class DailyCalorieProgressCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 10),
-                  SizedBox(
-                    width: double.infinity,
-                    child: Wrap(
-                      alignment: WrapAlignment.spaceBetween,
-                      spacing: 20,
-                      runSpacing: 5,
-                      children: [
-                        Text(
-                          value == null
-                              ? 'Consumed: unavailable'
-                              : 'Consumed: ${CalorieFormat.format(value, grouped: true)}',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: muted,
-                          ),
-                        ),
-                        Text(
-                          remaining,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: ink,
-                          ),
-                        ),
-                      ],
+                  _CalorieProgressLabels(
+                    consumed: value == null
+                        ? 'Consumed: unavailable'
+                        : 'Consumed: ${CalorieFormat.format(value, grouped: true)}',
+                    remaining: remaining,
+                    consumedStyle: theme.textTheme.bodySmall!.copyWith(
+                      color: muted,
+                    ),
+                    remainingStyle: theme.textTheme.bodySmall!.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: ink,
                     ),
                   ),
                   const SizedBox(height: 13),
@@ -237,7 +247,12 @@ class DailyCalorieProgressCard extends StatelessWidget {
 
 class DailyMacroSummary extends StatelessWidget {
   final DailyNutrition? totals;
-  const DailyMacroSummary({super.key, required this.totals});
+  final bool colorLabels;
+  const DailyMacroSummary({
+    super.key,
+    required this.totals,
+    this.colorLabels = false,
+  });
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
@@ -251,10 +266,14 @@ class DailyMacroSummary extends StatelessWidget {
         spacing: 8,
         runSpacing: 8,
         children: [
-          for (final (name, value) in [
-            ('Protein', totals?.protein),
-            ('Carbs', totals?.carbs),
-            ('Fat', totals?.fat),
+          for (final (name, value, color) in [
+            (
+              'Protein',
+              totals?.protein,
+              NutritionMacroColors.of(context).protein,
+            ),
+            ('Carbs', totals?.carbs, NutritionMacroColors.of(context).carbs),
+            ('Fat', totals?.fat, NutritionMacroColors.of(context).fat),
           ])
             SizedBox(
               width: width,
@@ -264,7 +283,15 @@ class DailyMacroSummary extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(name, style: Theme.of(context).textTheme.labelMedium),
+                    Text(
+                      name,
+                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        color: colorLabels ? color : null,
+                        fontWeight: colorLabels
+                            ? NutritionMacroColors.labelWeight
+                            : null,
+                      ),
+                    ),
                     const SizedBox(height: 5),
                     Text(
                       value?.label ?? '—',
@@ -281,6 +308,64 @@ class DailyMacroSummary extends StatelessWidget {
               ),
             ),
         ],
+      );
+    },
+  );
+}
+
+class _CalorieProgressLabels extends StatelessWidget {
+  final String consumed;
+  final String remaining;
+  final TextStyle consumedStyle;
+  final TextStyle remainingStyle;
+  const _CalorieProgressLabels({
+    required this.consumed,
+    required this.remaining,
+    required this.consumedStyle,
+    required this.remainingStyle,
+  });
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      double width(String text, TextStyle style) {
+        final painter = TextPainter(
+          text: TextSpan(text: text, style: style),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+          locale: Localizations.maybeLocaleOf(context),
+          maxLines: 1,
+        )..layout();
+        final result = painter.width;
+        painter.dispose();
+        return result;
+      }
+
+      final left = Text(
+        consumed,
+        key: const ValueKey('calorie-consumed-label'),
+        style: consumedStyle,
+      );
+      final right = Text(
+        remaining,
+        key: const ValueKey('calorie-remaining-label'),
+        style: remainingStyle,
+        textAlign: TextAlign.end,
+      );
+      if (width(consumed, consumedStyle) +
+              width(remaining, remainingStyle) +
+              16 <=
+          constraints.maxWidth) {
+        return Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [left, right],
+        );
+      }
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [left, const SizedBox(height: 5), right],
       );
     },
   );

@@ -275,8 +275,8 @@ BoxDecoration digiGymFormActionSurface(BuildContext context, bool loading) {
         ? null
         : LinearGradient(
             colors: [
-              const Color(0xFF3CBF5F).withValues(alpha: opacity),
-              const Color(0xFF67E780).withValues(alpha: opacity),
+              DigiGymDarkColors.loginGreen.withValues(alpha: opacity),
+              DigiGymDarkColors.softGreen.withValues(alpha: opacity),
             ],
           ),
     boxShadow: loading

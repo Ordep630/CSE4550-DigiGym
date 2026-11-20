@@ -6,6 +6,8 @@ import '../models/meal.dart';
 import '../models/nutrition.dart';
 import '../models/user_profile.dart';
 import '../services/nutrition_controller.dart';
+import '../theme/nutrition_macro_colors.dart';
+import '../theme/meals_theme.dart';
 import '../widgets/daily_calorie_progress_card.dart';
 import '../widgets/dashboard_glass_card.dart';
 import '../widgets/meal_recommendation_card.dart';
@@ -54,12 +56,14 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
   }) async {
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
-        builder: (_) => FoodEntryEditor(
-          controller: data,
-          template: template,
-          entry: entry,
-          category: category,
-          planId: planId,
+        builder: (_) => MealsTheme(
+          child: FoodEntryEditor(
+            controller: data,
+            template: template,
+            entry: entry,
+            category: category,
+            planId: planId,
+          ),
         ),
       ),
     );
@@ -150,11 +154,13 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
   Future<void> _openPlan(MealPlan plan) async =>
       Navigator.of(context).push<void>(
         MaterialPageRoute(
-          builder: (_) => MealPlanEditor(
-            controller: data,
-            plan: plan,
-            user: widget.user,
-            recommendations: widget.recommendations,
+          builder: (_) => MealsTheme(
+            child: MealPlanEditor(
+              controller: data,
+              plan: plan,
+              user: widget.user,
+              recommendations: widget.recommendations,
+            ),
           ),
         ),
       );
@@ -189,6 +195,7 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
 
   Widget _diary() {
     final theme = Theme.of(context);
+    final macroColors = NutritionMacroColors.of(context);
     final date = data.date;
     final rows = data.entries;
     return RefreshIndicator(
@@ -253,7 +260,7 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
             consumed: data.totals?.calories,
           ),
           const SizedBox(height: 14),
-          DailyMacroSummary(totals: data.totals),
+          DailyMacroSummary(totals: data.totals, colorLabels: true),
           if (data.loading)
             const Padding(
               padding: EdgeInsets.only(top: 12),
@@ -339,10 +346,48 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
                                 ),
                               ),
                               const SizedBox(height: 4),
-                              Text(
-                                'P ${entry.proteinGrams == null ? '?' : NutritionMath.format(entry.proteinGrams!)} · '
-                                'C ${entry.carbohydrateGrams == null ? '?' : NutritionMath.format(entry.carbohydrateGrams!)} · '
-                                'F ${entry.fatGrams == null ? '?' : NutritionMath.format(entry.fatGrams!)} g',
+                              Text.rich(
+                                TextSpan(
+                                  children: [
+                                    TextSpan(
+                                      text: 'P',
+                                      style: TextStyle(
+                                        color: macroColors.protein,
+                                        fontWeight:
+                                            NutritionMacroColors.labelWeight,
+                                      ),
+                                    ),
+                                    TextSpan(
+                                      text:
+                                          ' ${entry.proteinGrams == null ? '?' : NutritionMath.format(entry.proteinGrams!)} · ',
+                                    ),
+                                    TextSpan(
+                                      text: 'C',
+                                      style: TextStyle(
+                                        color: macroColors.carbs,
+                                        fontWeight:
+                                            NutritionMacroColors.labelWeight,
+                                      ),
+                                    ),
+                                    TextSpan(
+                                      text:
+                                          ' ${entry.carbohydrateGrams == null ? '?' : NutritionMath.format(entry.carbohydrateGrams!)} · ',
+                                    ),
+                                    TextSpan(
+                                      text: 'F',
+                                      style: TextStyle(
+                                        color: macroColors.fat,
+                                        fontWeight:
+                                            NutritionMacroColors.labelWeight,
+                                      ),
+                                    ),
+                                    TextSpan(
+                                      text:
+                                          ' ${entry.fatGrams == null ? '?' : NutritionMath.format(entry.fatGrams!)} g',
+                                    ),
+                                  ],
+                                ),
+                                key: ValueKey('diary-entry-macros-${entry.id}'),
                                 style: theme.textTheme.bodySmall,
                               ),
                             ],
