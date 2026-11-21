@@ -37,6 +37,12 @@ import 'package:digigym_backend_client/src/protocol/user/user.dart'
     as _iz9pf62b;
 import 'package:digigym_backend_client/src/protocol/workout/completed_workout.dart'
     as _iwms7kgh;
+import 'package:digigym_backend_client/src/protocol/workout/workout_activity_details.dart'
+    as _i3xevwuo;
+import 'package:digigym_backend_client/src/protocol/workout/workout_finalization_receipt.dart'
+    as _i15ea23w;
+import 'package:digigym_backend_client/src/protocol/workout/workout_finalization_request.dart'
+    as _i24yqw0d;
 import 'package:digigym_backend_client/src/protocol/workout/workout_recommendation.dart'
     as _ir4uol1t;
 import 'package:http/http.dart' as _i85jenna;
@@ -603,6 +609,32 @@ class EndpointWorkoutHistory extends _isc.EndpointRef {
   @override
   String get name => 'workoutHistory';
 
+  /// Workout 2.0: immutable atomic finalization, with eligibility only. No
+  /// streak/XP rewards are issued here or inferred from legacy streak counts.
+  _ida.Future<_i15ea23w.WorkoutFinalizationReceipt> finalizeWorkout(
+    _i24yqw0d.WorkoutFinalizationRequest request,
+  ) => caller.callServerEndpoint<_i15ea23w.WorkoutFinalizationReceipt>(
+    'workoutHistory',
+    'finalizeWorkout',
+    {'request': request},
+  );
+
+  _ida.Future<_i15ea23w.WorkoutFinalizationReceipt?> getFinalizationReceipt(
+    _isc.UuidValue clientSessionId,
+  ) => caller.callServerEndpoint<_i15ea23w.WorkoutFinalizationReceipt?>(
+    'workoutHistory',
+    'getFinalizationReceipt',
+    {'clientSessionId': clientSessionId},
+  );
+
+  _ida.Future<_i3xevwuo.WorkoutActivityDetails?> getWorkoutActivity(
+    int historyId,
+  ) => caller.callServerEndpoint<_i3xevwuo.WorkoutActivityDetails?>(
+    'workoutHistory',
+    'getWorkoutActivity',
+    {'historyId': historyId},
+  );
+
   _ida.Future<_iwms7kgh.CompletedWorkout> completeWorkout(
     String workoutName,
     int durationMinutes,
@@ -683,6 +715,9 @@ class EndpointWorkoutStreak extends _isc.EndpointRef {
 
   /// Creates or updates the streak for a completed workout and returns it.
   /// Safe to call repeatedly: extra completions on one day change nothing.
+  /// Legacy compatibility counter only: this is not evidence of validated
+  /// activity. Workout 2.0 eligibility is written exclusively by finalization;
+  /// do not issue new rewards from this method or from this counter.
   _ida.Future<int> recordCompletion(String localDay) =>
       caller.callServerEndpoint<int>(
         'workoutStreak',

@@ -1,0 +1,24 @@
+class: WorkoutExerciseRecord
+table: workout_exercise_record
+fields:
+  workout: CompletedWorkout?, relation(onDelete=Cascade)
+  clientExerciseId: UuidValue
+  exerciseKey: String?
+  name: String
+  exerciseOrder: int
+  kind: WorkoutExerciseKind
+  originalPrescription: bool
+  plannedSetCount: int?
+  targetRepetitions: int?
+  targetDurationSeconds: int?
+  targetDistanceMeters: double?
+  restSeconds: int?
+  loadKind: WorkoutLoadKind?
+  equipment: String?
+indexes:
+  workout_exercise_identity_idx:
+    fields: workoutId, clientExerciseId
+    unique: true
+  workout_exercise_order_idx:
+    fields: workoutId, exerciseOrder
+    unique: true

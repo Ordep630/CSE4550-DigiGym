@@ -39,6 +39,12 @@ import 'package:digigym_backend_server/src/generated/user/user.dart'
     as _ii4hua2a;
 import 'package:digigym_backend_server/src/generated/workout/completed_workout.dart'
     as _ihjluj51;
+import 'package:digigym_backend_server/src/generated/workout/workout_activity_details.dart'
+    as _io4a54ll;
+import 'package:digigym_backend_server/src/generated/workout/workout_finalization_receipt.dart'
+    as _irts2rng;
+import 'package:digigym_backend_server/src/generated/workout/workout_finalization_request.dart'
+    as _immyo6lx;
 import 'package:digigym_backend_server/src/generated/workout/workout_recommendation.dart'
     as _igklxlq9;
 import 'package:serverpod/serverpod.dart' as _is;
@@ -1475,6 +1481,101 @@ class _WorkoutHistoryEndpoint {
   final _is.EndpointDispatch _endpointDispatch;
 
   final _is.SerializationManager _serializationManager;
+
+  _ida.Future<_irts2rng.WorkoutFinalizationReceipt> finalizeWorkout(
+    _ist.TestSessionBuilder sessionBuilder,
+    _immyo6lx.WorkoutFinalizationRequest request,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'workoutHistory',
+            method: 'finalizeWorkout',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'workoutHistory',
+          methodName: 'finalizeWorkout',
+          parameters: _ist.testObjectToJson({'request': request}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_irts2rng.WorkoutFinalizationReceipt>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_irts2rng.WorkoutFinalizationReceipt?> getFinalizationReceipt(
+    _ist.TestSessionBuilder sessionBuilder,
+    _is.UuidValue clientSessionId,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'workoutHistory',
+            method: 'getFinalizationReceipt',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'workoutHistory',
+          methodName: 'getFinalizationReceipt',
+          parameters: _ist.testObjectToJson({
+            'clientSessionId': clientSessionId,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_irts2rng.WorkoutFinalizationReceipt?>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_io4a54ll.WorkoutActivityDetails?> getWorkoutActivity(
+    _ist.TestSessionBuilder sessionBuilder,
+    int historyId,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'workoutHistory',
+            method: 'getWorkoutActivity',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'workoutHistory',
+          methodName: 'getWorkoutActivity',
+          parameters: _ist.testObjectToJson({'historyId': historyId}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_io4a54ll.WorkoutActivityDetails?>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
 
   _ida.Future<_ihjluj51.CompletedWorkout> completeWorkout(
     _ist.TestSessionBuilder sessionBuilder,

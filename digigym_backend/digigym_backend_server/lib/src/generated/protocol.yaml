@@ -40,6 +40,9 @@ profile:
   - updateMyFitnessData:
   - changePassword:
 workoutHistory:
+  - finalizeWorkout:
+  - getFinalizationReceipt:
+  - getWorkoutActivity:
   - completeWorkout:
   - getMyWorkoutHistory:
   - deleteMyWorkoutHistory:

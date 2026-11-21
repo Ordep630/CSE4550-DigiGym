@@ -9,6 +9,7 @@ environment:
 resolution: workspace
 
 dependencies:
+  crypto: ^3.0.7
   digigym_nutrition:
     path: ../digigym_nutrition
   serverpod: 4.0.2

@@ -1,0 +1,5 @@
+enum: WorkoutWeightUnit
+serialized: byName
+values:
+  - kg
+  - lb

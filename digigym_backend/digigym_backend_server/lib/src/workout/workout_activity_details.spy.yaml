@@ -1,0 +1,5 @@
+class: WorkoutActivityDetails
+fields:
+  workout: CompletedWorkout
+  exercises: List<WorkoutExerciseRecord>
+  sets: List<WorkoutSetRecord>

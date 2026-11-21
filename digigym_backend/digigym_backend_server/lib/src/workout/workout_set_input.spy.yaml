@@ -1,0 +1,15 @@
+class: WorkoutSetInput
+fields:
+  clientExerciseId: UuidValue
+  clientSetId: UuidValue
+  setOrder: int
+  setType: WorkoutSetType
+  prescribedSlot: int?
+  repetitions: int?
+  durationSeconds: int?
+  distanceMeters: double?
+  weight: double?
+  weightUnit: WorkoutWeightUnit?
+  completedAt: DateTime
+  notes: String?
+  effort: double?

@@ -16,6 +16,7 @@ import 'package:digigym_backend_server/src/generated/protocol.dart'
 import 'package:serverpod/serverpod.dart' as _is;
 import 'package:serverpod_auth_core_server/serverpod_auth_core_server.dart'
     as _iacs;
+import '../workout/workout_outcome.dart' as _i87gvl2i;
 
 abstract class CompletedWorkout
     implements _is.TableRow<int?>, _is.ProtocolSerialization {
@@ -27,6 +28,23 @@ abstract class CompletedWorkout
     required this.durationMinutes,
     required this.details,
     required this.completedAt,
+    this.clientSessionId,
+    this.activeMilliseconds,
+    this.plannedSeconds,
+    this.outcome,
+    this.completionPolicyVersion,
+    this.planProvenance,
+    this.startedAt,
+    this.endedAt,
+    this.completionLocalDay,
+    this.completionUtcOffsetMinutes,
+    this.prescribedWorkUnits,
+    this.completedPrescribedWorkUnits,
+    this.recordedCompletion,
+    this.activityEligible,
+    this.planCompletionEligible,
+    this.planCalorieEstimate,
+    this.estimateMethod,
   });
 
   factory CompletedWorkout({
@@ -37,6 +55,23 @@ abstract class CompletedWorkout
     required int durationMinutes,
     required String details,
     required DateTime completedAt,
+    _is.UuidValue? clientSessionId,
+    int? activeMilliseconds,
+    int? plannedSeconds,
+    _i87gvl2i.WorkoutOutcome? outcome,
+    int? completionPolicyVersion,
+    String? planProvenance,
+    DateTime? startedAt,
+    DateTime? endedAt,
+    String? completionLocalDay,
+    int? completionUtcOffsetMinutes,
+    int? prescribedWorkUnits,
+    int? completedPrescribedWorkUnits,
+    double? recordedCompletion,
+    bool? activityEligible,
+    bool? planCompletionEligible,
+    double? planCalorieEstimate,
+    String? estimateMethod,
   }) = _CompletedWorkoutImpl;
 
   factory CompletedWorkout.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -56,6 +91,49 @@ abstract class CompletedWorkout
       completedAt: _is.DateTimeJsonExtension.fromJson(
         jsonSerialization['completedAt'],
       ),
+      clientSessionId: jsonSerialization['clientSessionId'] == null
+          ? null
+          : _is.UuidValueJsonExtension.fromJson(
+              jsonSerialization['clientSessionId'],
+            ),
+      activeMilliseconds: jsonSerialization['activeMilliseconds'] as int?,
+      plannedSeconds: jsonSerialization['plannedSeconds'] as int?,
+      outcome: jsonSerialization['outcome'] == null
+          ? null
+          : _i87gvl2i.WorkoutOutcome.fromJson(
+              (jsonSerialization['outcome'] as String),
+            ),
+      completionPolicyVersion:
+          jsonSerialization['completionPolicyVersion'] as int?,
+      planProvenance: jsonSerialization['planProvenance'] as String?,
+      startedAt: jsonSerialization['startedAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['startedAt']),
+      endedAt: jsonSerialization['endedAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['endedAt']),
+      completionLocalDay: jsonSerialization['completionLocalDay'] as String?,
+      completionUtcOffsetMinutes:
+          jsonSerialization['completionUtcOffsetMinutes'] as int?,
+      prescribedWorkUnits: jsonSerialization['prescribedWorkUnits'] as int?,
+      completedPrescribedWorkUnits:
+          jsonSerialization['completedPrescribedWorkUnits'] as int?,
+      recordedCompletion: (jsonSerialization['recordedCompletion'] as num?)
+          ?.toDouble(),
+      activityEligible: jsonSerialization['activityEligible'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(
+              jsonSerialization['activityEligible'],
+            ),
+      planCompletionEligible:
+          jsonSerialization['planCompletionEligible'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(
+              jsonSerialization['planCompletionEligible'],
+            ),
+      planCalorieEstimate: (jsonSerialization['planCalorieEstimate'] as num?)
+          ?.toDouble(),
+      estimateMethod: jsonSerialization['estimateMethod'] as String?,
     );
   }
 
@@ -78,6 +156,40 @@ abstract class CompletedWorkout
 
   DateTime completedAt;
 
+  _is.UuidValue? clientSessionId;
+
+  int? activeMilliseconds;
+
+  int? plannedSeconds;
+
+  _i87gvl2i.WorkoutOutcome? outcome;
+
+  int? completionPolicyVersion;
+
+  String? planProvenance;
+
+  DateTime? startedAt;
+
+  DateTime? endedAt;
+
+  String? completionLocalDay;
+
+  int? completionUtcOffsetMinutes;
+
+  int? prescribedWorkUnits;
+
+  int? completedPrescribedWorkUnits;
+
+  double? recordedCompletion;
+
+  bool? activityEligible;
+
+  bool? planCompletionEligible;
+
+  double? planCalorieEstimate;
+
+  String? estimateMethod;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -92,6 +204,23 @@ abstract class CompletedWorkout
     int? durationMinutes,
     String? details,
     DateTime? completedAt,
+    _is.UuidValue? clientSessionId,
+    int? activeMilliseconds,
+    int? plannedSeconds,
+    _i87gvl2i.WorkoutOutcome? outcome,
+    int? completionPolicyVersion,
+    String? planProvenance,
+    DateTime? startedAt,
+    DateTime? endedAt,
+    String? completionLocalDay,
+    int? completionUtcOffsetMinutes,
+    int? prescribedWorkUnits,
+    int? completedPrescribedWorkUnits,
+    double? recordedCompletion,
+    bool? activityEligible,
+    bool? planCompletionEligible,
+    double? planCalorieEstimate,
+    String? estimateMethod,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -104,6 +233,29 @@ abstract class CompletedWorkout
       'durationMinutes': durationMinutes,
       'details': details,
       'completedAt': completedAt.toJson(),
+      if (clientSessionId != null) 'clientSessionId': clientSessionId?.toJson(),
+      if (activeMilliseconds != null) 'activeMilliseconds': activeMilliseconds,
+      if (plannedSeconds != null) 'plannedSeconds': plannedSeconds,
+      if (outcome != null) 'outcome': outcome?.toJson(),
+      if (completionPolicyVersion != null)
+        'completionPolicyVersion': completionPolicyVersion,
+      if (planProvenance != null) 'planProvenance': planProvenance,
+      if (startedAt != null) 'startedAt': startedAt?.toJson(),
+      if (endedAt != null) 'endedAt': endedAt?.toJson(),
+      if (completionLocalDay != null) 'completionLocalDay': completionLocalDay,
+      if (completionUtcOffsetMinutes != null)
+        'completionUtcOffsetMinutes': completionUtcOffsetMinutes,
+      if (prescribedWorkUnits != null)
+        'prescribedWorkUnits': prescribedWorkUnits,
+      if (completedPrescribedWorkUnits != null)
+        'completedPrescribedWorkUnits': completedPrescribedWorkUnits,
+      if (recordedCompletion != null) 'recordedCompletion': recordedCompletion,
+      if (activityEligible != null) 'activityEligible': activityEligible,
+      if (planCompletionEligible != null)
+        'planCompletionEligible': planCompletionEligible,
+      if (planCalorieEstimate != null)
+        'planCalorieEstimate': planCalorieEstimate,
+      if (estimateMethod != null) 'estimateMethod': estimateMethod,
     };
   }
 
@@ -118,6 +270,29 @@ abstract class CompletedWorkout
       'durationMinutes': durationMinutes,
       'details': details,
       'completedAt': completedAt.toJson(),
+      if (clientSessionId != null) 'clientSessionId': clientSessionId?.toJson(),
+      if (activeMilliseconds != null) 'activeMilliseconds': activeMilliseconds,
+      if (plannedSeconds != null) 'plannedSeconds': plannedSeconds,
+      if (outcome != null) 'outcome': outcome?.toJson(),
+      if (completionPolicyVersion != null)
+        'completionPolicyVersion': completionPolicyVersion,
+      if (planProvenance != null) 'planProvenance': planProvenance,
+      if (startedAt != null) 'startedAt': startedAt?.toJson(),
+      if (endedAt != null) 'endedAt': endedAt?.toJson(),
+      if (completionLocalDay != null) 'completionLocalDay': completionLocalDay,
+      if (completionUtcOffsetMinutes != null)
+        'completionUtcOffsetMinutes': completionUtcOffsetMinutes,
+      if (prescribedWorkUnits != null)
+        'prescribedWorkUnits': prescribedWorkUnits,
+      if (completedPrescribedWorkUnits != null)
+        'completedPrescribedWorkUnits': completedPrescribedWorkUnits,
+      if (recordedCompletion != null) 'recordedCompletion': recordedCompletion,
+      if (activityEligible != null) 'activityEligible': activityEligible,
+      if (planCompletionEligible != null)
+        'planCompletionEligible': planCompletionEligible,
+      if (planCalorieEstimate != null)
+        'planCalorieEstimate': planCalorieEstimate,
+      if (estimateMethod != null) 'estimateMethod': estimateMethod,
     };
   }
 
@@ -160,6 +335,23 @@ class _CompletedWorkoutImpl extends CompletedWorkout {
     required int durationMinutes,
     required String details,
     required DateTime completedAt,
+    _is.UuidValue? clientSessionId,
+    int? activeMilliseconds,
+    int? plannedSeconds,
+    _i87gvl2i.WorkoutOutcome? outcome,
+    int? completionPolicyVersion,
+    String? planProvenance,
+    DateTime? startedAt,
+    DateTime? endedAt,
+    String? completionLocalDay,
+    int? completionUtcOffsetMinutes,
+    int? prescribedWorkUnits,
+    int? completedPrescribedWorkUnits,
+    double? recordedCompletion,
+    bool? activityEligible,
+    bool? planCompletionEligible,
+    double? planCalorieEstimate,
+    String? estimateMethod,
   }) : super._(
          id: id,
          authUserId: authUserId,
@@ -168,6 +360,23 @@ class _CompletedWorkoutImpl extends CompletedWorkout {
          durationMinutes: durationMinutes,
          details: details,
          completedAt: completedAt,
+         clientSessionId: clientSessionId,
+         activeMilliseconds: activeMilliseconds,
+         plannedSeconds: plannedSeconds,
+         outcome: outcome,
+         completionPolicyVersion: completionPolicyVersion,
+         planProvenance: planProvenance,
+         startedAt: startedAt,
+         endedAt: endedAt,
+         completionLocalDay: completionLocalDay,
+         completionUtcOffsetMinutes: completionUtcOffsetMinutes,
+         prescribedWorkUnits: prescribedWorkUnits,
+         completedPrescribedWorkUnits: completedPrescribedWorkUnits,
+         recordedCompletion: recordedCompletion,
+         activityEligible: activityEligible,
+         planCompletionEligible: planCompletionEligible,
+         planCalorieEstimate: planCalorieEstimate,
+         estimateMethod: estimateMethod,
        );
 
   /// Returns a shallow copy of this [CompletedWorkout]
@@ -182,6 +391,23 @@ class _CompletedWorkoutImpl extends CompletedWorkout {
     int? durationMinutes,
     String? details,
     DateTime? completedAt,
+    Object? clientSessionId = _Undefined,
+    Object? activeMilliseconds = _Undefined,
+    Object? plannedSeconds = _Undefined,
+    Object? outcome = _Undefined,
+    Object? completionPolicyVersion = _Undefined,
+    Object? planProvenance = _Undefined,
+    Object? startedAt = _Undefined,
+    Object? endedAt = _Undefined,
+    Object? completionLocalDay = _Undefined,
+    Object? completionUtcOffsetMinutes = _Undefined,
+    Object? prescribedWorkUnits = _Undefined,
+    Object? completedPrescribedWorkUnits = _Undefined,
+    Object? recordedCompletion = _Undefined,
+    Object? activityEligible = _Undefined,
+    Object? planCompletionEligible = _Undefined,
+    Object? planCalorieEstimate = _Undefined,
+    Object? estimateMethod = _Undefined,
   }) {
     return CompletedWorkout(
       id: id is int? ? id : this.id,
@@ -193,6 +419,51 @@ class _CompletedWorkoutImpl extends CompletedWorkout {
       durationMinutes: durationMinutes ?? this.durationMinutes,
       details: details ?? this.details,
       completedAt: completedAt ?? this.completedAt,
+      clientSessionId: clientSessionId is _is.UuidValue?
+          ? clientSessionId
+          : this.clientSessionId,
+      activeMilliseconds: activeMilliseconds is int?
+          ? activeMilliseconds
+          : this.activeMilliseconds,
+      plannedSeconds: plannedSeconds is int?
+          ? plannedSeconds
+          : this.plannedSeconds,
+      outcome: outcome is _i87gvl2i.WorkoutOutcome? ? outcome : this.outcome,
+      completionPolicyVersion: completionPolicyVersion is int?
+          ? completionPolicyVersion
+          : this.completionPolicyVersion,
+      planProvenance: planProvenance is String?
+          ? planProvenance
+          : this.planProvenance,
+      startedAt: startedAt is DateTime? ? startedAt : this.startedAt,
+      endedAt: endedAt is DateTime? ? endedAt : this.endedAt,
+      completionLocalDay: completionLocalDay is String?
+          ? completionLocalDay
+          : this.completionLocalDay,
+      completionUtcOffsetMinutes: completionUtcOffsetMinutes is int?
+          ? completionUtcOffsetMinutes
+          : this.completionUtcOffsetMinutes,
+      prescribedWorkUnits: prescribedWorkUnits is int?
+          ? prescribedWorkUnits
+          : this.prescribedWorkUnits,
+      completedPrescribedWorkUnits: completedPrescribedWorkUnits is int?
+          ? completedPrescribedWorkUnits
+          : this.completedPrescribedWorkUnits,
+      recordedCompletion: recordedCompletion is double?
+          ? recordedCompletion
+          : this.recordedCompletion,
+      activityEligible: activityEligible is bool?
+          ? activityEligible
+          : this.activityEligible,
+      planCompletionEligible: planCompletionEligible is bool?
+          ? planCompletionEligible
+          : this.planCompletionEligible,
+      planCalorieEstimate: planCalorieEstimate is double?
+          ? planCalorieEstimate
+          : this.planCalorieEstimate,
+      estimateMethod: estimateMethod is String?
+          ? estimateMethod
+          : this.estimateMethod,
     );
   }
 }
@@ -228,6 +499,106 @@ class CompletedWorkoutUpdateTable
         table.completedAt,
         value,
       );
+
+  _is.ColumnValue<_is.UuidValue, _is.UuidValue> clientSessionId(
+    _is.UuidValue? value,
+  ) => _is.ColumnValue(
+    table.clientSessionId,
+    value,
+  );
+
+  _is.ColumnValue<int, int> activeMilliseconds(int? value) => _is.ColumnValue(
+    table.activeMilliseconds,
+    value,
+  );
+
+  _is.ColumnValue<int, int> plannedSeconds(int? value) => _is.ColumnValue(
+    table.plannedSeconds,
+    value,
+  );
+
+  _is.ColumnValue<_i87gvl2i.WorkoutOutcome, _i87gvl2i.WorkoutOutcome> outcome(
+    _i87gvl2i.WorkoutOutcome? value,
+  ) => _is.ColumnValue(
+    table.outcome,
+    value,
+  );
+
+  _is.ColumnValue<int, int> completionPolicyVersion(int? value) =>
+      _is.ColumnValue(
+        table.completionPolicyVersion,
+        value,
+      );
+
+  _is.ColumnValue<String, String> planProvenance(String? value) =>
+      _is.ColumnValue(
+        table.planProvenance,
+        value,
+      );
+
+  _is.ColumnValue<DateTime, DateTime> startedAt(DateTime? value) =>
+      _is.ColumnValue(
+        table.startedAt,
+        value,
+      );
+
+  _is.ColumnValue<DateTime, DateTime> endedAt(DateTime? value) =>
+      _is.ColumnValue(
+        table.endedAt,
+        value,
+      );
+
+  _is.ColumnValue<String, String> completionLocalDay(String? value) =>
+      _is.ColumnValue(
+        table.completionLocalDay,
+        value,
+      );
+
+  _is.ColumnValue<int, int> completionUtcOffsetMinutes(int? value) =>
+      _is.ColumnValue(
+        table.completionUtcOffsetMinutes,
+        value,
+      );
+
+  _is.ColumnValue<int, int> prescribedWorkUnits(int? value) => _is.ColumnValue(
+    table.prescribedWorkUnits,
+    value,
+  );
+
+  _is.ColumnValue<int, int> completedPrescribedWorkUnits(int? value) =>
+      _is.ColumnValue(
+        table.completedPrescribedWorkUnits,
+        value,
+      );
+
+  _is.ColumnValue<double, double> recordedCompletion(double? value) =>
+      _is.ColumnValue(
+        table.recordedCompletion,
+        value,
+      );
+
+  _is.ColumnValue<bool, bool> activityEligible(bool? value) => _is.ColumnValue(
+    table.activityEligible,
+    value,
+  );
+
+  _is.ColumnValue<bool, bool> planCompletionEligible(bool? value) =>
+      _is.ColumnValue(
+        table.planCompletionEligible,
+        value,
+      );
+
+  _is.ColumnValue<double, double> planCalorieEstimate(double? value) =>
+      _is.ColumnValue(
+        table.planCalorieEstimate,
+        value,
+      );
+
+  _is.ColumnValue<String, String> estimateMethod(String? value) =>
+      _is.ColumnValue(
+        table.estimateMethod,
+        value,
+      );
 }
 
 class CompletedWorkoutTable extends _is.Table<int?> {
@@ -254,6 +625,75 @@ class CompletedWorkoutTable extends _is.Table<int?> {
       'completedAt',
       this,
     );
+    clientSessionId = _is.ColumnUuid(
+      'clientSessionId',
+      this,
+    );
+    activeMilliseconds = _is.ColumnInt(
+      'activeMilliseconds',
+      this,
+    );
+    plannedSeconds = _is.ColumnInt(
+      'plannedSeconds',
+      this,
+    );
+    outcome = _is.ColumnEnum(
+      'outcome',
+      this,
+      _is.EnumSerialization.byName,
+    );
+    completionPolicyVersion = _is.ColumnInt(
+      'completionPolicyVersion',
+      this,
+    );
+    planProvenance = _is.ColumnString(
+      'planProvenance',
+      this,
+    );
+    startedAt = _is.ColumnDateTime(
+      'startedAt',
+      this,
+    );
+    endedAt = _is.ColumnDateTime(
+      'endedAt',
+      this,
+    );
+    completionLocalDay = _is.ColumnString(
+      'completionLocalDay',
+      this,
+    );
+    completionUtcOffsetMinutes = _is.ColumnInt(
+      'completionUtcOffsetMinutes',
+      this,
+    );
+    prescribedWorkUnits = _is.ColumnInt(
+      'prescribedWorkUnits',
+      this,
+    );
+    completedPrescribedWorkUnits = _is.ColumnInt(
+      'completedPrescribedWorkUnits',
+      this,
+    );
+    recordedCompletion = _is.ColumnDouble(
+      'recordedCompletion',
+      this,
+    );
+    activityEligible = _is.ColumnBool(
+      'activityEligible',
+      this,
+    );
+    planCompletionEligible = _is.ColumnBool(
+      'planCompletionEligible',
+      this,
+    );
+    planCalorieEstimate = _is.ColumnDouble(
+      'planCalorieEstimate',
+      this,
+    );
+    estimateMethod = _is.ColumnString(
+      'estimateMethod',
+      this,
+    );
   }
 
   late final CompletedWorkoutUpdateTable updateTable;
@@ -269,6 +709,40 @@ class CompletedWorkoutTable extends _is.Table<int?> {
   late final _is.ColumnString details;
 
   late final _is.ColumnDateTime completedAt;
+
+  late final _is.ColumnUuid clientSessionId;
+
+  late final _is.ColumnInt activeMilliseconds;
+
+  late final _is.ColumnInt plannedSeconds;
+
+  late final _is.ColumnEnum<_i87gvl2i.WorkoutOutcome> outcome;
+
+  late final _is.ColumnInt completionPolicyVersion;
+
+  late final _is.ColumnString planProvenance;
+
+  late final _is.ColumnDateTime startedAt;
+
+  late final _is.ColumnDateTime endedAt;
+
+  late final _is.ColumnString completionLocalDay;
+
+  late final _is.ColumnInt completionUtcOffsetMinutes;
+
+  late final _is.ColumnInt prescribedWorkUnits;
+
+  late final _is.ColumnInt completedPrescribedWorkUnits;
+
+  late final _is.ColumnDouble recordedCompletion;
+
+  late final _is.ColumnBool activityEligible;
+
+  late final _is.ColumnBool planCompletionEligible;
+
+  late final _is.ColumnDouble planCalorieEstimate;
+
+  late final _is.ColumnString estimateMethod;
 
   _iacs.AuthUserTable get authUser {
     if (_authUser != null) return _authUser!;
@@ -291,6 +765,23 @@ class CompletedWorkoutTable extends _is.Table<int?> {
     durationMinutes,
     details,
     completedAt,
+    clientSessionId,
+    activeMilliseconds,
+    plannedSeconds,
+    outcome,
+    completionPolicyVersion,
+    planProvenance,
+    startedAt,
+    endedAt,
+    completionLocalDay,
+    completionUtcOffsetMinutes,
+    prescribedWorkUnits,
+    completedPrescribedWorkUnits,
+    recordedCompletion,
+    activityEligible,
+    planCompletionEligible,
+    planCalorieEstimate,
+    estimateMethod,
   ];
 
   @override

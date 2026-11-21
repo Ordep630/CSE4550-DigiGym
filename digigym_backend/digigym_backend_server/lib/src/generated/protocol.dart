@@ -43,9 +43,23 @@ import 'user/fitness_goal.dart' as _ifss0aho;
 import 'user/fitness_level.dart' as _ifclzg6e;
 import 'user/user.dart' as _izvcgnx4;
 import 'workout/completed_workout.dart' as _ikkxl43r;
+import 'workout/workout_activity_details.dart' as _iszyrx8l;
+import 'workout/workout_exercise_kind.dart' as _im560oab;
+import 'workout/workout_exercise_plan.dart' as _ie0bu7gk;
+import 'workout/workout_exercise_record.dart' as _i0zlyobz;
+import 'workout/workout_finalization_exception.dart' as _iaseiu0a;
+import 'workout/workout_finalization_key.dart' as _iig8f04p;
+import 'workout/workout_finalization_receipt.dart' as _icom2u6k;
+import 'workout/workout_finalization_request.dart' as _ieifwue3;
+import 'workout/workout_load_kind.dart' as _ic5in80v;
+import 'workout/workout_outcome.dart' as _imufbol6;
 import 'workout/workout_recommendation.dart' as _izdon4ck;
 import 'workout/workout_schedule.dart' as _ikxcc35h;
+import 'workout/workout_set_input.dart' as _ie2t6c3a;
+import 'workout/workout_set_record.dart' as _i06au71p;
+import 'workout/workout_set_type.dart' as _iluy1y96;
 import 'workout/workout_streak.dart' as _iext2gyt;
+import 'workout/workout_weight_unit.dart' as _ik746a0h;
 export 'fitness/fitness_data.dart';
 export 'greetings/greeting.dart';
 export 'meal/ingredient_unit.dart';
@@ -62,9 +76,23 @@ export 'user/fitness_goal.dart';
 export 'user/fitness_level.dart';
 export 'user/user.dart';
 export 'workout/completed_workout.dart';
+export 'workout/workout_activity_details.dart';
+export 'workout/workout_exercise_kind.dart';
+export 'workout/workout_exercise_plan.dart';
+export 'workout/workout_exercise_record.dart';
+export 'workout/workout_finalization_exception.dart';
+export 'workout/workout_finalization_key.dart';
+export 'workout/workout_finalization_receipt.dart';
+export 'workout/workout_finalization_request.dart';
+export 'workout/workout_load_kind.dart';
+export 'workout/workout_outcome.dart';
 export 'workout/workout_recommendation.dart';
 export 'workout/workout_schedule.dart';
+export 'workout/workout_set_input.dart';
+export 'workout/workout_set_record.dart';
+export 'workout/workout_set_type.dart';
 export 'workout/workout_streak.dart';
+export 'workout/workout_weight_unit.dart';
 
 class Protocol extends _is.DatabaseSerializationManager {
   Protocol._();
@@ -117,6 +145,108 @@ class Protocol extends _is.DatabaseSerializationManager {
           isNullable: false,
           dartType: 'DateTime',
         ),
+        _isp.ColumnDefinition(
+          name: 'clientSessionId',
+          columnType: _isp.ColumnType.uuid,
+          isNullable: true,
+          dartType: 'UuidValue?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'activeMilliseconds',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'plannedSeconds',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'outcome',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'protocol:WorkoutOutcome?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'completionPolicyVersion',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'planProvenance',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'startedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'endedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'completionLocalDay',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'completionUtcOffsetMinutes',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'prescribedWorkUnits',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'completedPrescribedWorkUnits',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'recordedCompletion',
+          columnType: _isp.ColumnType.doublePrecision,
+          isNullable: true,
+          dartType: 'double?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'activityEligible',
+          columnType: _isp.ColumnType.boolean,
+          isNullable: true,
+          dartType: 'bool?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'planCompletionEligible',
+          columnType: _isp.ColumnType.boolean,
+          isNullable: true,
+          dartType: 'bool?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'planCalorieEstimate',
+          columnType: _isp.ColumnType.doublePrecision,
+          isNullable: true,
+          dartType: 'double?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'estimateMethod',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
       ],
       foreignKeys: [
         _isp.ForeignKeyDefinition(
@@ -146,6 +276,23 @@ class Protocol extends _is.DatabaseSerializationManager {
           ],
           type: 'btree',
           isUnique: false,
+          isPrimary: false,
+        ),
+        _isp.IndexDefinition(
+          indexName: 'completed_workout_owner_session_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'authUserId',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'clientSessionId',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
           isPrimary: false,
         ),
       ],
@@ -523,6 +670,225 @@ class Protocol extends _is.DatabaseSerializationManager {
       managed: true,
     ),
     _isp.TableDefinition(
+      name: 'workout_exercise_record',
+      dartName: 'WorkoutExerciseRecord',
+      schema: 'public',
+      module: 'digigym_backend',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'workoutId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'clientExerciseId',
+          columnType: _isp.ColumnType.uuid,
+          isNullable: false,
+          dartType: 'UuidValue',
+        ),
+        _isp.ColumnDefinition(
+          name: 'exerciseKey',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'name',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'exerciseOrder',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'kind',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'protocol:WorkoutExerciseKind',
+        ),
+        _isp.ColumnDefinition(
+          name: 'originalPrescription',
+          columnType: _isp.ColumnType.boolean,
+          isNullable: false,
+          dartType: 'bool',
+        ),
+        _isp.ColumnDefinition(
+          name: 'plannedSetCount',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'targetRepetitions',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'targetDurationSeconds',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'targetDistanceMeters',
+          columnType: _isp.ColumnType.doublePrecision,
+          isNullable: true,
+          dartType: 'double?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'restSeconds',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'loadKind',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'protocol:WorkoutLoadKind?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'equipment',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+      ],
+      foreignKeys: [
+        _isp.ForeignKeyDefinition(
+          constraintName: 'workout_exercise_record_fk_0',
+          columns: ['workoutId'],
+          referenceTable: 'completed_workout',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.cascade,
+          matchType: null,
+        ),
+      ],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'workout_exercise_identity_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'workoutId',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'clientExerciseId',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+        _isp.IndexDefinition(
+          indexName: 'workout_exercise_order_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'workoutId',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'exerciseOrder',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
+      name: 'workout_finalization_key',
+      dartName: 'WorkoutFinalizationKey',
+      schema: 'public',
+      module: 'digigym_backend',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'authUserId',
+          columnType: _isp.ColumnType.uuid,
+          isNullable: false,
+          dartType: 'UuidValue',
+        ),
+        _isp.ColumnDefinition(
+          name: 'clientSessionId',
+          columnType: _isp.ColumnType.uuid,
+          isNullable: false,
+          dartType: 'UuidValue',
+        ),
+        _isp.ColumnDefinition(
+          name: 'requestDigest',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'receipt',
+          columnType: _isp.ColumnType.json,
+          isNullable: false,
+          dartType: 'protocol:WorkoutFinalizationReceipt',
+        ),
+      ],
+      foreignKeys: [
+        _isp.ForeignKeyDefinition(
+          constraintName: 'workout_finalization_key_fk_0',
+          columns: ['authUserId'],
+          referenceTable: 'serverpod_auth_core_user',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.cascade,
+          matchType: null,
+        ),
+      ],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'workout_finalization_owner_session_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'authUserId',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'clientSessionId',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
       name: 'workout_schedule',
       dartName: 'WorkoutSchedule',
       schema: 'public',
@@ -568,6 +934,181 @@ class Protocol extends _is.DatabaseSerializationManager {
             _isp.IndexElementDefinition(
               type: _isp.IndexElementDefinitionType.column,
               definition: 'authUserId',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
+      name: 'workout_set_record',
+      dartName: 'WorkoutSetRecord',
+      schema: 'public',
+      module: 'digigym_backend',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'workoutId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'exerciseId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'clientSetId',
+          columnType: _isp.ColumnType.uuid,
+          isNullable: false,
+          dartType: 'UuidValue',
+        ),
+        _isp.ColumnDefinition(
+          name: 'setOrder',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'setType',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'protocol:WorkoutSetType',
+        ),
+        _isp.ColumnDefinition(
+          name: 'prescribedSlot',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'repetitions',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'durationSeconds',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'distanceMeters',
+          columnType: _isp.ColumnType.doublePrecision,
+          isNullable: true,
+          dartType: 'double?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'weight',
+          columnType: _isp.ColumnType.doublePrecision,
+          isNullable: true,
+          dartType: 'double?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'weightUnit',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'protocol:WorkoutWeightUnit?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'completedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'notes',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'effort',
+          columnType: _isp.ColumnType.doublePrecision,
+          isNullable: true,
+          dartType: 'double?',
+        ),
+      ],
+      foreignKeys: [
+        _isp.ForeignKeyDefinition(
+          constraintName: 'workout_set_record_fk_0',
+          columns: ['workoutId'],
+          referenceTable: 'completed_workout',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.cascade,
+          matchType: null,
+        ),
+        _isp.ForeignKeyDefinition(
+          constraintName: 'workout_set_record_fk_1',
+          columns: ['exerciseId'],
+          referenceTable: 'workout_exercise_record',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.cascade,
+          matchType: null,
+        ),
+      ],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'workout_set_identity_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'workoutId',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'clientSetId',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+        _isp.IndexDefinition(
+          indexName: 'workout_set_order_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'exerciseId',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'setOrder',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+        _isp.IndexDefinition(
+          indexName: 'workout_prescribed_slot_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'exerciseId',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'prescribedSlot',
             ),
           ],
           type: 'btree',
@@ -718,14 +1259,56 @@ class Protocol extends _is.DatabaseSerializationManager {
     if (t == _ikkxl43r.CompletedWorkout) {
       return _ikkxl43r.CompletedWorkout.fromJson(data) as T;
     }
+    if (t == _iszyrx8l.WorkoutActivityDetails) {
+      return _iszyrx8l.WorkoutActivityDetails.fromJson(data) as T;
+    }
+    if (t == _im560oab.WorkoutExerciseKind) {
+      return _im560oab.WorkoutExerciseKind.fromJson(data) as T;
+    }
+    if (t == _ie0bu7gk.WorkoutExercisePlan) {
+      return _ie0bu7gk.WorkoutExercisePlan.fromJson(data) as T;
+    }
+    if (t == _i0zlyobz.WorkoutExerciseRecord) {
+      return _i0zlyobz.WorkoutExerciseRecord.fromJson(data) as T;
+    }
+    if (t == _iaseiu0a.WorkoutFinalizationException) {
+      return _iaseiu0a.WorkoutFinalizationException.fromJson(data) as T;
+    }
+    if (t == _iig8f04p.WorkoutFinalizationKey) {
+      return _iig8f04p.WorkoutFinalizationKey.fromJson(data) as T;
+    }
+    if (t == _icom2u6k.WorkoutFinalizationReceipt) {
+      return _icom2u6k.WorkoutFinalizationReceipt.fromJson(data) as T;
+    }
+    if (t == _ieifwue3.WorkoutFinalizationRequest) {
+      return _ieifwue3.WorkoutFinalizationRequest.fromJson(data) as T;
+    }
+    if (t == _ic5in80v.WorkoutLoadKind) {
+      return _ic5in80v.WorkoutLoadKind.fromJson(data) as T;
+    }
+    if (t == _imufbol6.WorkoutOutcome) {
+      return _imufbol6.WorkoutOutcome.fromJson(data) as T;
+    }
     if (t == _izdon4ck.WorkoutRecommendation) {
       return _izdon4ck.WorkoutRecommendation.fromJson(data) as T;
     }
     if (t == _ikxcc35h.WorkoutSchedule) {
       return _ikxcc35h.WorkoutSchedule.fromJson(data) as T;
     }
+    if (t == _ie2t6c3a.WorkoutSetInput) {
+      return _ie2t6c3a.WorkoutSetInput.fromJson(data) as T;
+    }
+    if (t == _i06au71p.WorkoutSetRecord) {
+      return _i06au71p.WorkoutSetRecord.fromJson(data) as T;
+    }
+    if (t == _iluy1y96.WorkoutSetType) {
+      return _iluy1y96.WorkoutSetType.fromJson(data) as T;
+    }
     if (t == _iext2gyt.WorkoutStreak) {
       return _iext2gyt.WorkoutStreak.fromJson(data) as T;
+    }
+    if (t == _ik746a0h.WorkoutWeightUnit) {
+      return _ik746a0h.WorkoutWeightUnit.fromJson(data) as T;
     }
     if (t == _is.getType<_isdrmxyn.FitnessData?>()) {
       return (data != null ? _isdrmxyn.FitnessData.fromJson(data) : null) as T;
@@ -783,6 +1366,62 @@ class Protocol extends _is.DatabaseSerializationManager {
       return (data != null ? _ikkxl43r.CompletedWorkout.fromJson(data) : null)
           as T;
     }
+    if (t == _is.getType<_iszyrx8l.WorkoutActivityDetails?>()) {
+      return (data != null
+              ? _iszyrx8l.WorkoutActivityDetails.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _is.getType<_im560oab.WorkoutExerciseKind?>()) {
+      return (data != null
+              ? _im560oab.WorkoutExerciseKind.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _is.getType<_ie0bu7gk.WorkoutExercisePlan?>()) {
+      return (data != null
+              ? _ie0bu7gk.WorkoutExercisePlan.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _is.getType<_i0zlyobz.WorkoutExerciseRecord?>()) {
+      return (data != null
+              ? _i0zlyobz.WorkoutExerciseRecord.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _is.getType<_iaseiu0a.WorkoutFinalizationException?>()) {
+      return (data != null
+              ? _iaseiu0a.WorkoutFinalizationException.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _is.getType<_iig8f04p.WorkoutFinalizationKey?>()) {
+      return (data != null
+              ? _iig8f04p.WorkoutFinalizationKey.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _is.getType<_icom2u6k.WorkoutFinalizationReceipt?>()) {
+      return (data != null
+              ? _icom2u6k.WorkoutFinalizationReceipt.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _is.getType<_ieifwue3.WorkoutFinalizationRequest?>()) {
+      return (data != null
+              ? _ieifwue3.WorkoutFinalizationRequest.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _is.getType<_ic5in80v.WorkoutLoadKind?>()) {
+      return (data != null ? _ic5in80v.WorkoutLoadKind.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_imufbol6.WorkoutOutcome?>()) {
+      return (data != null ? _imufbol6.WorkoutOutcome.fromJson(data) : null)
+          as T;
+    }
     if (t == _is.getType<_izdon4ck.WorkoutRecommendation?>()) {
       return (data != null
               ? _izdon4ck.WorkoutRecommendation.fromJson(data)
@@ -793,8 +1432,24 @@ class Protocol extends _is.DatabaseSerializationManager {
       return (data != null ? _ikxcc35h.WorkoutSchedule.fromJson(data) : null)
           as T;
     }
+    if (t == _is.getType<_ie2t6c3a.WorkoutSetInput?>()) {
+      return (data != null ? _ie2t6c3a.WorkoutSetInput.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_i06au71p.WorkoutSetRecord?>()) {
+      return (data != null ? _i06au71p.WorkoutSetRecord.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_iluy1y96.WorkoutSetType?>()) {
+      return (data != null ? _iluy1y96.WorkoutSetType.fromJson(data) : null)
+          as T;
+    }
     if (t == _is.getType<_iext2gyt.WorkoutStreak?>()) {
       return (data != null ? _iext2gyt.WorkoutStreak.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_ik746a0h.WorkoutWeightUnit?>()) {
+      return (data != null ? _ik746a0h.WorkoutWeightUnit.fromJson(data) : null)
           as T;
     }
     if (t == List<_ifss0aho.FitnessGoal>) {
@@ -815,6 +1470,30 @@ class Protocol extends _is.DatabaseSerializationManager {
     if (t == List<_iz9zfb9z.FoodSearchFood>) {
       return (data as List)
               .map((e) => deserialize<_iz9zfb9z.FoodSearchFood>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_i0zlyobz.WorkoutExerciseRecord>) {
+      return (data as List)
+              .map((e) => deserialize<_i0zlyobz.WorkoutExerciseRecord>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_i06au71p.WorkoutSetRecord>) {
+      return (data as List)
+              .map((e) => deserialize<_i06au71p.WorkoutSetRecord>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_ie0bu7gk.WorkoutExercisePlan>) {
+      return (data as List)
+              .map((e) => deserialize<_ie0bu7gk.WorkoutExercisePlan>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_ie2t6c3a.WorkoutSetInput>) {
+      return (data as List)
+              .map((e) => deserialize<_ie2t6c3a.WorkoutSetInput>(e))
               .toList()
           as T;
     }
@@ -890,9 +1569,23 @@ class Protocol extends _is.DatabaseSerializationManager {
       _ifclzg6e.FitnessLevel => 'FitnessLevel',
       _izvcgnx4.DigiGymUser => 'DigiGymUser',
       _ikkxl43r.CompletedWorkout => 'CompletedWorkout',
+      _iszyrx8l.WorkoutActivityDetails => 'WorkoutActivityDetails',
+      _im560oab.WorkoutExerciseKind => 'WorkoutExerciseKind',
+      _ie0bu7gk.WorkoutExercisePlan => 'WorkoutExercisePlan',
+      _i0zlyobz.WorkoutExerciseRecord => 'WorkoutExerciseRecord',
+      _iaseiu0a.WorkoutFinalizationException => 'WorkoutFinalizationException',
+      _iig8f04p.WorkoutFinalizationKey => 'WorkoutFinalizationKey',
+      _icom2u6k.WorkoutFinalizationReceipt => 'WorkoutFinalizationReceipt',
+      _ieifwue3.WorkoutFinalizationRequest => 'WorkoutFinalizationRequest',
+      _ic5in80v.WorkoutLoadKind => 'WorkoutLoadKind',
+      _imufbol6.WorkoutOutcome => 'WorkoutOutcome',
       _izdon4ck.WorkoutRecommendation => 'WorkoutRecommendation',
       _ikxcc35h.WorkoutSchedule => 'WorkoutSchedule',
+      _ie2t6c3a.WorkoutSetInput => 'WorkoutSetInput',
+      _i06au71p.WorkoutSetRecord => 'WorkoutSetRecord',
+      _iluy1y96.WorkoutSetType => 'WorkoutSetType',
       _iext2gyt.WorkoutStreak => 'WorkoutStreak',
+      _ik746a0h.WorkoutWeightUnit => 'WorkoutWeightUnit',
       _ => null,
     };
   }
@@ -942,12 +1635,40 @@ class Protocol extends _is.DatabaseSerializationManager {
         return 'DigiGymUser';
       case _ikkxl43r.CompletedWorkout():
         return 'CompletedWorkout';
+      case _iszyrx8l.WorkoutActivityDetails():
+        return 'WorkoutActivityDetails';
+      case _im560oab.WorkoutExerciseKind():
+        return 'WorkoutExerciseKind';
+      case _ie0bu7gk.WorkoutExercisePlan():
+        return 'WorkoutExercisePlan';
+      case _i0zlyobz.WorkoutExerciseRecord():
+        return 'WorkoutExerciseRecord';
+      case _iaseiu0a.WorkoutFinalizationException():
+        return 'WorkoutFinalizationException';
+      case _iig8f04p.WorkoutFinalizationKey():
+        return 'WorkoutFinalizationKey';
+      case _icom2u6k.WorkoutFinalizationReceipt():
+        return 'WorkoutFinalizationReceipt';
+      case _ieifwue3.WorkoutFinalizationRequest():
+        return 'WorkoutFinalizationRequest';
+      case _ic5in80v.WorkoutLoadKind():
+        return 'WorkoutLoadKind';
+      case _imufbol6.WorkoutOutcome():
+        return 'WorkoutOutcome';
       case _izdon4ck.WorkoutRecommendation():
         return 'WorkoutRecommendation';
       case _ikxcc35h.WorkoutSchedule():
         return 'WorkoutSchedule';
+      case _ie2t6c3a.WorkoutSetInput():
+        return 'WorkoutSetInput';
+      case _i06au71p.WorkoutSetRecord():
+        return 'WorkoutSetRecord';
+      case _iluy1y96.WorkoutSetType():
+        return 'WorkoutSetType';
       case _iext2gyt.WorkoutStreak():
         return 'WorkoutStreak';
+      case _ik746a0h.WorkoutWeightUnit():
+        return 'WorkoutWeightUnit';
     }
     className = _iacs.Protocol().getClassNameForObject(data);
     if (className != null) {
@@ -1022,14 +1743,56 @@ class Protocol extends _is.DatabaseSerializationManager {
     if (dataClassName == 'CompletedWorkout') {
       return deserialize<_ikkxl43r.CompletedWorkout>(data['data']);
     }
+    if (dataClassName == 'WorkoutActivityDetails') {
+      return deserialize<_iszyrx8l.WorkoutActivityDetails>(data['data']);
+    }
+    if (dataClassName == 'WorkoutExerciseKind') {
+      return deserialize<_im560oab.WorkoutExerciseKind>(data['data']);
+    }
+    if (dataClassName == 'WorkoutExercisePlan') {
+      return deserialize<_ie0bu7gk.WorkoutExercisePlan>(data['data']);
+    }
+    if (dataClassName == 'WorkoutExerciseRecord') {
+      return deserialize<_i0zlyobz.WorkoutExerciseRecord>(data['data']);
+    }
+    if (dataClassName == 'WorkoutFinalizationException') {
+      return deserialize<_iaseiu0a.WorkoutFinalizationException>(data['data']);
+    }
+    if (dataClassName == 'WorkoutFinalizationKey') {
+      return deserialize<_iig8f04p.WorkoutFinalizationKey>(data['data']);
+    }
+    if (dataClassName == 'WorkoutFinalizationReceipt') {
+      return deserialize<_icom2u6k.WorkoutFinalizationReceipt>(data['data']);
+    }
+    if (dataClassName == 'WorkoutFinalizationRequest') {
+      return deserialize<_ieifwue3.WorkoutFinalizationRequest>(data['data']);
+    }
+    if (dataClassName == 'WorkoutLoadKind') {
+      return deserialize<_ic5in80v.WorkoutLoadKind>(data['data']);
+    }
+    if (dataClassName == 'WorkoutOutcome') {
+      return deserialize<_imufbol6.WorkoutOutcome>(data['data']);
+    }
     if (dataClassName == 'WorkoutRecommendation') {
       return deserialize<_izdon4ck.WorkoutRecommendation>(data['data']);
     }
     if (dataClassName == 'WorkoutSchedule') {
       return deserialize<_ikxcc35h.WorkoutSchedule>(data['data']);
     }
+    if (dataClassName == 'WorkoutSetInput') {
+      return deserialize<_ie2t6c3a.WorkoutSetInput>(data['data']);
+    }
+    if (dataClassName == 'WorkoutSetRecord') {
+      return deserialize<_i06au71p.WorkoutSetRecord>(data['data']);
+    }
+    if (dataClassName == 'WorkoutSetType') {
+      return deserialize<_iluy1y96.WorkoutSetType>(data['data']);
+    }
     if (dataClassName == 'WorkoutStreak') {
       return deserialize<_iext2gyt.WorkoutStreak>(data['data']);
+    }
+    if (dataClassName == 'WorkoutWeightUnit') {
+      return deserialize<_ik746a0h.WorkoutWeightUnit>(data['data']);
     }
     if (dataClassName.startsWith('serverpod_auth_core.')) {
       data['className'] = dataClassName.substring(20);
@@ -1082,8 +1845,14 @@ class Protocol extends _is.DatabaseSerializationManager {
         return _izvcgnx4.DigiGymUser.t;
       case _ikkxl43r.CompletedWorkout:
         return _ikkxl43r.CompletedWorkout.t;
+      case _i0zlyobz.WorkoutExerciseRecord:
+        return _i0zlyobz.WorkoutExerciseRecord.t;
+      case _iig8f04p.WorkoutFinalizationKey:
+        return _iig8f04p.WorkoutFinalizationKey.t;
       case _ikxcc35h.WorkoutSchedule:
         return _ikxcc35h.WorkoutSchedule.t;
+      case _i06au71p.WorkoutSetRecord:
+        return _i06au71p.WorkoutSetRecord.t;
       case _iext2gyt.WorkoutStreak:
         return _iext2gyt.WorkoutStreak.t;
     }

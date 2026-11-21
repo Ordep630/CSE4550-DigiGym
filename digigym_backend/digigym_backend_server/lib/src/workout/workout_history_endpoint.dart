@@ -2,10 +2,28 @@ import 'package:serverpod/serverpod.dart';
 import 'package:serverpod_auth_idp_server/core.dart';
 
 import '../generated/protocol.dart';
+import 'workout_finalization_service.dart';
 
 class WorkoutHistoryEndpoint extends Endpoint {
   @override
   bool get requireLogin => true;
+
+  /// Workout 2.0: immutable atomic finalization, with eligibility only. No
+  /// streak/XP rewards are issued here or inferred from legacy streak counts.
+  Future<WorkoutFinalizationReceipt> finalizeWorkout(
+    Session session,
+    WorkoutFinalizationRequest request,
+  ) => WorkoutFinalizationService.finalize(session, request);
+
+  Future<WorkoutFinalizationReceipt?> getFinalizationReceipt(
+    Session session,
+    UuidValue clientSessionId,
+  ) => WorkoutFinalizationService.receipt(session, clientSessionId);
+
+  Future<WorkoutActivityDetails?> getWorkoutActivity(
+    Session session,
+    int historyId,
+  ) => WorkoutFinalizationService.details(session, historyId);
 
   Future<CompletedWorkout> completeWorkout(
     Session session,

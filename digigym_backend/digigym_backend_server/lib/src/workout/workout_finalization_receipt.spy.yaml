@@ -1,0 +1,12 @@
+class: WorkoutFinalizationReceipt
+fields:
+  clientSessionId: UuidValue
+  historyId: int
+  finalizedAt: DateTime
+  outcome: WorkoutOutcome
+  completionPolicyVersion: int
+  prescribedWorkUnits: int?
+  completedPrescribedWorkUnits: int?
+  recordedCompletion: double?
+  activityEligible: bool
+  planCompletionEligible: bool

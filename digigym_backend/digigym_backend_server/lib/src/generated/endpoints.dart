@@ -16,6 +16,8 @@ import 'package:digigym_backend_server/src/generated/user/fitness_goal.dart'
     as _i4runcty;
 import 'package:digigym_backend_server/src/generated/user/fitness_level.dart'
     as _i0de4bt5;
+import 'package:digigym_backend_server/src/generated/workout/workout_finalization_request.dart'
+    as _immyo6lx;
 import 'package:serverpod/serverpod.dart' as _is;
 import 'package:serverpod_auth_core_server/serverpod_auth_core_server.dart'
     as _iacs;
@@ -962,6 +964,69 @@ class Endpoints extends _is.EndpointDispatch {
       name: 'workoutHistory',
       endpoint: endpoints['workoutHistory']!,
       methodConnectors: {
+        'finalizeWorkout': _is.MethodConnector(
+          name: 'finalizeWorkout',
+          params: {
+            'request': _is.ParameterDescription(
+              name: 'request',
+              type: _is.getType<_immyo6lx.WorkoutFinalizationRequest>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['workoutHistory']
+                          as _i8pjsjqh.WorkoutHistoryEndpoint)
+                      .finalizeWorkout(
+                        session,
+                        params['request'],
+                      ),
+        ),
+        'getFinalizationReceipt': _is.MethodConnector(
+          name: 'getFinalizationReceipt',
+          params: {
+            'clientSessionId': _is.ParameterDescription(
+              name: 'clientSessionId',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['workoutHistory']
+                          as _i8pjsjqh.WorkoutHistoryEndpoint)
+                      .getFinalizationReceipt(
+                        session,
+                        params['clientSessionId'],
+                      ),
+        ),
+        'getWorkoutActivity': _is.MethodConnector(
+          name: 'getWorkoutActivity',
+          params: {
+            'historyId': _is.ParameterDescription(
+              name: 'historyId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['workoutHistory']
+                          as _i8pjsjqh.WorkoutHistoryEndpoint)
+                      .getWorkoutActivity(
+                        session,
+                        params['historyId'],
+                      ),
+        ),
         'completeWorkout': _is.MethodConnector(
           name: 'completeWorkout',
           params: {
