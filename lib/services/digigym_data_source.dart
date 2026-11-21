@@ -1,5 +1,10 @@
 import 'package:digigym_backend_client/digigym_backend_client.dart'
-    show CompletedWorkout;
+    show
+        CompletedWorkout,
+        WorkoutFinalizationRequest,
+        WorkoutFinalizationReceipt,
+        WorkoutActivityDetails,
+        UuidValue;
 
 import '../models/user_profile.dart';
 import '../models/workout_record_details.dart';
@@ -26,4 +31,17 @@ abstract interface class DigiGymDataSource {
   Future<int> deleteWorkoutHistory(List<int> workoutIds);
   Future<int> recordWorkoutCompletion(DateTime now);
   Future<int> getWorkoutStreak(DateTime now);
+}
+
+/// Optional capability. Legacy and offline sources never acquire a network
+/// dependency merely by implementing the account-scoped data source.
+abstract interface class DetailedWorkoutDataSource {
+  bool get supportsDetailedWorkouts;
+  Future<WorkoutFinalizationReceipt> finalizeWorkout(
+    WorkoutFinalizationRequest request,
+  );
+  Future<WorkoutFinalizationReceipt?> getFinalizationReceipt(
+    UuidValue clientSessionId,
+  );
+  Future<WorkoutActivityDetails?> getWorkoutActivity(int historyId);
 }

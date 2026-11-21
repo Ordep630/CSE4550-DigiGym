@@ -1,6 +1,10 @@
 import 'package:digigym_backend_client/digigym_backend_client.dart'
     show
         CompletedWorkout,
+        WorkoutFinalizationRequest,
+        WorkoutFinalizationReceipt,
+        WorkoutActivityDetails,
+        UuidValue,
         FoodEntry,
         MealOption,
         FoodPortion,
@@ -17,9 +21,50 @@ import 'nutrition_workspace_data_source.dart';
 /// Delegates to the existing authenticated API without changing its requests,
 /// authorization, completion receipts, or server-managed streak semantics.
 class ServerpodDigiGymDataSource
-    implements DigiGymDataSource, NutritionWorkspaceDataSource {
+    implements
+        DigiGymDataSource,
+        NutritionWorkspaceDataSource,
+        DetailedWorkoutDataSource {
   final DigiGymApi api;
-  const ServerpodDigiGymDataSource({this.api = digiGymApi});
+
+  /// Enable only against a backend with the Stage 1A migration deployed.
+  final bool detailedWorkoutsEnabled;
+  const ServerpodDigiGymDataSource({
+    this.api = digiGymApi,
+    this.detailedWorkoutsEnabled = false,
+  });
+
+  @override
+  bool get supportsDetailedWorkouts => detailedWorkoutsEnabled;
+  void _requireDetailedDeployment() {
+    if (!detailedWorkoutsEnabled) {
+      throw UnsupportedError(
+        'Detailed workouts are not enabled for this backend.',
+      );
+    }
+  }
+
+  @override
+  Future<WorkoutFinalizationReceipt> finalizeWorkout(
+    WorkoutFinalizationRequest request,
+  ) {
+    _requireDetailedDeployment();
+    return api.finalizeWorkout(request);
+  }
+
+  @override
+  Future<WorkoutFinalizationReceipt?> getFinalizationReceipt(
+    UuidValue clientSessionId,
+  ) {
+    _requireDetailedDeployment();
+    return api.getFinalizationReceipt(clientSessionId);
+  }
+
+  @override
+  Future<WorkoutActivityDetails?> getWorkoutActivity(int historyId) {
+    _requireDetailedDeployment();
+    return api.getWorkoutActivity(historyId);
+  }
 
   @override
   Future<List<MealOption>> getMyMealOptions() => api.getMyMealOptions();

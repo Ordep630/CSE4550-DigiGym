@@ -9,6 +9,10 @@ import 'package:serverpod_auth_idp_client/serverpod_auth_idp_client.dart'
 import 'package:digigym_backend_client/digigym_backend_client.dart'
     show
         CompletedWorkout,
+        WorkoutFinalizationRequest,
+        WorkoutFinalizationReceipt,
+        WorkoutActivityDetails,
+        UuidValue,
         FoodEntry,
         MealOption,
         FoodPortion,
@@ -397,6 +401,25 @@ class DigiGymApi implements NutritionDataSource {
 
   Future<List<int>> updateMyWorkoutSchedule(List<int> workoutDays) {
     return client.workoutSchedule.updateMyWorkoutSchedule(workoutDays);
+  }
+
+  Future<WorkoutFinalizationReceipt> finalizeWorkout(
+    WorkoutFinalizationRequest request,
+  ) async {
+    if (!isAuthenticated) throw StateError('Sign in to use workout data.');
+    return client.workoutHistory.finalizeWorkout(request);
+  }
+
+  Future<WorkoutFinalizationReceipt?> getFinalizationReceipt(
+    UuidValue clientSessionId,
+  ) async {
+    if (!isAuthenticated) throw StateError('Sign in to use workout data.');
+    return client.workoutHistory.getFinalizationReceipt(clientSessionId);
+  }
+
+  Future<WorkoutActivityDetails?> getWorkoutActivity(int historyId) async {
+    if (!isAuthenticated) throw StateError('Sign in to use workout data.');
+    return client.workoutHistory.getWorkoutActivity(historyId);
   }
 
   Future<CompletedWorkout> completeWorkout({

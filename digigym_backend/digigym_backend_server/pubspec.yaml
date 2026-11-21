@@ -9,6 +9,8 @@ environment:
 resolution: workspace
 
 dependencies:
+  digigym_workout:
+    path: ../digigym_workout
   crypto: ^3.0.7
   digigym_nutrition:
     path: ../digigym_nutrition
