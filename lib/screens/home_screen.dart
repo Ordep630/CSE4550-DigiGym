@@ -6,7 +6,10 @@ import 'package:serverpod_auth_idp_flutter/serverpod_auth_idp_flutter.dart'
     show KeyValueStorage;
 
 import '../models/user_profile.dart';
+import '../models/daily_overview.dart';
 import '../models/workout_record_details.dart';
+import '../models/workout_checklist.dart';
+import '../models/workout_plan.dart';
 import '../theme/digigym_dashboard_theme.dart';
 import '../theme/digigym_screen_theme.dart';
 import '../theme/meals_theme.dart';
@@ -23,6 +26,7 @@ import '../services/grocery_list_controller.dart';
 import '../services/workout_schedule_controller.dart';
 import '../services/workout_session_controller.dart';
 import '../services/workout_start_preference.dart';
+import '../services/workout_checklist_controller.dart';
 import '../services/workout_scheduling.dart';
 import '../models/workout_schedule_day.dart';
 import '../widgets/workout_schedule_details.dart';
@@ -52,6 +56,7 @@ class HomeScreen extends StatefulWidget {
   final WorkoutScheduleController? workoutSchedule;
   final KeyValueStorage? workoutSessionStorage;
   final KeyValueStorage? workoutPreferenceStorage;
+  final KeyValueStorage? workoutChecklistStorage;
   final Duration Function()? workoutMonotonicNow;
   final DeviceLayoutProfile deviceProfile;
   final DuoNavigationRegions? navigationRegions;
@@ -73,6 +78,7 @@ class HomeScreen extends StatefulWidget {
     this.workoutSchedule,
     this.workoutSessionStorage,
     this.workoutPreferenceStorage,
+    this.workoutChecklistStorage,
     this.workoutMonotonicNow,
     this.deviceProfile = DeviceLayoutProfile.standard,
     this.navigationRegions,
@@ -91,6 +97,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   GroceryListController? _groceries;
   late WorkoutScheduleController _schedule;
   WorkoutSessionController? _workoutSession;
+  WorkoutChecklistController? _checklist;
+  String? _checklistScope;
   WorkoutStartPreference? _workoutStartPreference;
   bool _ownsSchedule = false;
   bool _focusSchedule = false;
@@ -100,6 +108,68 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Future<int>? _streakInFlight;
   DateTime? _streakRequestDay;
   Future<void>? _historyInFlight;
+  final _overviewHistory = ValueNotifier(OverviewHistoryStatus.loading);
+
+  bool get _overviewEnabled =>
+      widget.deviceProfile == DeviceLayoutProfile.standard &&
+      !widget.user.isDemo &&
+      Theme.of(context).platform == TargetPlatform.android;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _bindChecklist();
+  }
+
+  void _bindChecklist({bool force = false}) {
+    final account = widget.user.accountId;
+    final enabled =
+        _overviewEnabled && account != null && _data.ownerId == account;
+    final plans = enabled
+        ? [
+            WorkoutPlan.forUser(widget.user),
+            ...WorkoutPlan.alternativesForUser(widget.user),
+          ]
+        : <WorkoutPlan>[];
+    final scope = enabled
+        ? '$account:${plans.map(workoutChecklistPlanId).join(':')}'
+        : null;
+    if (!force && scope == _checklistScope) return;
+    _checklist?.dispose();
+    _checklist = null;
+    _checklistScope = scope;
+    if (enabled) {
+      _checklist = WorkoutChecklistController(
+        accountId: account,
+        plans: plans,
+        storage: widget.workoutChecklistStorage,
+        clock: widget.clock,
+      );
+      unawaited(_checklist!.refreshDate());
+    }
+  }
+
+  void _refreshOverviewHistory() {
+    final session = _workoutSession;
+    if (_overviewEnabled && session != null) {
+      unawaited(_fetchWorkoutHistory(session).catchError((Object _) {}));
+    }
+  }
+
+  void _refreshOverview() {
+    if (!_overviewEnabled) return;
+    _refreshOverviewHistory();
+    final nutrition = _nutrition;
+    if (nutrition != null) {
+      unawaited(() async {
+        await nutrition.waitForIdle();
+        if (mounted && identical(nutrition, _nutrition)) {
+          await nutrition.refreshToday();
+        }
+      }());
+    }
+  }
+
   ({WorkoutSessionController? session, ValueNotifier<Future<int>?> streak})?
   _streakPopup;
 
@@ -184,6 +254,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         clock: widget.clock ?? DateTime.now,
         retryStreak: () => unawaited(_loadStreak()),
         loadHistory: () => _fetchWorkoutHistory(session!),
+        accountId: session?.accountId,
+        scheduleChanges: _schedule,
+        neutralToday: () {
+          if (_schedule.loading || !_schedule.configured) return false;
+          final today = workoutLocalDate((widget.clock ?? DateTime.now)());
+          final day = WorkoutScheduling.week(
+            user: widget.user,
+            workoutDays: _schedule.workoutDays,
+            date: today,
+          ).firstWhere((day) => day.date == today);
+          return !day.isWorkout || day.plan?.isRecovery == true;
+        },
       ),
     );
     if (isCurrentAccount()) unawaited(_loadStreak());
@@ -232,6 +314,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final foreground = state == AppLifecycleState.resumed;
     _workoutSession?.foregroundChanged(foreground: foreground);
     if (foreground) unawaited(_loadStreak());
+    if (foreground) _refreshOverviewHistory();
+    if (foreground) unawaited(_checklist?.refreshDate());
     if (foreground && _nutrition != null) unawaited(_nutrition!.refreshToday());
   }
 
@@ -263,8 +347,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _invalidateStreakPopup();
     _workoutSession?.dispose();
     _workoutSession = null;
+    _overviewHistory.value = OverviewHistoryStatus.loading;
     final account = _streakAccount;
-    if (account == null || _data.ownerId != account) return;
+    if (account == null || _data.ownerId != account) {
+      _overviewHistory.value = OverviewHistoryStatus.unavailable;
+      return;
+    }
     final session = WorkoutSessionController(
       accountId: account,
       dataSource: _data,
@@ -281,19 +369,29 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final pending = _historyInFlight;
     if (pending != null) return pending;
     late final Future<void> request;
-    request = session
-        .fetchHistory()
-        .then<void>((rows) async {
-          // A save or deletion can make a response older than the shared history.
-          // Refresh the snapshot again if the session discarded that response.
-          if (mounted &&
-              identical(_workoutSession, session) &&
-              _data.ownerId == session.accountId &&
-              !listEquals(rows, session.history.value)) {
-            await session.fetchHistory();
+    request =
+        (() async {
+          try {
+            final rows = await session.fetchHistory();
+            // Preserve the shared history's existing save/deletion race protection.
+            if (mounted &&
+                identical(_workoutSession, session) &&
+                _data.ownerId == session.accountId &&
+                !listEquals(rows, session.history.value)) {
+              await session.fetchHistory();
+            }
+            if (mounted && identical(_workoutSession, session)) {
+              _overviewHistory.value = session.accountAvailable
+                  ? OverviewHistoryStatus.ready
+                  : OverviewHistoryStatus.unavailable;
+            }
+          } catch (_) {
+            if (mounted && identical(_workoutSession, session)) {
+              _overviewHistory.value = OverviewHistoryStatus.unavailable;
+            }
+            rethrow;
           }
-        })
-        .whenComplete(() {
+        })().whenComplete(() {
           if (identical(_historyInFlight, request)) _historyInFlight = null;
         });
     return _historyInFlight = request;
@@ -400,6 +498,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   void didUpdateWidget(HomeScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _bindChecklist(
+      force:
+          oldWidget.workoutChecklistStorage != widget.workoutChecklistStorage,
+    );
     if (widget.user.accountId != oldWidget.user.accountId ||
         widget.user.isDemo != oldWidget.user.isDemo ||
         widget.nutritionDataSource != oldWidget.nutritionDataSource ||
@@ -460,20 +562,26 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _checklist?.dispose();
     _nutrition?.dispose();
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_duoRegionsSubscription?.cancel());
     _invalidateStreakPopup();
     _groceries?.dispose();
     _workoutSession?.dispose();
+    _overviewHistory.dispose();
     _schedule.removeListener(_scheduleChanged);
     if (_ownsSchedule) _schedule.dispose();
     super.dispose();
   }
 
   void selectTab(int index) {
+    unawaited(_checklist?.refreshDate());
     setState(() => selectedIndex = index);
-    if (index == 0) unawaited(_loadStreak());
+    if (index == 0) {
+      unawaited(_loadStreak());
+      _refreshOverview();
+    }
   }
 
   Future<void> editProfile() async {
@@ -499,8 +607,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _groceries!.reconcile(meals, notify: false);
     final pages = [
       DashboardPage(
+        checklist: _checklist,
         user: widget.user,
         nutrition: _nutrition,
+        overviewHistory: _overviewHistory,
         motivationalMessage: widget.motivationalMessage,
         streakDays: _streakDays,
         streakUnavailable: _streakUnavailable,
@@ -514,12 +624,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         session: _workoutSession,
         startPreference: _workoutStartPreference,
         onActivitySelected: _openActivity,
+        onViewActivity: () => _openActivity(null),
         onActivityDayChanged: () {
           if (mounted) setState(() {});
+          _refreshOverview();
           if (_streakPopup != null) unawaited(_loadStreak());
         },
       ),
       WorkoutsScreen(
+        checklist: _checklist,
         user: widget.user,
         api: widget.api,
         dataSource: _data,

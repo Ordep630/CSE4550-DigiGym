@@ -19,6 +19,11 @@ class WorkoutOverview extends StatelessWidget {
   final VoidCallback onViewExercises;
   final WorkoutSessionController? session;
   final WorkoutStartPreference? startPreference;
+  final Future<bool> Function()? beforeStart;
+  final bool Function()? canStartPlan;
+  final String? assignmentLabel;
+  final String? previewNotice;
+  final bool showSavedStatus;
 
   const WorkoutOverview({
     super.key,
@@ -26,6 +31,11 @@ class WorkoutOverview extends StatelessWidget {
     required this.onViewExercises,
     this.session,
     this.startPreference,
+    this.beforeStart,
+    this.canStartPlan,
+    this.assignmentLabel,
+    this.previewNotice,
+    this.showSavedStatus = true,
   });
 
   static const _cardPadding = 20.0;
@@ -57,6 +67,7 @@ class WorkoutOverview extends StatelessWidget {
     final phase = controller?.phase;
     final showCountdown =
         controller != null &&
+        !controller.isDetailed &&
         controller.timed &&
         phase != null &&
         phase != WorkoutSessionPhase.saved;
@@ -93,7 +104,7 @@ class WorkoutOverview extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'RECOMMENDED WORKOUT',
+            assignmentLabel ?? 'RECOMMENDED WORKOUT',
             style: theme.textTheme.labelMedium?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
               letterSpacing: 1.1,
@@ -117,7 +128,8 @@ class WorkoutOverview extends StatelessWidget {
           ] else if (controller != null &&
               controller.canStart &&
               plan.exercises.isNotEmpty &&
-              !plan.isRecovery)
+              !plan.isRecovery &&
+              (canStartPlan?.call() ?? true))
             Row(
               children: [
                 Expanded(child: duration),
@@ -126,6 +138,8 @@ class WorkoutOverview extends StatelessWidget {
                   plan: plan,
                   session: controller,
                   preference: startPreference,
+                  beforeStart: beforeStart,
+                  canStartPlan: canStartPlan,
                 ),
               ],
             )
@@ -148,6 +162,10 @@ class WorkoutOverview extends StatelessWidget {
                 color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
+            if (previewNotice != null) ...[
+              const SizedBox(height: 8),
+              Text(previewNotice!, style: theme.textTheme.bodySmall),
+            ],
             const SizedBox(height: 16),
             FilledButton.icon(
               key: const ValueKey('workout-featured-exercises'),
@@ -160,7 +178,11 @@ class WorkoutOverview extends StatelessWidget {
               label: const Text('View Plan'),
             ),
           ],
-          if (controller != null && phase != null) ...[
+          if (controller != null &&
+              ((phase != null &&
+                      (phase != WorkoutSessionPhase.saved ||
+                          showSavedStatus)) ||
+                  controller.isDetailed)) ...[
             const SizedBox(height: 12),
             WorkoutSessionControls(session: controller),
           ],
@@ -175,6 +197,38 @@ class WorkoutOverview extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Keeps an existing immutable session usable while a different assignment is
+/// previewed. This never starts or rewrites the selected day's prescription.
+class WorkoutRetainedSession extends StatelessWidget {
+  final WorkoutSessionController session;
+  const WorkoutRetainedSession({super.key, required this.session});
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: session,
+    builder: (context, _) => WorkoutGlassCard(
+      key: const ValueKey('workout-retained-session'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            '${session.phase == WorkoutSessionPhase.saved ? 'Saved workout' : 'Active workout'} · ${session.title ?? 'Retained draft'}',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 12),
+          if (session.timed &&
+              !session.isDetailed &&
+              session.phase != WorkoutSessionPhase.saved)
+            _WorkoutCountdown(
+              session: session,
+              running: session.phase == WorkoutSessionPhase.running,
+            ),
+          WorkoutSessionControls(session: session),
+        ],
+      ),
+    ),
+  );
 }
 
 /// Rendering ticks only sample the controller. Elapsed time, pause and

@@ -94,6 +94,7 @@ class WorkoutSessionController extends ChangeNotifier {
   bool _closed = false;
   bool _ready = false;
   bool get ready => _ready;
+  bool get accountAvailable => _authorized;
   bool _storageFailed = false;
   bool get storageFailed => _storageFailed;
   bool _busy = false;

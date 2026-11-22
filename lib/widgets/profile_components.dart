@@ -33,7 +33,7 @@ class ProfileDestinationScaffold extends StatelessWidget {
                   leading: BackButton(
                     color: theme.brightness == Brightness.light
                         ? DigiGymSurfaces.light.accent
-                        : DigiGymDarkColors.electricGreen,
+                        : DigiGymActionColors.of(context),
                   ),
                 )
               : workoutAppBar(
@@ -268,7 +268,7 @@ class ProfileMenuRow extends StatelessWidget {
         splashColor:
             (DigiGymScreenTheme.isLight(context)
                     ? DigiGymSurfaces.light.accent
-                    : DigiGymDarkColors.electricGreen)
+                    : DigiGymActionColors.of(context))
                 .withValues(alpha: .10),
         child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: compact ? 52 : 64),

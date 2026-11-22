@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../services/workout_checklist_controller.dart';
+
 import '../models/workout_plan.dart';
 import '../services/workout_session_controller.dart';
 import '../theme/digigym_dashboard_theme.dart';
@@ -8,6 +10,7 @@ import '../widgets/workout_glass_card.dart';
 import '../widgets/digigym_atmospheric_background.dart';
 import '../widgets/workout_app_bar.dart';
 import '../widgets/workout_exercise_list.dart';
+import '../widgets/workout_assignment_heading.dart';
 import '../widgets/workout_session_controls.dart';
 
 /// Ordered instructions with explicit completion for signed-in workouts.
@@ -17,6 +20,11 @@ class WorkoutExercisesScreen extends StatefulWidget {
   final bool walkthrough;
   final bool offersWalkthrough;
   final WorkoutSessionController? session;
+  final WorkoutChecklistController? checklist;
+  final bool prescriptionChips;
+  final bool Function()? canRecord;
+  final Listenable? assignmentChanges;
+  final String? assignmentLabel;
 
   const WorkoutExercisesScreen({
     super.key,
@@ -24,6 +32,11 @@ class WorkoutExercisesScreen extends StatefulWidget {
     this.walkthrough = false,
     this.offersWalkthrough = false,
     this.session,
+    this.checklist,
+    this.prescriptionChips = false,
+    this.canRecord,
+    this.assignmentChanges,
+    this.assignmentLabel,
   });
 
   @override
@@ -32,7 +45,9 @@ class WorkoutExercisesScreen extends StatefulWidget {
 
 class _WorkoutExercisesScreenState extends State<WorkoutExercisesScreen> {
   int _step = 0;
+  bool get _canRecord => widget.canRecord?.call() ?? true;
   bool get _canSave =>
+      _canRecord &&
       widget.session != null &&
       !widget.plan.isRecovery &&
       widget.plan.exercises.isNotEmpty;
@@ -52,7 +67,9 @@ class _WorkoutExercisesScreenState extends State<WorkoutExercisesScreen> {
                   session.title != widget.plan.title))
             FilledButton.icon(
               key: const ValueKey('complete-workout-button'),
-              onPressed: () => session.markCompleted(widget.plan),
+              onPressed: () {
+                if (_canSave) session.markCompleted(widget.plan);
+              },
               icon: const Icon(Icons.flag_outlined),
               label: const Text('Mark Workout as Completed'),
             ),
@@ -73,13 +90,25 @@ class _WorkoutExercisesScreenState extends State<WorkoutExercisesScreen> {
           plan: widget.plan,
           walkthrough: true,
           session: widget.session,
+          checklist: widget.checklist,
+          prescriptionChips: widget.prescriptionChips,
+          canRecord: widget.canRecord,
+          assignmentChanges: widget.assignmentChanges,
+          assignmentLabel: widget.assignmentLabel,
         ),
       ),
     );
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => widget.assignmentChanges == null
+      ? _build(context)
+      : ListenableBuilder(
+          listenable: widget.assignmentChanges!,
+          builder: (context, _) => _build(context),
+        );
+
+  Widget _build(BuildContext context) {
     final base = Theme.of(context);
     final resolved = DigiGymDashboardTheme.resolve(base);
     final baseTheme = DigiGymDashboardTheme.content(
@@ -108,7 +137,19 @@ class _WorkoutExercisesScreenState extends State<WorkoutExercisesScreen> {
               ),
               padding: const EdgeInsets.all(20),
               children: [
-                Text(plan.title, style: theme.textTheme.titleLarge),
+                if (widget.assignmentLabel != null) ...[
+                  WorkoutAssignmentHeading(
+                    label: widget.assignmentLabel!,
+                    previewOnly: !_canRecord || plan.isRecovery,
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                Text(
+                  plan.title,
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
                 const SizedBox(height: 8),
                 Text(
                   'Estimated ${plan.durationMinutes} min • ${plan.exercises.length} exercises',
@@ -116,7 +157,11 @@ class _WorkoutExercisesScreenState extends State<WorkoutExercisesScreen> {
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
                 ),
-                const SizedBox(height: 20),
+                SizedBox(
+                  height: widget.offersWalkthrough && !widget.walkthrough
+                      ? 4
+                      : 20,
+                ),
                 if (widget.walkthrough && plan.exercises.isNotEmpty) ...[
                   Text(
                     _canSave
@@ -189,17 +234,29 @@ class _WorkoutExercisesScreenState extends State<WorkoutExercisesScreen> {
                 ] else ...[
                   if (widget.offersWalkthrough &&
                       plan.exercises.isNotEmpty) ...[
-                    TextButton(
-                      key: const ValueKey('workout-start'),
-                      onPressed: _openWalkthrough,
-                      style: TextButton.styleFrom(
-                        minimumSize: const Size(48, 48),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: OutlinedButton.icon(
+                        key: const ValueKey('workout-start'),
+                        onPressed: _openWalkthrough,
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 38),
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          tapTargetSize: MaterialTapTargetSize.padded,
+                        ),
+                        icon: const Icon(Icons.menu_book_outlined, size: 17),
+                        label: const Text('Guide'),
                       ),
-                      child: const Text('Guided walkthrough'),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 2),
                   ],
-                  WorkoutExerciseList(plan: plan),
+                  WorkoutExerciseList(
+                    plan: plan,
+                    checklist: _canRecord ? widget.checklist : null,
+                    prescriptionChips: widget.prescriptionChips,
+                    canRecord: widget.canRecord,
+                    history: widget.session?.history,
+                  ),
                   if (_canSave) _completionControls(),
                 ],
               ],

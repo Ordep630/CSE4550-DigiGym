@@ -16,6 +16,16 @@ abstract final class DigiGymDarkColors {
   static const secondaryText = Color(0xFFABB5AF);
 }
 
+/// Content controls reuse the enabled Login button's actual colors. Navigation
+/// has its own approved palette and never consumes this content-only token.
+abstract final class DigiGymActionColors {
+  static Color forTheme(ThemeData theme) => theme.brightness == Brightness.dark
+      ? DigiGymDarkColors.loginGreen
+      : DigiGymSurfaces.light.accent;
+
+  static Color of(BuildContext context) => forTheme(Theme.of(context));
+}
+
 /// Semantic colors shared by saved fitness-level labels and indicators.
 abstract final class DigiGymFitnessLevelColors {
   static const beginner = Color(0xFF45D98A);
@@ -46,7 +56,53 @@ abstract final class DigiGymDashboardTheme {
 
   /// Apply to page content, leaving navigation typography untouched.
   static ThemeData content(ThemeData base) =>
-      base.copyWith(textTheme: base.textTheme.apply(fontFamily: textFont));
+      controls(base)
+          .copyWith(textTheme: base.textTheme.apply(fontFamily: textFont));
+
+  /// Scoped below the navigation's Theme, including when pushed forms opt in.
+  /// Keep every navigation, glass and background field of DigiGymSurfaces intact.
+  static ThemeData controls(ThemeData base) {
+    final green = DigiGymActionColors.forTheme(base);
+    final light = base.brightness == Brightness.light;
+    final ink = light
+        ? DigiGymSurfaces.light.onAccent
+        : DigiGymDarkColors.graphite;
+    final surfaces =
+        base.extension<DigiGymSurfaces>() ??
+        (light ? DigiGymSurfaces.light : DigiGymSurfaces.dark);
+    final container = Color.alphaBlend(
+      green.withValues(alpha: .16),
+      base.colorScheme.surface,
+    );
+    return base.copyWith(
+      primaryColor: green,
+      colorScheme: base.colorScheme.copyWith(
+        primary: green,
+        onPrimary: ink,
+        primaryContainer: container,
+        onPrimaryContainer: green,
+        secondary: green,
+        onSecondary: ink,
+        secondaryContainer: container,
+        onSecondaryContainer: green,
+      ),
+      extensions: [
+        ...base.extensions.values.where((value) => value is! DigiGymSurfaces),
+        surfaces.copyWith(accent: green, onAccent: ink),
+      ],
+      iconTheme: base.iconTheme.copyWith(color: green),
+      tabBarTheme: base.tabBarTheme.copyWith(
+        labelColor: green,
+        indicatorColor: green,
+      ),
+      textSelectionTheme: base.textSelectionTheme.copyWith(
+        cursorColor: green,
+        selectionColor: green.withValues(alpha: .24),
+        selectionHandleColor: green,
+      ),
+      snackBarTheme: base.snackBarTheme.copyWith(actionTextColor: green),
+    );
+  }
 
   static ThemeData dark(ThemeData base) {
     final colors =

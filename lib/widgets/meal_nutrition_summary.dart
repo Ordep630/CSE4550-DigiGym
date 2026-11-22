@@ -22,7 +22,7 @@ class MealNutritionSummary extends StatelessWidget {
         ('Fat', meal.fatGrams),
       ])
         if (chips)
-          _MacroPill(label: label, value: '$value g')
+          MealMacroChip(label: label, value: '$value g')
         else
           Text(
             '$label $value g',
@@ -35,10 +35,20 @@ class MealNutritionSummary extends StatelessWidget {
 }
 
 /// FIT-117 macro chip, with the existing theme's text and surface colors.
-class _MacroPill extends StatelessWidget {
-  const _MacroPill({required this.label, required this.value});
+class MealMacroChip extends StatelessWidget {
+  const MealMacroChip({
+    super.key,
+    required this.label,
+    required this.value,
+    this.labelColor,
+    this.labelWeight,
+    this.valueWeight = FontWeight.w800,
+  });
   final String label;
   final String value;
+  final Color? labelColor;
+  final FontWeight? labelWeight;
+  final FontWeight valueWeight;
 
   @override
   Widget build(BuildContext context) {
@@ -54,13 +64,16 @@ class _MacroPill extends StatelessWidget {
           children: [
             TextSpan(
               text: '$label ',
-              style: TextStyle(color: colors.onSurfaceVariant),
+              style: TextStyle(
+                color: labelColor ?? colors.onSurfaceVariant,
+                fontWeight: labelWeight,
+              ),
             ),
             TextSpan(
               text: value,
               style: TextStyle(
                 color: colors.onSurface,
-                fontWeight: FontWeight.w800,
+                fontWeight: valueWeight,
               ),
             ),
           ],

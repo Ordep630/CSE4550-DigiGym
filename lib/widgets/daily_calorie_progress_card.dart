@@ -50,12 +50,12 @@ class DailyCalorieProgressCard extends StatelessWidget {
                   decoration: BoxDecoration(
                     gradient: RadialGradient(
                       center: const Alignment(.78, -.4),
-                      radius: 1.1,
+                      radius: dark ? 1.18 : 1.1,
                       colors: [
                         const Color(0xFFCD731F)
-                            .withValues(alpha: dark ? .055 : .17),
+                            .withValues(alpha: dark ? .06875 : .17),
                         const Color(0xFFB55224)
-                            .withValues(alpha: dark ? .018 : .085),
+                            .withValues(alpha: dark ? .0225 : .085),
                         Colors.transparent,
                       ],
                       stops: const [0, .58, 1],
@@ -79,7 +79,7 @@ class DailyCalorieProgressCard extends StatelessWidget {
                       return Align(
                         alignment: Alignment.topRight,
                         child: Padding(
-                          padding: const EdgeInsets.only(top: 6, right: 4),
+                          padding: const EdgeInsets.only(top: 6, right: 19),
                           child: Opacity(
                             opacity: dark ? .075 : .105,
                             child: Image.asset(

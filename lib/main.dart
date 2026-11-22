@@ -61,7 +61,12 @@ class _DigiGymAppState extends State<DigiGymApp> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
-    _nutritionSource = ServerpodDigiGymDataSource(api: widget.api);
+    _nutritionSource = ServerpodDigiGymDataSource(
+      api: widget.api,
+      detailedWorkoutsEnabled: const bool.fromEnvironment(
+        'DIGIGYM_DETAILED_WORKOUTS',
+      ),
+    );
     _personalization = widget.personalization ?? DashboardPersonalization();
     _appearance = widget.appearance ?? AppearanceController();
     WidgetsBinding.instance.addObserver(this);
@@ -214,6 +219,7 @@ class _DigiGymAppState extends State<DigiGymApp> with WidgetsBindingObserver {
     } else {
       home = HomeScreen(
         user: DigiGymSession.currentUser!,
+        dataSource: _nutritionSource,
         nutritionDataSource: _nutritionSource,
         motivationalMessage: _motivationalMessage,
         clock: widget.clock,

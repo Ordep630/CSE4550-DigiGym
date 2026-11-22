@@ -11,6 +11,7 @@ import '../theme/meals_theme.dart';
 import '../widgets/daily_calorie_progress_card.dart';
 import '../widgets/dashboard_glass_card.dart';
 import '../widgets/meal_recommendation_card.dart';
+import '../widgets/meal_nutrition_summary.dart';
 import '../widgets/workout_app_bar.dart';
 import 'food_entry_editor.dart';
 import 'meal_details_screen.dart';
@@ -346,49 +347,34 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
                                 ),
                               ),
                               const SizedBox(height: 4),
-                              Text.rich(
-                                TextSpan(
-                                  children: [
-                                    TextSpan(
-                                      text: 'P',
-                                      style: TextStyle(
-                                        color: macroColors.protein,
-                                        fontWeight:
-                                            NutritionMacroColors.labelWeight,
-                                      ),
-                                    ),
-                                    TextSpan(
-                                      text:
-                                          ' ${entry.proteinGrams == null ? '?' : NutritionMath.format(entry.proteinGrams!)} · ',
-                                    ),
-                                    TextSpan(
-                                      text: 'C',
-                                      style: TextStyle(
-                                        color: macroColors.carbs,
-                                        fontWeight:
-                                            NutritionMacroColors.labelWeight,
-                                      ),
-                                    ),
-                                    TextSpan(
-                                      text:
-                                          ' ${entry.carbohydrateGrams == null ? '?' : NutritionMath.format(entry.carbohydrateGrams!)} · ',
-                                    ),
-                                    TextSpan(
-                                      text: 'F',
-                                      style: TextStyle(
-                                        color: macroColors.fat,
-                                        fontWeight:
-                                            NutritionMacroColors.labelWeight,
-                                      ),
-                                    ),
-                                    TextSpan(
-                                      text:
-                                          ' ${entry.fatGrams == null ? '?' : NutritionMath.format(entry.fatGrams!)} g',
-                                    ),
-                                  ],
-                                ),
+                              Wrap(
                                 key: ValueKey('diary-entry-macros-${entry.id}'),
-                                style: theme.textTheme.bodySmall,
+                                spacing: 7,
+                                runSpacing: 8,
+                                children: [
+                                  for (final (label, value, color) in [
+                                    (
+                                      'P',
+                                      entry.proteinGrams,
+                                      macroColors.protein,
+                                    ),
+                                    (
+                                      'C',
+                                      entry.carbohydrateGrams,
+                                      macroColors.carbs,
+                                    ),
+                                    ('F', entry.fatGrams, macroColors.fat),
+                                  ])
+                                    MealMacroChip(
+                                      label: label,
+                                      value:
+                                          '${value == null ? '?' : NutritionMath.format(value)} g',
+                                      labelColor: color,
+                                      labelWeight:
+                                          NutritionMacroColors.labelWeight,
+                                      valueWeight: FontWeight.normal,
+                                    ),
+                                ],
                               ),
                             ],
                           ),

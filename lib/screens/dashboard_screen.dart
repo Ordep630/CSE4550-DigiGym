@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import '../models/user_profile.dart';
+import '../models/daily_overview.dart';
 import '../models/nutrition.dart';
 import '../services/nutrition_controller.dart';
 import '../models/workout_plan.dart';
@@ -13,6 +14,7 @@ import '../models/workout_record_details.dart';
 import '../services/dashboard_personalization.dart';
 import '../services/workout_schedule_controller.dart';
 import '../services/workout_session_controller.dart';
+import '../services/workout_checklist_controller.dart';
 import '../services/workout_start_preference.dart';
 import '../services/workout_scheduling.dart';
 import '../models/workout_schedule_day.dart';
@@ -21,6 +23,7 @@ import '../theme/digigym_dot_typography.dart';
 import '../theme/digigym_workout_theme.dart';
 import '../widgets/dashboard_glass_card.dart';
 import '../widgets/dashboard_progress_card.dart';
+import '../widgets/daily_overview_card.dart';
 import '../utils/measurement_units.dart';
 import '../utils/calorie_format.dart';
 import '../utils/bmi_category.dart';
@@ -49,6 +52,7 @@ abstract final class DashboardHeaderPreview {
 class DashboardPage extends StatelessWidget {
   final UserProfile user;
   final NutritionController? nutrition;
+  final ValueListenable<OverviewHistoryStatus>? overviewHistory;
   final String motivationalMessage;
   final DateTime Function()? clock;
   final int? streakDays;
@@ -61,14 +65,17 @@ class DashboardPage extends StatelessWidget {
   final VoidCallback? onSeeWeek;
   final ValueChanged<WorkoutScheduleDay>? onScheduleDay;
   final WorkoutSessionController? session;
+  final WorkoutChecklistController? checklist;
   final WorkoutStartPreference? startPreference;
   final ValueChanged<DateTime>? onActivitySelected;
   final VoidCallback? onActivityDayChanged;
+  final VoidCallback? onViewActivity;
 
   const DashboardPage({
     super.key,
     required this.user,
     this.nutrition,
+    this.overviewHistory,
     this.motivationalMessage = DashboardPersonalization.defaultMessage,
     this.clock,
     this.streakDays,
@@ -81,9 +88,11 @@ class DashboardPage extends StatelessWidget {
     this.onSeeWeek,
     this.onScheduleDay,
     this.session,
+    this.checklist,
     this.startPreference,
     this.onActivitySelected,
     this.onActivityDayChanged,
+    this.onViewActivity,
   }) : assert(streakDays == null || streakDays >= 0);
 
   ({double progress, String? caption, Duration? elapsed}) _workoutProgress() {
@@ -139,11 +148,49 @@ class DashboardPage extends StatelessWidget {
           );
   }
 
+  Widget _dailyOverview() => ListenableBuilder(
+    listenable: Listenable.merge([
+      ?session?.history,
+      ?checklist,
+      ?overviewHistory,
+      ?nutrition,
+    ]),
+    builder: (context, _) {
+      final ownsHistory =
+          session != null &&
+          session!.accountId == user.accountId &&
+          session!.accountAvailable;
+      final ownsNutrition =
+          nutrition != null &&
+          nutrition!.accountId == user.accountId &&
+          nutrition!.current;
+      return DailyOverviewCard(
+        data: DailyOverviewData.read(
+          accountId: user.accountId,
+          now: (clock ?? DateTime.now)(),
+          history: ownsHistory ? session!.history.value : const [],
+          historyStatus: ownsHistory
+              ? overviewHistory?.value ?? OverviewHistoryStatus.unavailable
+              : OverviewHistoryStatus.unavailable,
+          calories: ownsNutrition ? nutrition!.todayTotals?.calories : null,
+          target: user.estimatedCalories,
+          caloriesLoading: ownsNutrition && nutrition!.loading,
+          checklist: checklist?.progress,
+        ),
+        onWorkout: onSelectTab == null ? null : () => onSelectTab!(1),
+        onCalories: onSelectTab == null ? null : () => onSelectTab!(2),
+        onConsistency: onViewActivity,
+      );
+    },
+  );
+
   Widget _monthlyActivity(
     Color accent, {
     required bool expandCard,
     bool integratedHeader = false,
     TextStyle? headingStyle,
+    DashboardGlassVariant glassVariant = DashboardGlassVariant.standard,
+    bool refineAndroid = false,
   }) {
     final workout = session;
     MonthlyActivityCalendar calendar({
@@ -155,6 +202,13 @@ class DashboardPage extends StatelessWidget {
       expandCard: expandCard,
       integratedHeader: integratedHeader,
       headingStyle: headingStyle,
+      glassVariant: glassVariant,
+      refinedDateLabel: refineAndroid,
+      onViewHistory: refineAndroid && workout != null ? onViewActivity : null,
+      // Food Diary has no historical target snapshots or established goal-hit
+      // rule. Genesis/Yoni must supply verified outcomes before dates go here;
+      // never compare old intake to the current mutable profile target.
+      verifiedCalorieGoalDays: const {},
       onCompletedDate: workout == null ? null : onActivitySelected,
       onTodayChanged: workout == null ? null : onActivityDayChanged,
     );
@@ -263,6 +317,13 @@ class DashboardPage extends StatelessWidget {
     // Dashboard-only typography; the sibling navigation bar retains its theme.
     final theme = DigiGymDashboardTheme.content(Theme.of(context));
     final surfaces = DigiGymSurfaces.of(context);
+    // Preserve the approved iOS/Duo/demo composition during Android rollout.
+    final useDailyOverview =
+        theme.platform == TargetPlatform.android &&
+        !user.isDemo &&
+        DuoLayout.poseOf(context) == null &&
+        !DuoLayout.hasSideNavigation(context) &&
+        !DuoLayout.hasExpandedLandscape(context);
     // A missing streak is neutral, never a fabricated workout count.
     final preview = DashboardHeaderPreview.enabled;
     final days = streakDays;
@@ -320,6 +381,13 @@ class DashboardPage extends StatelessWidget {
                   final featuredHeading = previousHeading?.copyWith(
                     fontSize: 17.3,
                   );
+                  final compactHomeHeading = theme.textTheme.titleMedium
+                      ?.copyWith(
+                        fontSize: 15,
+                        height: 1.25,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 0,
+                      );
                   final contentWidth = constraints.constrainWidth(
                     sideBySide ? 800 : 640,
                   );
@@ -679,6 +747,33 @@ class DashboardPage extends StatelessWidget {
                           ],
                         )
                       : IntrinsicHeight(child: metricCards);
+                  final overviewMetrics = Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _dailyOverview(),
+                      const SizedBox(height: 10),
+                      IntrinsicHeight(
+                        child: Row(
+                          key: const ValueKey('daily-overview-body-metrics'),
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: 12,
+                          children: [
+                            for (final card in statisticCards.skip(1))
+                              Expanded(
+                                child: DashboardGlassCard(
+                                  variant: DashboardGlassVariant.pearl,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 8,
+                                  ),
+                                  child: card,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  );
                   // Keep each section in the same subtree when the axis
                   // changes so the calendar retains its selected month.
                   final activity = Column(
@@ -688,6 +783,13 @@ class DashboardPage extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       WeeklyWorkoutSchedule(
+                        cardBuilder: useDailyOverview
+                            ? (child, padding) => DashboardGlassCard(
+                                variant: DashboardGlassVariant.pearl,
+                                padding: padding,
+                                child: child,
+                              )
+                            : null,
                         clock: clock,
                         daysForWeek: workoutSchedule == null
                             ? null
@@ -700,8 +802,11 @@ class DashboardPage extends StatelessWidget {
                         scheduledColor: surfaces.accent,
                         seeAllColor: surfaces.accent,
                         currentDayColor: surfaces.accent,
-                        titleStyle: featuredHeading,
-                        integratedHeader: featured || duoPortrait,
+                        titleStyle: useDailyOverview
+                            ? compactHomeHeading
+                            : featuredHeading,
+                        integratedHeader:
+                            useDailyOverview || featured || duoPortrait,
                         onSeeAll:
                             onSeeWeek ??
                             (onSelectTab == null
@@ -715,8 +820,14 @@ class DashboardPage extends StatelessWidget {
                         child: _monthlyActivity(
                           surfaces.accent,
                           expandCard: featured,
-                          integratedHeader: duoPortrait,
-                          headingStyle: featuredHeading,
+                          integratedHeader: useDailyOverview || duoPortrait,
+                          refineAndroid: useDailyOverview,
+                          glassVariant: useDailyOverview
+                              ? DashboardGlassVariant.pearl
+                              : DashboardGlassVariant.standard,
+                          headingStyle: useDailyOverview
+                              ? compactHomeHeading
+                              : featuredHeading,
                         ),
                       ),
                     ],
@@ -853,14 +964,16 @@ class DashboardPage extends StatelessWidget {
                           secondWidth: featured
                               ? contentWidth - featuredWidth - activityGap
                               : sectionWidth,
-                          first: duoPortrait
+                          first: useDailyOverview
+                              ? overviewMetrics
+                              : duoPortrait
                               ? portraitMetrics
                               : featured
                               ? goal
                               : metrics,
                           activity: activity,
                         ),
-                        if (featured) ...[
+                        if (featured && !useDailyOverview) ...[
                           const SizedBox(height: activityGap),
                           IntrinsicHeight(
                             child: Row(

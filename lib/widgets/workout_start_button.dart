@@ -14,12 +14,16 @@ class WorkoutStartButton extends StatefulWidget {
   final WorkoutPlan plan;
   final WorkoutSessionController session;
   final WorkoutStartPreference? preference;
+  final Future<bool> Function()? beforeStart;
+  final bool Function()? canStartPlan;
 
   const WorkoutStartButton({
     super.key,
     required this.plan,
     required this.session,
     this.preference,
+    this.beforeStart,
+    this.canStartPlan,
   });
 
   @override
@@ -99,13 +103,44 @@ class _WorkoutStartButtonState extends State<WorkoutStartButton> {
       if (!mounted ||
           widget.session != session ||
           !session.canStart ||
+          !(widget.canStartPlan?.call() ?? true) ||
           skip == null) {
         return;
       }
 
       final messenger = ScaffoldMessenger.maybeOf(context);
       final scroll = Scrollable.maybeOf(context);
+      var freshChecklist = false;
+      try {
+        freshChecklist = await widget.beforeStart?.call() ?? false;
+      } catch (_) {
+        if (messenger != null && messenger.mounted) {
+          messenger.showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Could not preserve the previous checklist. Retry Play.',
+              ),
+            ),
+          );
+        }
+        return;
+      }
+      if (!mounted ||
+          widget.session != session ||
+          !session.canStart ||
+          !(widget.canStartPlan?.call() ?? true)) {
+        return;
+      }
       session.start(plan);
+      if (freshChecklist && messenger != null && messenger.mounted) {
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text(
+              'New checklist started. Earlier marks are kept on this device.',
+            ),
+          ),
+        );
+      }
       unawaited(
         scroll?.position.animateTo(
           0,

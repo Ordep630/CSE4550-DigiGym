@@ -27,6 +27,27 @@ class WorkoutSessionControls extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Keep detailed drafts intact without exposing them to legacy timer actions.
+    if (session.isDetailed) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'Your earlier detailed workout draft is retained on this device. '
+            'The restored workout timer cannot edit or save that draft.',
+          ),
+          if (session.storageFailed)
+            TextButton(
+              onPressed: session.busy ? null : session.retryStorage,
+              child: const Text('Retry local storage'),
+            ),
+          WorkoutDiscardButton(
+            session: session,
+            label: const Text('Discard draft'),
+          ),
+        ],
+      );
+    }
     final phase = session.phase;
     if (phase == null) return const SizedBox.shrink();
     final running = phase == WorkoutSessionPhase.running;

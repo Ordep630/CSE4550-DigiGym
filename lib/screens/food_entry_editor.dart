@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../models/meal.dart';
 import '../models/nutrition.dart';
 import '../services/nutrition_controller.dart';
+import '../theme/digigym_dashboard_theme.dart';
 import '../widgets/dashboard_glass_card.dart';
 import '../widgets/digigym_atmospheric_background.dart';
 import '../widgets/workout_app_bar.dart';
@@ -37,53 +38,58 @@ Future<FoodTemplate?> chooseNutritionFood(
         ),
         child: SafeArea(
           top: false,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'Choose food',
-                style: Theme.of(context).textTheme.titleLarge,
+          child: LayoutBuilder(
+            builder: (context, available) => SingleChildScrollView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Choose food',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    key: const ValueKey('food-picker-search'),
+                    decoration: const InputDecoration(
+                      labelText: 'Search meals and recent foods',
+                      prefixIcon: Icon(Icons.search),
+                    ),
+                    onChanged: (value) => update(() => query = value),
+                  ),
+                  const SizedBox(height: 12),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: available.maxHeight * .4,
+                    ),
+                    child: ListView(
+                      shrinkWrap: true,
+                      children: [
+                        for (final food in controller.foods(meals, query))
+                          ListTile(
+                            title: Text(food.name),
+                            subtitle: Text(
+                              '${NutritionMath.format(food.portion.referenceCalories)} Cal per '
+                              '${NutritionMath.format(food.portion.referenceQuantity)} ${food.portion.referenceUnit}',
+                            ),
+                            onTap: () => Navigator.pop(context, food),
+                          ),
+                      ],
+                    ),
+                  ),
+                  FilledButton.icon(
+                    key: const ValueKey('manual-food-entry'),
+                    icon: const Icon(Icons.edit_outlined),
+                    label: const Text('Enter food manually'),
+                    onPressed: () => Navigator.pop(
+                      context,
+                      FoodTemplate('', manualFoodPortion()),
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 12),
-              TextField(
-                key: const ValueKey('food-picker-search'),
-                decoration: const InputDecoration(
-                  labelText: 'Search meals and recent foods',
-                  prefixIcon: Icon(Icons.search),
-                ),
-                onChanged: (value) => update(() => query = value),
-              ),
-              const SizedBox(height: 12),
-              ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxHeight: MediaQuery.sizeOf(context).height * .4,
-                ),
-                child: ListView(
-                  shrinkWrap: true,
-                  children: [
-                    for (final food in controller.foods(meals, query))
-                      ListTile(
-                        title: Text(food.name),
-                        subtitle: Text(
-                          '${NutritionMath.format(food.portion.referenceCalories)} Cal per '
-                          '${NutritionMath.format(food.portion.referenceQuantity)} ${food.portion.referenceUnit}',
-                        ),
-                        onTap: () => Navigator.pop(context, food),
-                      ),
-                  ],
-                ),
-              ),
-              FilledButton.icon(
-                key: const ValueKey('manual-food-entry'),
-                icon: const Icon(Icons.edit_outlined),
-                label: const Text('Enter food manually'),
-                onPressed: () => Navigator.pop(
-                  context,
-                  FoodTemplate('', manualFoodPortion()),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -306,204 +312,212 @@ class _FoodEntryEditorState extends State<FoodEntryEditor> {
         'Complete the serving and nutrition fields to preview this portion.',
       );
     }
-    return DigiGymAtmosphericBackground(
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        appBar: workoutAppBar(
-          context,
-          title: _planning
-              ? 'Plan Meal'
-              : widget.entry == null
-              ? 'Log Food'
-              : 'Edit Food',
-          showBack: true,
-        ),
-        body: SafeArea(
-          top: false,
-          child: ListView(
-            padding: const EdgeInsets.all(20),
-            children: [
-              TextField(
-                key: const ValueKey('food-name'),
-                controller: _name,
-                enabled: !_saving,
-                maxLength: 200,
-                decoration: const InputDecoration(labelText: 'Food name'),
-              ),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                key: const ValueKey('food-category'),
-                initialValue: _category,
-                decoration: const InputDecoration(labelText: 'Meal category'),
-                isExpanded: true,
-                items: [
-                  for (final item in NutritionMath.categories)
-                    DropdownMenuItem(value: item, child: Text(item)),
-                ],
-                onChanged: _saving
-                    ? null
-                    : (value) => setState(() => _category = value!),
-              ),
-              const SizedBox(height: 18),
-              _fieldPair(
-                _numeric('Quantity consumed', _quantity, 'food-quantity'),
+    return Theme(
+      data: DigiGymDashboardTheme.content(Theme.of(context)),
+      child: DigiGymAtmosphericBackground(
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          appBar: workoutAppBar(
+            context,
+            title: _planning
+                ? 'Plan Meal'
+                : widget.entry == null
+                ? 'Log Food'
+                : 'Edit Food',
+            showBack: true,
+          ),
+          body: SafeArea(
+            top: false,
+            child: ListView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              padding: const EdgeInsets.all(20),
+              children: [
+                TextField(
+                  key: const ValueKey('food-name'),
+                  controller: _name,
+                  enabled: !_saving,
+                  maxLength: 200,
+                  decoration: const InputDecoration(labelText: 'Food name'),
+                ),
+                const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
-                  key: ValueKey('portion-unit-$_referenceUnit'),
-                  initialValue: _unit,
-                  decoration: const InputDecoration(labelText: 'Unit'),
+                  key: const ValueKey('food-category'),
+                  initialValue: _category,
+                  decoration: const InputDecoration(labelText: 'Meal category'),
                   isExpanded: true,
                   items: [
-                    for (final unit in NutritionMath.compatibleUnits(
-                      _referenceUnit,
-                    ))
-                      DropdownMenuItem(
-                        value: unit,
-                        child: Text(NutritionMath.unitLabel(unit)),
-                      ),
+                    for (final item in NutritionMath.categories)
+                      DropdownMenuItem(value: item, child: Text(item)),
                   ],
                   onChanged: _saving
                       ? null
-                      : (value) => setState(() => _unit = value!),
+                      : (value) => setState(() => _category = value!),
                 ),
-              ),
-              const SizedBox(height: 18),
-              DashboardGlassCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Nutrition for this portion',
-                      style: Theme.of(context).textTheme.labelLarge,
-                    ),
-                    const SizedBox(height: 8),
-                    preview,
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-              ExpansionTile(
-                initiallyExpanded: _name.text.trim().isEmpty,
-                tilePadding: EdgeInsets.zero,
-                title: const Text('Reference serving & nutrition'),
-                subtitle: const Text(
-                  'Values below describe one reference amount. Blank macros mean unknown.',
-                ),
-                children: [
-                  if (_original.description != null)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: Text(_original.description!),
-                    ),
-                  _fieldPair(
-                    _numeric(
-                      'Reference amount',
-                      _referenceQuantity,
-                      'food-reference-quantity',
-                    ),
-                    DropdownButtonFormField<String>(
-                      initialValue: _referenceUnit,
-                      decoration: const InputDecoration(
-                        labelText: 'Reference unit',
-                      ),
-                      isExpanded: true,
-                      items: [
-                        for (final unit in NutritionMath.units)
-                          DropdownMenuItem(
-                            value: unit,
-                            child: Text(NutritionMath.unitLabel(unit)),
-                          ),
-                      ],
-                      onChanged: _saving
-                          ? null
-                          : (value) => setState(() {
-                              _referenceUnit = value!;
-                              if (!NutritionMath.compatibleUnits(value)
-                                  .contains(_unit)) {
-                                _unit = value;
-                              }
-                            }),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  _numeric(
-                    'Calories per reference amount',
-                    _calories,
-                    'food-reference-calories',
-                  ),
-                  const SizedBox(height: 12),
-                  _numeric('Protein (g, optional)', _protein, 'food-protein'),
-                  const SizedBox(height: 12),
-                  _numeric('Carbohydrates (g, optional)', _carbs, 'food-carbs'),
-                  const SizedBox(height: 12),
-                  _numeric('Fat (g, optional)', _fat, 'food-fat'),
-                ],
-              ),
-              const SizedBox(height: 16),
-              if (_planning)
-                DropdownButtonFormField<int>(
-                  initialValue: _day,
-                  decoration: const InputDecoration(labelText: 'Plan day'),
-                  isExpanded: true,
-                  items: [
-                    for (var i = 1; i <= 7; i++)
-                      DropdownMenuItem(
-                        value: i,
-                        child: Text(
-                          const [
-                            'Monday',
-                            'Tuesday',
-                            'Wednesday',
-                            'Thursday',
-                            'Friday',
-                            'Saturday',
-                            'Sunday',
-                          ][i - 1],
+                const SizedBox(height: 18),
+                _fieldPair(
+                  _numeric('Quantity consumed', _quantity, 'food-quantity'),
+                  DropdownButtonFormField<String>(
+                    key: ValueKey('portion-unit-$_referenceUnit'),
+                    initialValue: _unit,
+                    decoration: const InputDecoration(labelText: 'Unit'),
+                    isExpanded: true,
+                    items: [
+                      for (final unit in NutritionMath.compatibleUnits(
+                        _referenceUnit,
+                      ))
+                        DropdownMenuItem(
+                          value: unit,
+                          child: Text(NutritionMath.unitLabel(unit)),
                         ),
-                      ),
-                  ],
-                  onChanged: _saving
-                      ? null
-                      : (value) => setState(() => _day = value!),
-                )
-              else
-                OutlinedButton.icon(
-                  key: const ValueKey('food-consumed-time'),
-                  onPressed: _saving ? null : _dateTime,
-                  icon: const Icon(Icons.event_outlined),
-                  label: Text(
-                    '${MaterialLocalizations.of(context).formatMediumDate(_at)} · ${TimeOfDay.fromDateTime(_at).format(context)}',
+                    ],
+                    onChanged: _saving
+                        ? null
+                        : (value) => setState(() => _unit = value!),
                   ),
                 ),
-              if (_error != null)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  child: Text(
-                    _error!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
+                const SizedBox(height: 18),
+                DashboardGlassCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Nutrition for this portion',
+                        style: Theme.of(context).textTheme.labelLarge,
+                      ),
+                      const SizedBox(height: 8),
+                      preview,
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                ExpansionTile(
+                  initiallyExpanded: _name.text.trim().isEmpty,
+                  tilePadding: EdgeInsets.zero,
+                  title: const Text('Reference serving & nutrition'),
+                  subtitle: const Text(
+                    'Values below describe one reference amount. Blank macros mean unknown.',
+                  ),
+                  children: [
+                    if (_original.description != null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: Text(_original.description!),
+                      ),
+                    _fieldPair(
+                      _numeric(
+                        'Reference amount',
+                        _referenceQuantity,
+                        'food-reference-quantity',
+                      ),
+                      DropdownButtonFormField<String>(
+                        initialValue: _referenceUnit,
+                        decoration: const InputDecoration(
+                          labelText: 'Reference unit',
+                        ),
+                        isExpanded: true,
+                        items: [
+                          for (final unit in NutritionMath.units)
+                            DropdownMenuItem(
+                              value: unit,
+                              child: Text(NutritionMath.unitLabel(unit)),
+                            ),
+                        ],
+                        onChanged: _saving
+                            ? null
+                            : (value) => setState(() {
+                                _referenceUnit = value!;
+                                if (!NutritionMath.compatibleUnits(value)
+                                    .contains(_unit)) {
+                                  _unit = value;
+                                }
+                              }),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    _numeric(
+                      'Calories per reference amount',
+                      _calories,
+                      'food-reference-calories',
+                    ),
+                    const SizedBox(height: 12),
+                    _numeric('Protein (g, optional)', _protein, 'food-protein'),
+                    const SizedBox(height: 12),
+                    _numeric(
+                      'Carbohydrates (g, optional)',
+                      _carbs,
+                      'food-carbs',
+                    ),
+                    const SizedBox(height: 12),
+                    _numeric('Fat (g, optional)', _fat, 'food-fat'),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                if (_planning)
+                  DropdownButtonFormField<int>(
+                    initialValue: _day,
+                    decoration: const InputDecoration(labelText: 'Plan day'),
+                    isExpanded: true,
+                    items: [
+                      for (var i = 1; i <= 7; i++)
+                        DropdownMenuItem(
+                          value: i,
+                          child: Text(
+                            const [
+                              'Monday',
+                              'Tuesday',
+                              'Wednesday',
+                              'Thursday',
+                              'Friday',
+                              'Saturday',
+                              'Sunday',
+                            ][i - 1],
+                          ),
+                        ),
+                    ],
+                    onChanged: _saving
+                        ? null
+                        : (value) => setState(() => _day = value!),
+                  )
+                else
+                  OutlinedButton.icon(
+                    key: const ValueKey('food-consumed-time'),
+                    onPressed: _saving ? null : _dateTime,
+                    icon: const Icon(Icons.event_outlined),
+                    label: Text(
+                      '${MaterialLocalizations.of(context).formatMediumDate(_at)} · ${TimeOfDay.fromDateTime(_at).format(context)}',
                     ),
                   ),
+                if (_error != null)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Text(
+                      _error!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  ),
+                const SizedBox(height: 20),
+                FilledButton.icon(
+                  key: const ValueKey('save-food'),
+                  onPressed: _saving ? null : _save,
+                  icon: _saving
+                      ? const SizedBox.square(
+                          dimension: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.check),
+                  label: Text(
+                    _saving
+                        ? 'Saving…'
+                        : _planning
+                        ? 'Save Planned Meal'
+                        : 'Save Food',
+                  ),
                 ),
-              const SizedBox(height: 20),
-              FilledButton.icon(
-                key: const ValueKey('save-food'),
-                onPressed: _saving ? null : _save,
-                icon: _saving
-                    ? const SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.check),
-                label: Text(
-                  _saving
-                      ? 'Saving…'
-                      : _planning
-                      ? 'Save Planned Meal'
-                      : 'Save Food',
-                ),
-              ),
-              const SizedBox(height: 24),
-            ],
+                const SizedBox(height: 24),
+              ],
+            ),
           ),
         ),
       ),

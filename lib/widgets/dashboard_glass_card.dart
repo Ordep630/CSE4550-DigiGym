@@ -5,7 +5,12 @@ import 'package:flutter/material.dart';
 import '../theme/digigym_dashboard_theme.dart';
 import 'soft_glow_icon.dart';
 
-/// Layered glass with optional clipped frosting; Home defaults stay unfiltered.
+enum DashboardGlassVariant { standard, pearl }
+
+/// Layered glass with optional clipped frosting. Pearl opts into the original
+/// Sprint 3 Today's Progress material (908611d857dd); its verified surface,
+/// lighting, edge and shadow values remain in DigiGymSurfaces.light. That card
+/// used sigma 0, so pearl does not invent a historical backdrop blur.
 class DashboardGlassCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
@@ -14,6 +19,7 @@ class DashboardGlassCard extends StatelessWidget {
   final double surfaceOpacity;
   final double backdropSigma;
   final double lightingOpacity;
+  final DashboardGlassVariant variant;
 
   const DashboardGlassCard({
     super.key,
@@ -24,6 +30,7 @@ class DashboardGlassCard extends StatelessWidget {
     this.surfaceOpacity = 1,
     this.backdropSigma = 0,
     this.lightingOpacity = 1,
+    this.variant = DashboardGlassVariant.standard,
   }) : assert(surfaceOpacity > 0 && surfaceOpacity <= 1),
        assert(backdropSigma >= 0),
        assert(lightingOpacity >= 0 && lightingOpacity <= 1);
@@ -31,7 +38,11 @@ class DashboardGlassCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final radius = BorderRadius.circular(cornerRadius);
-    final surfaces = DigiGymSurfaces.of(context);
+    final surfaces =
+        variant == DashboardGlassVariant.pearl &&
+            Theme.of(context).brightness == Brightness.light
+        ? DigiGymSurfaces.light
+        : DigiGymSurfaces.of(context);
     Widget frost(Widget content) => backdropSigma == 0
         ? content
         : BackdropFilter(

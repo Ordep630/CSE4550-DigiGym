@@ -47,11 +47,7 @@ AppBar workoutAppBar(
     automaticallyImplyLeading: showBack,
     leading: showBack
         ? BackButton(
-            color:
-                (theme ?? Theme.of(context))
-                    .extension<DigiGymSurfaces>()
-                    ?.navigationActive ??
-                DigiGymDarkColors.electricGreen,
+            color: DigiGymActionColors.forTheme(theme ?? Theme.of(context)),
           )
         : null,
     titleSpacing: 20,

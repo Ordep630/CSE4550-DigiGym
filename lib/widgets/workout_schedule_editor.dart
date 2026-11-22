@@ -56,7 +56,7 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
                   contentPadding: EdgeInsets.zero,
                   activeColor: Theme.of(context).brightness == Brightness.light
                       ? DigiGymSurfaces.of(context).accent
-                      : DigiGymDarkColors.softGreen,
+                      : DigiGymActionColors.of(context),
                   checkColor: Theme.of(context).brightness == Brightness.light
                       ? DigiGymSurfaces.of(context).onAccent
                       : null,

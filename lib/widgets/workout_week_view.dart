@@ -14,12 +14,18 @@ class WorkoutWeekView extends StatelessWidget {
   final WorkoutScheduleController controller;
   final DateTime Function()? clock;
   final bool showDayHint;
+  final bool showDayPopup;
+  final ValueChanged<AssignedWorkoutDay>? onDaySelected;
+  final ValueChanged<AssignedWorkoutDay>? onViewWorkout;
   const WorkoutWeekView({
     super.key,
     required this.user,
     required this.controller,
     this.clock,
     this.showDayHint = true,
+    this.showDayPopup = true,
+    this.onDaySelected,
+    this.onViewWorkout,
   });
 
   @override
@@ -28,7 +34,7 @@ class WorkoutWeekView extends StatelessWidget {
     builder: (context, _) {
       final accent = Theme.of(context).brightness == Brightness.light
           ? DigiGymSurfaces.of(context).accent
-          : DigiGymDarkColors.softGreen;
+          : DigiGymActionColors.of(context);
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -53,18 +59,26 @@ class WorkoutWeekView extends StatelessWidget {
             onSeeAll: controller.canEdit
                 ? () => editWorkoutSchedule(context, controller)
                 : null,
-            onDaySelected: (day) => showWorkoutDay(
-              context,
-              WorkoutScheduling.week(
+            onDaySelected: (day) {
+              final assignment = WorkoutScheduling.week(
                 user: user,
                 workoutDays: controller.workoutDays,
                 date: day.date,
-              ).firstWhere((assignment) => assignment.date == day.date),
-              frostLightSurface: true,
-              onSetUp: controller.canEdit
-                  ? () => editWorkoutSchedule(context, controller)
-                  : null,
-            ),
+              ).firstWhere((assignment) => assignment.date == day.date);
+              onDaySelected?.call(assignment);
+              if (!showDayPopup) return;
+              showWorkoutDay(
+                context,
+                assignment,
+                onViewWorkout: onViewWorkout == null
+                    ? null
+                    : () => onViewWorkout!(assignment),
+                frostLightSurface: true,
+                onSetUp: controller.canEdit
+                    ? () => editWorkoutSchedule(context, controller)
+                    : null,
+              );
+            },
           ),
           if (controller.loading || !controller.configured || showDayHint)
             const SizedBox(height: 10),

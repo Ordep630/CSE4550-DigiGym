@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../models/workout_schedule_day.dart';
 import '../theme/digigym_dashboard_theme.dart';
 import '../theme/digigym_dot_typography.dart';
+import '../theme/home_activity_colors.dart';
 import 'dashboard_glass_card.dart';
 import 'dot_matrix_text.dart';
 
@@ -19,7 +20,16 @@ class MonthlyActivityCalendar extends StatefulWidget {
   final VoidCallback? onTodayChanged;
   final bool expandCard;
   final bool integratedHeader;
+  final DashboardGlassVariant glassVariant;
   final TextStyle? headingStyle;
+  final VoidCallback? onViewHistory;
+  final bool refinedDateLabel;
+
+  /// Presentation of verified, account-scoped goal outcomes only. Intake alone
+  /// or today's mutable target cannot establish a historical goal achievement.
+  /// Home leaves this empty until its repository provides trustworthy facts.
+  final Set<DateTime> verifiedCalorieGoalDays;
+  final Color? calorieGoalColor;
 
   const MonthlyActivityCalendar({
     super.key,
@@ -30,7 +40,12 @@ class MonthlyActivityCalendar extends StatefulWidget {
     this.onTodayChanged,
     this.expandCard = false,
     this.integratedHeader = false,
+    this.glassVariant = DashboardGlassVariant.standard,
     this.headingStyle,
+    this.onViewHistory,
+    this.refinedDateLabel = false,
+    this.verifiedCalorieGoalDays = const {},
+    this.calorieGoalColor,
   });
 
   static List<DateTime?> monthDates(DateTime date) {
@@ -159,36 +174,54 @@ class _MonthlyActivityCalendarState extends State<MonthlyActivityCalendar>
             letterSpacing: -0.3,
           ),
     );
-    final header = canNavigate
+    final header = canNavigate || widget.onViewHistory != null
         ? Row(
             children: [
               Expanded(child: heading),
-              IconButton(
-                tooltip: 'Previous activity month',
-                onPressed: canGoBack
-                    ? () => setState(
-                        () => _visibleMonth = DateTime(
-                          display.year,
-                          display.month - 1,
-                        ),
-                      )
-                    : null,
-                icon: const Icon(Icons.chevron_left),
-              ),
-              IconButton(
-                tooltip: 'Next activity month',
-                onPressed: showingToday
-                    ? null
-                    : () {
-                        final next = DateTime(display.year, display.month + 1);
-                        setState(
-                          () => _visibleMonth = next == currentMonth
-                              ? null
-                              : next,
-                        );
-                      },
-                icon: const Icon(Icons.chevron_right),
-              ),
+              if (canNavigate) ...[
+                IconButton(
+                  tooltip: 'Previous activity month',
+                  onPressed: canGoBack
+                      ? () => setState(
+                          () => _visibleMonth = DateTime(
+                            display.year,
+                            display.month - 1,
+                          ),
+                        )
+                      : null,
+                  icon: const Icon(Icons.chevron_left),
+                ),
+                IconButton(
+                  tooltip: 'Next activity month',
+                  onPressed: showingToday
+                      ? null
+                      : () {
+                          final next = DateTime(
+                            display.year,
+                            display.month + 1,
+                          );
+                          setState(
+                            () => _visibleMonth = next == currentMonth
+                                ? null
+                                : next,
+                          );
+                        },
+                  icon: const Icon(Icons.chevron_right),
+                ),
+              ],
+              if (widget.onViewHistory != null)
+                TextButton(
+                  key: const ValueKey('monthly-workout-history'),
+                  onPressed: widget.onViewHistory,
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(48, 28),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    foregroundColor:
+                        widget.highlightColor ?? theme.colorScheme.primary,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                  ),
+                  child: const Text('History'),
+                ),
             ],
           )
         : heading;
@@ -204,13 +237,19 @@ class _MonthlyActivityCalendarState extends State<MonthlyActivityCalendar>
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                _months[display.month - 1],
-                key: const ValueKey('activity-month'),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  fontSize: 11,
-                  letterSpacing: 1.1,
-                  color: theme.colorScheme.onSurfaceVariant,
+              Transform.translate(
+                offset: Offset(0, widget.refinedDateLabel ? -3 : 0),
+                child: Text(
+                  _months[display.month - 1],
+                  key: const ValueKey('activity-month'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    fontSize: widget.refinedDateLabel ? 13 : 11,
+                    fontWeight: widget.refinedDateLabel
+                        ? FontWeight.w600
+                        : null,
+                    letterSpacing: 1.1,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ),
               const SizedBox(height: 7),
@@ -253,6 +292,7 @@ class _MonthlyActivityCalendarState extends State<MonthlyActivityCalendar>
     );
     final enclosedHeader = widget.expandCard || widget.integratedHeader;
     final card = DashboardGlassCard(
+      variant: widget.glassVariant,
       padding: EdgeInsets.symmetric(
         horizontal: 12,
         vertical: enclosedHeader ? 10 : 6,
@@ -289,6 +329,11 @@ class _MonthlyActivityCalendarState extends State<MonthlyActivityCalendar>
     final theme = Theme.of(context);
     final dates = MonthlyActivityCalendar.monthDates(display);
     final supplied = {for (final day in widget.days) day.date: day};
+    final verifiedGoals = {
+      for (final day in widget.verifiedCalorieGoalDays)
+        if (!DateUtils.dateOnly(day.toLocal()).isAfter(_today))
+          DateUtils.dateOnly(day.toLocal()),
+    };
     final cellHeight = math.max(
       widget.expandCard ? 21.0 : 20.0,
       MediaQuery.textScalerOf(context).scale(11) * 1.25 + 6,
@@ -336,6 +381,12 @@ class _MonthlyActivityCalendarState extends State<MonthlyActivityCalendar>
                             date: dates[row * 7 + col]!,
                             today: _today,
                             activity: supplied[dates[row * 7 + col]],
+                            calorieGoalAchieved: verifiedGoals.contains(
+                              dates[row * 7 + col],
+                            ),
+                            calorieGoalColor:
+                                widget.calorieGoalColor ??
+                                HomeActivityColors.calories(theme.brightness),
                             monthName: _monthNames[display.month - 1],
                             onCompletedDate: widget.onCompletedDate,
                             highlightColor:
@@ -355,6 +406,8 @@ class _CalendarDate extends StatelessWidget {
   final DateTime date;
   final DateTime today;
   final WorkoutScheduleDay? activity;
+  final bool calorieGoalAchieved;
+  final Color calorieGoalColor;
   final String monthName;
   final Color highlightColor;
   final ValueChanged<DateTime>? onCompletedDate;
@@ -362,6 +415,8 @@ class _CalendarDate extends StatelessWidget {
     required this.date,
     required this.today,
     required this.activity,
+    required this.calorieGoalAchieved,
+    required this.calorieGoalColor,
     required this.monthName,
     required this.highlightColor,
     required this.onCompletedDate,
@@ -403,10 +458,14 @@ class _CalendarDate extends StatelessWidget {
         ? colors.error.withValues(alpha: .75)
         : colors.onSurfaceVariant;
     final callback = activity?.isCompleted == true ? onCompletedDate : null;
+    final description = [
+      if (state != 'No activity data' || !calorieGoalAchieved) state,
+      if (calorieGoalAchieved) 'Calorie goal achieved',
+    ].join(', ');
     return Semantics(
       key: ValueKey('month-day-${date.toIso8601String().split('T').first}'),
       label:
-          '$monthName ${date.day}, ${date.year}${current ? ', Today' : ''}, $state',
+          '$monthName ${date.day}, ${date.year}${current ? ', Today' : ''}, $description',
       selected: current,
       button: callback == null ? null : true,
       onTap: callback == null ? null : () => callback(date),
@@ -470,17 +529,35 @@ class _CalendarDate extends StatelessWidget {
                   ),
                 ),
               ),
-              if (indicator != null)
+              if (indicator != null || calorieGoalAchieved)
                 Positioned(
                   left: 0,
                   right: 0,
                   bottom: .5,
                   height: 4,
-                  child: Icon(
-                    indicator,
-                    key: ValueKey('activity-state-${date.day}'),
-                    size: 4,
-                    color: tone,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      if (indicator != null)
+                        Icon(
+                          indicator,
+                          key: ValueKey('activity-state-${date.day}'),
+                          size: 4,
+                          color: tone,
+                        ),
+                      if (indicator != null && calorieGoalAchieved)
+                        const SizedBox(width: 2),
+                      if (calorieGoalAchieved)
+                        Icon(
+                          Icons.circle,
+                          key: ValueKey(
+                            'nutrition-goal-${date.toIso8601String().split('T').first}',
+                          ),
+                          size: 4,
+                          color: calorieGoalColor,
+                        ),
+                    ],
                   ),
                 ),
             ],

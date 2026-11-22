@@ -37,7 +37,7 @@ class DigiGymFormPage extends StatelessWidget {
                     BackButton(
                       color: DigiGymScreenTheme.isLight(context)
                           ? DigiGymSurfaces.light.accent
-                          : DigiGymDarkColors.electricGreen,
+                          : DigiGymActionColors.of(context),
                     )
                   else
                     const SizedBox(width: 12),
@@ -148,7 +148,7 @@ InputDecoration digiGymFormDecoration(
       : const Color(0x25D9E7DE);
   final focus = light
       ? DigiGymSurfaces.light.accent
-      : DigiGymDarkColors.electricGreen.withValues(alpha: .55);
+      : DigiGymActionColors.of(context).withValues(alpha: .55);
   final error = light ? colors.error : const Color(0xFFFFB4AB);
   OutlineInputBorder border(Color color) => digiGymFieldOutline(
     context,

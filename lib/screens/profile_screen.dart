@@ -1,10 +1,13 @@
+import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../models/user_profile.dart';
 import '../services/digigym_api.dart';
 import '../services/workout_start_preference.dart';
+import '../services/local_profile_personalization.dart';
 import '../theme/digigym_dashboard_theme.dart';
 import '../theme/digigym_screen_theme.dart';
 import '../widgets/dashboard_glass_card.dart';
@@ -19,6 +22,7 @@ import 'coming_soon_screen.dart';
 import 'profile_details_screen.dart';
 import 'edit_profile_screen.dart';
 import 'workout_preferences_screen.dart';
+import 'getting_started_screen.dart';
 
 enum _ProfileDestination {
   details('Profile Details', Icons.person_outline),
@@ -44,6 +48,7 @@ class ProfilePage extends StatefulWidget {
   final Function(UserProfile) onUpdateProfile;
   final DigiGymApi api;
   final WorkoutStartPreference? workoutStartPreference;
+  final LocalProfilePersonalization? personalization;
 
   const ProfilePage({
     super.key,
@@ -55,6 +60,7 @@ class ProfilePage extends StatefulWidget {
     required this.onUpdateProfile,
     this.api = digiGymApi,
     this.workoutStartPreference,
+    this.personalization,
   });
 
   @override
@@ -66,6 +72,59 @@ class _ProfilePageState extends State<ProfilePage> {
   var _selected = _ProfileDestination.edit;
   var _passwordSubmitting = false;
   var _editRevision = 0;
+  LocalProfilePersonalization? _personalization;
+  bool _ownsPersonalization = false;
+
+  bool get _profile2Enabled =>
+      !kIsWeb &&
+      Theme.of(context).platform == TargetPlatform.android &&
+      DuoLayout.poseOf(context) == null &&
+      !DuoLayout.hasSideNavigation(context) &&
+      !DuoLayout.hasExpandedLandscape(context);
+
+  void _localChanged() {
+    if (mounted) setState(() {});
+  }
+
+  void _releasePersonalization() {
+    _personalization?.removeListener(_localChanged);
+    if (_ownsPersonalization) _personalization?.dispose();
+    _personalization = null;
+    _ownsPersonalization = false;
+  }
+
+  void _bindPersonalization() {
+    final id = widget.user.accountId?.trim();
+    final injected = widget.personalization;
+    if (!_profile2Enabled ||
+        id == null ||
+        id.isEmpty ||
+        (injected != null && injected.accountId != id)) {
+      _releasePersonalization();
+      return;
+    }
+    if (_personalization?.accountId == id &&
+        (injected == null || identical(injected, _personalization))) {
+      return;
+    }
+    _releasePersonalization();
+    _personalization = injected ?? LocalProfilePersonalization(accountId: id);
+    _ownsPersonalization = injected == null;
+    _personalization!.addListener(_localChanged);
+    unawaited(_personalization!.initialize());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _bindPersonalization();
+  }
+
+  @override
+  void dispose() {
+    _releasePersonalization();
+    super.dispose();
+  }
 
   String get _account => widget.user.accountId ?? widget.user.email;
 
@@ -81,6 +140,7 @@ class _ProfilePageState extends State<ProfilePage> {
       _selected = _ProfileDestination.edit;
       _passwordSubmitting = false;
     }
+    _bindPersonalization();
   }
 
   Future<void> editProfile(BuildContext context) async {
@@ -173,7 +233,7 @@ class _ProfilePageState extends State<ProfilePage> {
 
   bool _isComingSoon(_ProfileDestination destination) =>
       destination == _ProfileDestination.notifications ||
-      destination == _ProfileDestination.support ||
+      (destination == _ProfileDestination.support && !_profile2Enabled) ||
       (destination == _ProfileDestination.preferences &&
           widget.workoutStartPreference == null);
 
@@ -190,6 +250,7 @@ class _ProfilePageState extends State<ProfilePage> {
       _ProfileDestination.details => ProfileDetailsScreen(
         user: widget.user,
         avatarInitials: widget.avatarInitials,
+        personalization: _personalization,
         embedded: embedded,
       ),
       _ProfileDestination.edit => EditProfileScreen(
@@ -202,9 +263,12 @@ class _ProfilePageState extends State<ProfilePage> {
           when widget.workoutStartPreference != null =>
         WorkoutPreferencesScreen(
           preference: widget.workoutStartPreference!,
+          personalization: _personalization,
           embedded: embedded,
         ),
       _ProfileDestination.appearance => AppAppearanceScreen(embedded: embedded),
+      _ProfileDestination.support when _profile2Enabled =>
+        const GettingStartedScreen(),
       _ProfileDestination.password => ChangePasswordScreen(
         api: widget.api,
         embedded: embedded,
@@ -218,6 +282,16 @@ class _ProfilePageState extends State<ProfilePage> {
       ),
       _ => ComingSoonScreen(feature: destination.label, embedded: embedded),
     };
+  }
+
+  Widget _avatar() {
+    final image = _personalization?.avatarBytes;
+    return ProfileAvatar(
+      name: widget.user.name,
+      size: 74,
+      initials: widget.avatarInitials,
+      image: image == null ? null : MemoryImage(image),
+    );
   }
 
   void _open(_ProfileDestination destination, {required bool embedded}) {
@@ -259,9 +333,10 @@ class _ProfilePageState extends State<ProfilePage> {
           button: true,
           enabled: !isLoggingOut,
           onTap: onDetails,
-          label:
-              'View profile details for ${widget.user.name}, ${widget.user.email}',
-          excludeSemantics: true,
+          label: _profile2Enabled
+              ? 'View profile details'
+              : 'View profile details for ${widget.user.name}, ${widget.user.email}',
+          excludeSemantics: !_profile2Enabled,
           child: Material(
             type: MaterialType.transparency,
             child: InkWell(
@@ -284,14 +359,40 @@ class _ProfilePageState extends State<ProfilePage> {
                             fontWeight: FontWeight.w600,
                           ),
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          widget.user.email,
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: theme.colorScheme.onSurfaceVariant,
+                        if (!_profile2Enabled ||
+                            _personalization == null ||
+                            (_personalization!.ready &&
+                                _personalization!.showEmail)) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            widget.user.email,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
                           ),
-                        ),
+                        ],
+                        if (_profile2Enabled &&
+                            (widget.user.fitnessGoal.trim().isNotEmpty ||
+                                widget.user.fitnessLevel
+                                    .trim()
+                                    .isNotEmpty)) ...[
+                          const SizedBox(height: 8),
+                          if (widget.user.fitnessGoal.trim().isNotEmpty)
+                            Text(
+                              'Fitness Goal: ${widget.user.fitnessGoal}',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          if (widget.user.fitnessLevel.trim().isNotEmpty)
+                            Text(
+                              'Experience: ${widget.user.fitnessLevel}',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                        ],
                       ],
                     );
                     final chevron = Icon(
@@ -306,17 +407,7 @@ class _ProfilePageState extends State<ProfilePage> {
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Row(
-                            children: [
-                              ProfileAvatar(
-                                name: widget.user.name,
-                                size: 74,
-                                initials: widget.avatarInitials,
-                              ),
-                              Spacer(),
-                              chevron,
-                            ],
-                          ),
+                          Row(children: [_avatar(), Spacer(), chevron]),
                           const SizedBox(height: 12),
                           identity,
                         ],
@@ -324,11 +415,7 @@ class _ProfilePageState extends State<ProfilePage> {
                     }
                     return Row(
                       children: [
-                        ProfileAvatar(
-                          name: widget.user.name,
-                          size: 74,
-                          initials: widget.avatarInitials,
-                        ),
+                        _avatar(),
                         const SizedBox(width: 16),
                         Expanded(child: identity),
                         const SizedBox(width: 8),

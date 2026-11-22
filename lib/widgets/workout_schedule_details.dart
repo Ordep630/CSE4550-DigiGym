@@ -9,6 +9,7 @@ Future<void> showWorkoutDay(
   AssignedWorkoutDay day, {
   VoidCallback? onSetUp,
   bool frostLightSurface = false,
+  VoidCallback? onViewWorkout,
 }) => showDialog<void>(
   context: context,
   builder: (dialogContext) {
@@ -87,6 +88,10 @@ Future<void> showWorkoutDay(
             key: const ValueKey('schedule-view-workout'),
             onPressed: () {
               Navigator.pop(dialogContext);
+              if (onViewWorkout != null) {
+                onViewWorkout();
+                return;
+              }
               Navigator.of(context).push<void>(
                 MaterialPageRoute(
                   builder: (_) => WorkoutExercisesScreen(plan: plan),

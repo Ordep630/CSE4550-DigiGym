@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../models/user_profile.dart';
+import '../services/local_profile_personalization.dart';
+import 'profile_picture_screen.dart';
 import '../theme/digigym_dashboard_theme.dart';
 import '../utils/measurement_units.dart';
 import '../widgets/dashboard_glass_card.dart';
@@ -12,12 +14,16 @@ class ProfileDetailsScreen extends StatelessWidget {
   final UserProfile user;
   final bool embedded;
   final String? avatarInitials;
+  final ImageProvider? avatarImage;
+  final LocalProfilePersonalization? personalization;
 
   const ProfileDetailsScreen({
     super.key,
     required this.user,
     this.embedded = false,
     this.avatarInitials,
+    this.avatarImage,
+    this.personalization,
   });
 
   @override
@@ -76,13 +82,45 @@ class ProfileDetailsScreen extends StatelessWidget {
     final details = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Center(
-          child: ProfileAvatar(
-            size: 100,
-            name: user.name,
-            initials: avatarInitials,
+        if (personalization case final local?)
+          ListenableBuilder(
+            listenable: local,
+            builder: (context, _) => Column(
+              children: [
+                ProfileAvatar(
+                  size: 100,
+                  name: user.name,
+                  initials: avatarInitials,
+                  image: local.avatarBytes == null
+                      ? null
+                      : MemoryImage(local.avatarBytes!),
+                ),
+                TextButton.icon(
+                  key: const ValueKey('edit-profile-picture'),
+                  onPressed: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => ProfilePictureScreen(
+                        personalization: local,
+                        name: user.name,
+                        initials: avatarInitials,
+                      ),
+                    ),
+                  ),
+                  icon: const Icon(Icons.edit_outlined),
+                  label: const Text('Edit Photo'),
+                ),
+              ],
+            ),
+          )
+        else
+          Center(
+            child: ProfileAvatar(
+              size: 100,
+              name: user.name,
+              initials: avatarInitials,
+              image: avatarImage,
+            ),
           ),
-        ),
         const SizedBox(height: 24),
         DashboardGlassCard(
           key: const ValueKey('profile-details-panel'),

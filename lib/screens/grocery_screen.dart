@@ -11,6 +11,7 @@ import '../services/meal_recommendation_service.dart';
 import '../theme/digigym_dashboard_theme.dart';
 import '../theme/digigym_screen_theme.dart';
 import '../widgets/dashboard_glass_card.dart';
+import '../widgets/grocery_shopping_card.dart';
 import '../widgets/digigym_dialog.dart';
 import '../widgets/workout_app_bar.dart';
 import '../widgets/duo_layout.dart';
@@ -77,8 +78,9 @@ class _GroceryScreenState extends State<GroceryScreen> {
   Widget _itemRow(
     BuildContext context,
     GroceryListController controller,
-    GroceryItem item,
-  ) {
+    GroceryItem item, {
+    Color? selectionColor,
+  }) {
     final theme = Theme.of(context);
     return Row(
       key: ValueKey('grocery-row-${item.id}'),
@@ -91,6 +93,7 @@ class _GroceryScreenState extends State<GroceryScreen> {
             controlAffinity: ListTileControlAffinity.leading,
             contentPadding: EdgeInsets.zero,
             value: item.purchased,
+            activeColor: selectionColor,
             onChanged: (value) =>
                 controller.setPurchased(item.id, value ?? false),
             title: Text(
@@ -161,6 +164,24 @@ class _GroceryScreenState extends State<GroceryScreen> {
                 purchased: purchased,
                 addItem: () => _addItem(controller),
                 itemRow: (item) => _itemRow(context, controller, item),
+              );
+            }
+            if (theme.platform == TargetPlatform.android &&
+                DuoLayout.poseOf(context) == null &&
+                !DuoLayout.hasSideNavigation(context)) {
+              return _AndroidShoppingWorkspace(
+                key: ValueKey(controller.accountKey),
+                items: items,
+                purchased: purchased,
+                addItem: () => _addItem(controller),
+                itemRow: (item) => _itemRow(
+                  context,
+                  controller,
+                  item,
+                  selectionColor: theme.brightness == Brightness.dark
+                      ? DigiGymDarkColors.loginGreen
+                      : null,
+                ),
               );
             }
             final summary = DashboardGlassCard(
@@ -318,6 +339,249 @@ enum _PurchaseFilter {
     toBuy => !item.purchased,
     purchased => item.purchased,
   };
+}
+
+class _AndroidShoppingWorkspace extends StatefulWidget {
+  final List<GroceryItem> items;
+  final int purchased;
+  final Future<GroceryItem?> Function() addItem;
+  final Widget Function(GroceryItem) itemRow;
+
+  const _AndroidShoppingWorkspace({
+    super.key,
+    required this.items,
+    required this.purchased,
+    required this.addItem,
+    required this.itemRow,
+  });
+
+  @override
+  State<_AndroidShoppingWorkspace> createState() =>
+      _AndroidShoppingWorkspaceState();
+}
+
+class _AndroidShoppingWorkspaceState extends State<_AndroidShoppingWorkspace> {
+  GroceryCategory? _category;
+  _PurchaseFilter _filter = _PurchaseFilter.all;
+
+  Future<void> _addItem() async {
+    final item = await widget.addItem();
+    if (!mounted || item == null) return;
+    // Keep the newly added item visible without changing any purchase state.
+    setState(() {
+      if (_category != null) _category = item.category;
+      if (!_filter.includes(item)) _filter = _PurchaseFilter.all;
+    });
+  }
+
+  Widget _chip({
+    required Key key,
+    required String label,
+    required bool selected,
+    required VoidCallback onSelected,
+  }) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final accent = theme.brightness == Brightness.dark
+        ? DigiGymDarkColors.loginGreen
+        : colors.primary;
+    return ChoiceChip(
+      key: key,
+      label: Text(label),
+      selected: selected,
+      selectedColor: accent.withValues(alpha: .13),
+      backgroundColor: colors.onSurface.withValues(alpha: .035),
+      side: BorderSide(
+        color: selected
+            ? accent.withValues(alpha: .45)
+            : colors.onSurface.withValues(alpha: .12),
+      ),
+      labelStyle: theme.textTheme.labelLarge?.copyWith(
+        color: selected ? accent : colors.onSurfaceVariant,
+        fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+      ),
+      showCheckmark: false,
+      onSelected: (_) => onSelected(),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final accent = theme.brightness == Brightness.dark
+        ? DigiGymDarkColors.loginGreen
+        : colors.primary;
+    final groups = <GroceryCategory, List<GroceryItem>>{
+      for (final category in GroceryCategory.values)
+        if (category == _category ||
+            widget.items.any((item) => item.category == category))
+          category: widget.items
+              .where((item) => item.category == category)
+              .toList(),
+    };
+    final shown = <GroceryCategory, List<GroceryItem>>{
+      for (final entry in groups.entries)
+        if ((_category == null || entry.key == _category) &&
+            entry.value.any(_filter.includes))
+          entry.key: entry.value.where(_filter.includes).toList(),
+    };
+    final emptyText = widget.items.isEmpty
+        ? 'Your grocery list is empty. Add an item, or review your meal preferences.'
+        : _filter == _PurchaseFilter.purchased
+        ? 'No purchased items${_category == null ? ' yet' : ' in ${_category!.label}'}.'
+        : _filter == _PurchaseFilter.toBuy
+        ? 'No items left to buy${_category == null ? '' : ' in ${_category!.label}'}.'
+        : 'No items in ${_category?.label ?? 'your shopping list'}.';
+    PopupMenuItem<String> categoryChoice(GroceryCategory? category, int count) {
+      final selected = category == _category;
+      return PopupMenuItem<String>(
+        key: ValueKey(
+          category == null
+              ? 'grocery-category-all'
+              : 'grocery-category-${category.name}-filter',
+        ),
+        value: category?.name ?? 'all',
+        child: Semantics(
+          selected: selected,
+          child: Row(
+            children: [
+              SizedBox(
+                width: 28,
+                child: selected
+                    ? Icon(Icons.check_rounded, size: 20, color: accent)
+                    : null,
+              ),
+              Expanded(
+                child: Text(
+                  '${category?.label ?? 'All Items'} ($count)',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: selected ? accent : colors.onSurface,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return ListView(
+      key: const PageStorageKey('android-shopping-list'),
+      padding: EdgeInsets.fromLTRB(
+        20,
+        20,
+        20,
+        20 + MediaQuery.paddingOf(context).bottom,
+      ),
+      children: [
+        GroceryShoppingCard(
+          key: const ValueKey('grocery-summary'),
+          purchased: widget.purchased,
+          total: widget.items.length,
+          onAddItem: _addItem,
+          sessionNotice: _sessionNotice,
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: SingleChildScrollView(
+                key: const ValueKey('grocery-status-filters'),
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (final status in _PurchaseFilter.values) ...[
+                      if (status != _PurchaseFilter.all)
+                        const SizedBox(width: 8),
+                      _chip(
+                        key: ValueKey('grocery-filter-${status.name}'),
+                        label: status.label,
+                        selected: _filter == status,
+                        onSelected: () => setState(() => _filter = status),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Semantics(
+              key: const ValueKey('grocery-category-filter-state'),
+              selected: _category != null,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(12),
+                  color: _category == null
+                      ? colors.onSurface.withValues(alpha: .035)
+                      : accent.withValues(alpha: .13),
+                  border: Border.all(
+                    color: _category == null
+                        ? colors.onSurface.withValues(alpha: .12)
+                        : accent.withValues(alpha: .45),
+                  ),
+                ),
+                child: SizedBox.square(
+                  dimension: 48,
+                  child: PopupMenuButton<String>(
+                    key: const ValueKey('grocery-category-menu'),
+                    tooltip: 'Category: ${_category?.label ?? 'All Items'}',
+                    icon: Badge(
+                      isLabelVisible: _category != null,
+                      backgroundColor: accent,
+                      child: Icon(
+                        Icons.filter_list_rounded,
+                        color: _category == null
+                            ? colors.onSurfaceVariant
+                            : accent,
+                      ),
+                    ),
+                    onSelected: (value) => setState(() {
+                      _category = value == 'all'
+                          ? null
+                          : GroceryCategory.values.byName(value);
+                    }),
+                    itemBuilder: (_) => [
+                      categoryChoice(null, widget.items.length),
+                      for (final entry in groups.entries)
+                        categoryChoice(entry.key, entry.value.length),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        if (shown.isEmpty) ...[
+          const SizedBox(height: 12),
+          DashboardGlassCard(
+            key: const ValueKey('groceries-empty'),
+            child: Text(emptyText),
+          ),
+        ],
+        for (final entry in shown.entries) ...[
+          SizedBox(height: _category == null ? 20 : 12),
+          if (_category == null) ...[
+            Text(
+              entry.key.label,
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
+          DashboardGlassCard(
+            key: ValueKey('grocery-category-${entry.key.name}'),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            child: Column(
+              children: [for (final item in entry.value) widget.itemRow(item)],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
 }
 
 class _DuoShoppingWorkspace extends StatefulWidget {

@@ -176,7 +176,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 : DigiGymDarkColors.secondaryText;
             final accent = light
                 ? DigiGymSurfaces.light.accent
-                : DigiGymDarkColors.electricGreen;
+                : DigiGymActionColors.of(context);
             final inputStyle = light
                 ? _inputStyle.copyWith(color: colors.onSurface)
                 : _inputStyle;
@@ -463,7 +463,7 @@ class _LoginScreenState extends State<LoginScreen> {
       focusedBorder: border(
         light
             ? DigiGymSurfaces.light.accent
-            : DigiGymDarkColors.electricGreen.withValues(alpha: .55),
+            : DigiGymActionColors.of(context).withValues(alpha: .55),
       ),
     );
   }

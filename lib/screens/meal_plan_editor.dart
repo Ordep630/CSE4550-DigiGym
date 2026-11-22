@@ -8,6 +8,7 @@ import '../models/user_profile.dart';
 import '../services/nutrition_controller.dart';
 import '../theme/meals_theme.dart';
 import '../widgets/daily_calorie_progress_card.dart';
+import '../theme/digigym_dashboard_theme.dart';
 import '../widgets/dashboard_glass_card.dart';
 import '../widgets/dashboard_number.dart';
 import '../widgets/digigym_atmospheric_background.dart';
@@ -192,168 +193,173 @@ class _MealPlanEditorState extends State<MealPlanEditor> {
   }
 
   @override
-  Widget build(BuildContext context) => DigiGymAtmosphericBackground(
-    child: Scaffold(
-      backgroundColor: Colors.transparent,
-      appBar: workoutAppBar(context, title: widget.plan.name, showBack: true),
-      body: AnimatedBuilder(
-        animation: widget.controller,
-        builder: (context, _) {
-          final rows = widget.controller
-              .itemsFor(widget.plan.id!)
-              .where((item) => item.dayOfWeek == _day)
-              .toList();
-          final totals = DailyNutrition.planned(rows);
-          return SafeArea(
-            top: false,
-            child: ListView(
-              padding: const EdgeInsets.all(20),
-              children: [
-                const Text(
-                  'Plan your week. Planned meals count only after you log them.',
-                ),
-                const SizedBox(height: 14),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      for (var i = 1; i <= 7; i++)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: ChoiceChip(
-                            key: ValueKey('plan-day-$i'),
-                            label: Text(days[i - 1]),
-                            selected: _day == i,
-                            onSelected: (_) => setState(() => _day = i),
+  Widget build(BuildContext context) => Theme(
+    data: DigiGymDashboardTheme.content(Theme.of(context)),
+    child: DigiGymAtmosphericBackground(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: workoutAppBar(context, title: widget.plan.name, showBack: true),
+        body: AnimatedBuilder(
+          animation: widget.controller,
+          builder: (context, _) {
+            final rows = widget.controller
+                .itemsFor(widget.plan.id!)
+                .where((item) => item.dayOfWeek == _day)
+                .toList();
+            final totals = DailyNutrition.planned(rows);
+            return SafeArea(
+              top: false,
+              child: ListView(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: const EdgeInsets.all(20),
+                children: [
+                  const Text(
+                    'Plan your week. Planned meals count only after you log them.',
+                  ),
+                  const SizedBox(height: 14),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        for (var i = 1; i <= 7; i++)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: ChoiceChip(
+                              key: ValueKey('plan-day-$i'),
+                              label: Text(days[i - 1]),
+                              selected: _day == i,
+                              onSelected: (_) => setState(() => _day = i),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  DashboardGlassCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${days[_day - 1]} · planned nutrition',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: 10),
+                        DashboardNumber(
+                          value: '${totals.calories} Cal',
+                          fontSize: 36,
+                          fitToWidth: true,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Daily target: ${widget.user.estimatedCalories} Cal · '
+                          '${totals.calories <= widget.user.estimatedCalories ? '${widget.user.estimatedCalories - totals.calories} below target' : '${totals.calories - widget.user.estimatedCalories} over target'}',
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  DailyMacroSummary(totals: totals),
+                  const SizedBox(height: 18),
+                  FilledButton.icon(
+                    key: const ValueKey('add-planned-meal'),
+                    onPressed: widget.controller.busy ? null : () => _edit(),
+                    icon: const Icon(Icons.add),
+                    label: const Text('Add Planned Meal'),
+                  ),
+                  if (_loading) const LinearProgressIndicator(),
+                  if (_error != null) ...[
+                    Text(_error!),
+                    TextButton(onPressed: _load, child: const Text('Retry')),
+                  ],
+                  if (widget.controller.libraryError != null) ...[
+                    Text(widget.controller.libraryError!),
+                    TextButton(
+                      onPressed: _load,
+                      child: const Text('Reload saved meals'),
+                    ),
+                  ],
+                  for (final category in NutritionMath.categories) ...[
+                    const SizedBox(height: 22),
+                    Text(
+                      category,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 8),
+                    if (!_loading &&
+                        !rows.any((item) => item.mealCategory == category))
+                      const Text('No meals planned.'),
+                    for (final item in rows.where(
+                      (item) => item.mealCategory == category,
+                    ))
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: DashboardGlassCard(
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      item.name,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleSmall,
+                                    ),
+                                  ),
+                                  PopupMenuButton<String>(
+                                    enabled: !widget.controller.busy,
+                                    onSelected: (action) => action == 'edit'
+                                        ? _edit(item: item)
+                                        : _remove(item),
+                                    itemBuilder: (_) => const [
+                                      PopupMenuItem(
+                                        value: 'edit',
+                                        child: Text('Edit'),
+                                      ),
+                                      PopupMenuItem(
+                                        value: 'remove',
+                                        child: Text('Remove'),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                              Text(
+                                '${NutritionMath.format(item.portion.quantity)} ${item.portion.unit} · ${portionTotals(item.portion).calories} Cal',
+                              ),
+                              const SizedBox(height: 8),
+                              OutlinedButton.icon(
+                                key: ValueKey('log-plan-item-${item.id}'),
+                                onPressed:
+                                    widget.controller.busy ||
+                                        widget.controller.loggedToday(item.id!)
+                                    ? null
+                                    : () => _log(item),
+                                icon: Icon(
+                                  widget.controller.loggedToday(item.id!)
+                                      ? Icons.check
+                                      : Icons.add,
+                                ),
+                                label: Text(
+                                  widget.controller.loggedToday(item.id!)
+                                      ? 'Logged today'
+                                      : 'Log This Meal',
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 18),
-                DashboardGlassCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '${days[_day - 1]} · planned nutrition',
-                        style: Theme.of(context).textTheme.titleMedium,
                       ),
-                      const SizedBox(height: 10),
-                      DashboardNumber(
-                        value: '${totals.calories} Cal',
-                        fontSize: 36,
-                        fitToWidth: true,
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Daily target: ${widget.user.estimatedCalories} Cal · '
-                        '${totals.calories <= widget.user.estimatedCalories ? '${widget.user.estimatedCalories - totals.calories} below target' : '${totals.calories - widget.user.estimatedCalories} over target'}',
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-                DailyMacroSummary(totals: totals),
-                const SizedBox(height: 18),
-                FilledButton.icon(
-                  key: const ValueKey('add-planned-meal'),
-                  onPressed: widget.controller.busy ? null : () => _edit(),
-                  icon: const Icon(Icons.add),
-                  label: const Text('Add Planned Meal'),
-                ),
-                if (_loading) const LinearProgressIndicator(),
-                if (_error != null) ...[
-                  Text(_error!),
-                  TextButton(onPressed: _load, child: const Text('Retry')),
+                  ],
+                  const SizedBox(height: 28),
                 ],
-                if (widget.controller.libraryError != null) ...[
-                  Text(widget.controller.libraryError!),
-                  TextButton(
-                    onPressed: _load,
-                    child: const Text('Reload saved meals'),
-                  ),
-                ],
-                for (final category in NutritionMath.categories) ...[
-                  const SizedBox(height: 22),
-                  Text(
-                    category,
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: 8),
-                  if (!_loading &&
-                      !rows.any((item) => item.mealCategory == category))
-                    const Text('No meals planned.'),
-                  for (final item in rows.where(
-                    (item) => item.mealCategory == category,
-                  ))
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: DashboardGlassCard(
-                        padding: const EdgeInsets.all(14),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    item.name,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleSmall,
-                                  ),
-                                ),
-                                PopupMenuButton<String>(
-                                  enabled: !widget.controller.busy,
-                                  onSelected: (action) => action == 'edit'
-                                      ? _edit(item: item)
-                                      : _remove(item),
-                                  itemBuilder: (_) => const [
-                                    PopupMenuItem(
-                                      value: 'edit',
-                                      child: Text('Edit'),
-                                    ),
-                                    PopupMenuItem(
-                                      value: 'remove',
-                                      child: Text('Remove'),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                            Text(
-                              '${NutritionMath.format(item.portion.quantity)} ${item.portion.unit} · ${portionTotals(item.portion).calories} Cal',
-                            ),
-                            const SizedBox(height: 8),
-                            OutlinedButton.icon(
-                              key: ValueKey('log-plan-item-${item.id}'),
-                              onPressed:
-                                  widget.controller.busy ||
-                                      widget.controller.loggedToday(item.id!)
-                                  ? null
-                                  : () => _log(item),
-                              icon: Icon(
-                                widget.controller.loggedToday(item.id!)
-                                    ? Icons.check
-                                    : Icons.add,
-                              ),
-                              label: Text(
-                                widget.controller.loggedToday(item.id!)
-                                    ? 'Logged today'
-                                    : 'Log This Meal',
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                ],
-                const SizedBox(height: 28),
-              ],
-            ),
-          );
-        },
+              ),
+            );
+          },
+        ),
       ),
     ),
   );

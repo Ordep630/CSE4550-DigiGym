@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../services/workout_start_preference.dart';
+import '../services/local_profile_personalization.dart';
 import '../theme/digigym_dashboard_theme.dart';
 import '../widgets/dashboard_glass_card.dart';
 import '../widgets/profile_components.dart';
@@ -8,11 +9,13 @@ import '../widgets/profile_components.dart';
 class WorkoutPreferencesScreen extends StatefulWidget {
   final WorkoutStartPreference preference;
   final bool embedded;
+  final LocalProfilePersonalization? personalization;
 
   const WorkoutPreferencesScreen({
     super.key,
     required this.preference,
     this.embedded = false,
+    this.personalization,
   });
 
   @override
@@ -52,30 +55,73 @@ class _WorkoutPreferencesScreenState extends State<WorkoutPreferencesScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final controls = Builder(
-      builder: (context) {
-        final surfaces = DigiGymSurfaces.of(context);
-        final confirmation = DashboardGlassCard(
-          padding: EdgeInsets.zero,
-          child: SwitchListTile(
-            key: const ValueKey('confirm-before-starting-workouts'),
-            title: const Text('Confirm Before Starting Workouts'),
-            value: _enabled ?? true,
-            onChanged: _enabled == null || _saving ? null : _setConfirmation,
-            activeTrackColor: surfaces.accent,
-            activeThumbColor: surfaces.onAccent,
+    Widget settings(BuildContext context) {
+      final surfaces = DigiGymSurfaces.of(context);
+      final confirmation = DashboardGlassCard(
+        padding: EdgeInsets.zero,
+        child: SwitchListTile(
+          key: const ValueKey('confirm-before-starting-workouts'),
+          title: const Text('Confirm Before Starting Workouts'),
+          value: _enabled ?? true,
+          onChanged: _enabled == null || _saving ? null : _setConfirmation,
+          activeTrackColor: surfaces.accent,
+          activeThumbColor: surfaces.onAccent,
+        ),
+      );
+      final local = widget.personalization;
+      if (local == null) return confirmation;
+      Widget heading(String text) => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Text(
+          text,
+          style: Theme.of(context).textTheme.labelMedium
+              ?.copyWith(letterSpacing: 1.1),
+        ),
+      );
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          heading('PROFILE'),
+          DashboardGlassCard(
+            padding: EdgeInsets.zero,
+            child: SwitchListTile(
+              key: const ValueKey('show-email-on-profile'),
+              title: const Text('Show Email on Profile Card'),
+              subtitle: const Text(
+                'Only affects the main Profile card on this device.',
+              ),
+              value: local.ready && local.showEmail,
+              onChanged: !local.ready || local.busy ? null : local.setShowEmail,
+              activeTrackColor: surfaces.accent,
+              activeThumbColor: surfaces.onAccent,
+            ),
           ),
-        );
-        return widget.embedded
-            ? confirmation
-            : ListView(
-                padding: const EdgeInsets.all(20),
-                children: [confirmation],
-              );
-      },
-    );
+          if (local.error != null) ...[
+            const SizedBox(height: 8),
+            Text(local.error!),
+          ],
+          const SizedBox(height: 20),
+          heading('WORKOUTS'),
+          confirmation,
+        ],
+      );
+    }
+
+    final local = widget.personalization;
+    final controls = local == null
+        ? Builder(builder: settings)
+        : ListenableBuilder(
+            listenable: local,
+            builder: (context, _) => settings(context),
+          );
     return widget.embedded
         ? controls
-        : ProfileDestinationScaffold(title: 'Preferences', child: controls);
+        : ProfileDestinationScaffold(
+            title: 'Preferences',
+            child: ListView(
+              padding: const EdgeInsets.all(20),
+              children: [controls],
+            ),
+          );
   }
 }

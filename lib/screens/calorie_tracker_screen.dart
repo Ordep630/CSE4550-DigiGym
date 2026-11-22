@@ -7,6 +7,7 @@ import '../widgets/digigym_dialog.dart';
 import '../widgets/digigym_page_shell.dart';
 
 import '../services/nutrition_data_source.dart';
+import '../theme/digigym_screen_theme.dart';
 
 class CalorieTrackerScreen extends StatefulWidget {
   const CalorieTrackerScreen({super.key, required this.dataSource});
@@ -143,7 +144,7 @@ class _CalorieTrackerScreenState extends State<CalorieTrackerScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = DigiGymScreenTheme.route(context);
 
     return DigiGymPageShell(
       child: Scaffold(

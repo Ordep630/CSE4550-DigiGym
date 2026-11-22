@@ -54,16 +54,17 @@ abstract final class DigiGymWorkoutTheme {
   }
 
   static ThemeData apply(ThemeData base) {
+    base = DigiGymDashboardTheme.controls(base);
     if (base.brightness == Brightness.dark) {
-      // Preserve the existing Workout overrides exactly.
+      final green = DigiGymActionColors.forTheme(base);
       return base.copyWith(
         expansionTileTheme: base.expansionTileTheme.copyWith(
-          textColor: DigiGymDarkColors.softGreen,
-          iconColor: DigiGymDarkColors.softGreen,
+          textColor: green,
+          iconColor: green,
         ),
         colorScheme: base.colorScheme.copyWith(
-          primary: DigiGymDarkColors.softGreen,
-          primaryContainer: DigiGymDarkColors.softGreen.withValues(alpha: .12),
+          primary: green,
+          primaryContainer: green.withValues(alpha: .12),
         ),
       );
     }

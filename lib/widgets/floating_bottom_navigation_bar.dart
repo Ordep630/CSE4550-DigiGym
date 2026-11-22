@@ -33,7 +33,7 @@ class FloatingBottomNavigationBar extends StatelessWidget {
     final surfaces = DigiGymSurfaces.of(context);
     final destinations = List.generate(
       _labels.length,
-      (index) => _destination(index, surfaces),
+      (index) => _destination(context, index, surfaces),
     );
     final pill = DecoratedBox(
       decoration: BoxDecoration(
@@ -101,11 +101,21 @@ class FloatingBottomNavigationBar extends StatelessWidget {
     );
   }
 
-  Widget _destination(int index, DigiGymSurfaces surfaces) {
+  Widget _destination(
+    BuildContext context,
+    int index,
+    DigiGymSurfaces surfaces,
+  ) {
     final active = selectedIndex == index;
     final color = active
         ? surfaces.navigationActive
         : surfaces.navigationInactive;
+    // Meals' content theme supplies Login green; its selected navigation glyph
+    // and label retain the approved navigation green.
+    final iconColor =
+        active && index == 2 && Theme.of(context).brightness == Brightness.dark
+        ? DigiGymSurfaces.dark.navigationActive
+        : color;
     final icon = _SelectedIconGlow(
       key: ValueKey('navigation-icon-$index'),
       selected: active,
@@ -126,7 +136,7 @@ class FloatingBottomNavigationBar extends StatelessWidget {
                   ? Icons.person
                   : _icons[index],
               size: 24,
-              color: color,
+              color: iconColor,
             ),
     );
     return Semantics(
@@ -155,7 +165,7 @@ class FloatingBottomNavigationBar extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 10,
                           height: 1.2,
-                          color: color,
+                          color: iconColor,
                           fontWeight: active
                               ? FontWeight.w600
                               : FontWeight.w400,

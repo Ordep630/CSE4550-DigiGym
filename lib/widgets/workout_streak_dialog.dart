@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
 import '../models/workout_record_details.dart';
+import '../models/workout_streak_activity.dart';
 import '../theme/digigym_dashboard_theme.dart';
 import '../theme/digigym_workout_theme.dart';
 import 'dashboard_glass_card.dart';
@@ -17,6 +18,9 @@ class WorkoutStreakDialog extends StatefulWidget {
   final DateTime Function() clock;
   final VoidCallback retryStreak;
   final Future<void> Function() loadHistory;
+  final String? accountId;
+  final Listenable? scheduleChanges;
+  final bool Function()? neutralToday;
 
   const WorkoutStreakDialog({
     super.key,
@@ -26,6 +30,9 @@ class WorkoutStreakDialog extends StatefulWidget {
     required this.clock,
     required this.retryStreak,
     required this.loadHistory,
+    this.accountId,
+    this.scheduleChanges,
+    this.neutralToday,
   });
 
   @override
@@ -65,29 +72,31 @@ class _WorkoutStreakDialogState extends State<WorkoutStreakDialog> {
       final days = loading ? null : snapshot.data;
       return Column(
         children: [
-          const _StreakFlame(size: 82),
-          const SizedBox(height: 8),
           if (days != null) ...[
-            Text(
-              '$days',
-              key: const ValueKey('streak-count'),
-              textAlign: TextAlign.center,
-              style: theme.textTheme.displayLarge?.copyWith(
-                fontSize: 68,
-                height: 1,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              days == 1 ? 'Day Streak' : 'Days Streak',
-              style: theme.textTheme.titleMedium,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 12),
-            const Text(
-              'Keep building your workout consistency!',
-              textAlign: TextAlign.center,
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const _StreakFlame(size: 60),
+                const SizedBox(width: 14),
+                Flexible(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        '$days',
+                        key: const ValueKey('streak-count'),
+                        style: theme.textTheme.displayLarge?.copyWith(
+                          fontSize: 52,
+                          height: 1,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text('Day streak', style: theme.textTheme.bodySmall),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ] else
             Semantics(
@@ -139,33 +148,68 @@ class _WorkoutStreakDialogState extends State<WorkoutStreakDialog> {
         valueListenable: widget.history!,
         builder: (context, rows, _) {
           if (!widget.isCurrentAccount()) return const SizedBox.shrink();
-          final today = workoutLocalDate(widget.clock());
-          final completed = rows
-              .map((row) => workoutLocalDate(row.completedAt))
-              .toSet();
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+          return ListenableBuilder(
+            listenable: Listenable.merge([
+              widget.streak,
+              ?widget.scheduleChanges,
+            ]),
+            builder: (context, _) {
+              if (!widget.isCurrentAccount()) return const SizedBox.shrink();
+              final now = widget.clock();
+              final today = workoutLocalDate(now);
+              WorkoutStreakActivity state(DateTime day) =>
+                  workoutStreakActivity(
+                    rows: rows,
+                    accountId: widget.accountId ?? '',
+                    date: day,
+                    today: now,
+                    neutralToday: widget.neutralToday?.call() ?? false,
+                  );
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  for (var daysAgo = 6; daysAgo >= 0; daysAgo--)
-                    Expanded(
-                      child: _ActivityDay(
-                        date: DateTime(
-                          today.year,
-                          today.month,
-                          today.day - daysAgo,
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (var daysAgo = 6; daysAgo >= 0; daysAgo--)
+                        Expanded(
+                          child: _ActivityDay(
+                            date: DateTime(
+                              today.year,
+                              today.month,
+                              today.day - daysAgo,
+                            ),
+                            isToday: daysAgo == 0,
+                            activity: state(
+                              DateTime(
+                                today.year,
+                                today.month,
+                                today.day - daysAgo,
+                              ),
+                            ),
+                          ),
                         ),
-                        isToday: daysAgo == 0,
-                        completedDates: completed,
-                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    '✓ Completion · ○ Activity only · — Unknown',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Saved activity and streak credit can differ.',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 10),
+                  _ActivityStatus(activity: state(today)),
                 ],
-              ),
-              const SizedBox(height: 22),
-              _ActivityStatus(recorded: completed.contains(today)),
-            ],
+              );
+            },
           );
         },
       );
@@ -211,15 +255,15 @@ class _WorkoutStreakDialogState extends State<WorkoutStreakDialog> {
                         child: Semantics(
                           header: true,
                           child: Text(
-                            'Your Workout Streak',
-                            style: theme.textTheme.titleLarge?.copyWith(
+                            'Workout Streak',
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontSize: 18,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
                         ),
                       ),
                       const SizedBox(width: 8),
-                      const _StreakFlame(size: 25),
                       SizedBox.square(
                         dimension: 48,
                         child: IconButton(
@@ -231,7 +275,7 @@ class _WorkoutStreakDialogState extends State<WorkoutStreakDialog> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 8),
                   ValueListenableBuilder<Future<int>?>(
                     valueListenable: widget.streak,
                     builder: (context, request, _) {
@@ -247,9 +291,9 @@ class _WorkoutStreakDialogState extends State<WorkoutStreakDialog> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           _currentStreak(request),
-                          const SizedBox(height: 20),
+                          const SizedBox(height: 14),
                           const Divider(height: 1),
-                          const SizedBox(height: 20),
+                          const SizedBox(height: 12),
                           Semantics(
                             header: true,
                             child: Text(
@@ -257,9 +301,9 @@ class _WorkoutStreakDialogState extends State<WorkoutStreakDialog> {
                               style: theme.textTheme.titleMedium,
                             ),
                           ),
-                          const SizedBox(height: 14),
+                          const SizedBox(height: 12),
                           _recentActivity(),
-                          const SizedBox(height: 20),
+                          const SizedBox(height: 12),
                           OutlinedButton.icon(
                             key: const ValueKey('streak-view-history'),
                             onPressed: () => _close(viewHistory: true),
@@ -310,12 +354,12 @@ class _StreakFlame extends StatelessWidget {
 class _ActivityDay extends StatelessWidget {
   final DateTime date;
   final bool isToday;
-  final Set<DateTime> completedDates;
+  final WorkoutStreakActivity activity;
 
   const _ActivityDay({
     required this.date,
     required this.isToday,
-    required this.completedDates,
+    required this.activity,
   });
 
   @override
@@ -324,12 +368,25 @@ class _ActivityDay extends StatelessWidget {
     final colors = theme.colorScheme;
     final surfaces = DigiGymSurfaces.of(context);
     final labels = MaterialLocalizations.of(context);
-    final completed = completedDates.contains(date);
+    final completed = activity == WorkoutStreakActivity.completion;
+    final description = switch (activity) {
+      WorkoutStreakActivity.completion =>
+        'Saved workout completion; streak credit confirmed separately',
+      WorkoutStreakActivity.activityOnly =>
+        'Saved activity only; streak credit unconfirmed',
+      WorkoutStreakActivity.noCredit =>
+        'Saved record without confirmed completion credit',
+      WorkoutStreakActivity.rest =>
+        'Rest or non-recording recovery today; no additional streak credit',
+      WorkoutStreakActivity.open => 'Today’s workout opportunity is still open',
+      WorkoutStreakActivity.unknown =>
+        'No confirmed activity; historical schedule unknown',
+    };
     final accent = surfaces.streakAccent;
     final id = date.toIso8601String().split('T').first;
     return Semantics(
       label:
-          '${labels.formatFullDate(date)}${isToday ? ', Today' : ''}, ${completed ? 'Workout recorded' : 'No workout recorded'}',
+          '${labels.formatFullDate(date)}${isToday ? ', Today' : ''}, $description',
       excludeSemantics: true,
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -371,7 +428,15 @@ class _ActivityDay extends StatelessWidget {
                         )
                       : badge,
                   child: Icon(
-                    completed ? Icons.check_rounded : Icons.remove_rounded,
+                    switch (activity) {
+                      WorkoutStreakActivity.completion => Icons.check_rounded,
+                      WorkoutStreakActivity.activityOnly =>
+                        Icons.circle_outlined,
+                      WorkoutStreakActivity.noCredit => Icons.block_outlined,
+                      WorkoutStreakActivity.rest => Icons.bedtime_outlined,
+                      WorkoutStreakActivity.open => Icons.more_horiz_rounded,
+                      WorkoutStreakActivity.unknown => Icons.remove_rounded,
+                    },
                     size: size * .5,
                     color: completed ? accent : colors.onSurfaceVariant,
                   ),
@@ -386,50 +451,33 @@ class _ActivityDay extends StatelessWidget {
 }
 
 class _ActivityStatus extends StatelessWidget {
-  final bool recorded;
+  final WorkoutStreakActivity activity;
 
-  const _ActivityStatus({required this.recorded});
+  const _ActivityStatus({required this.activity});
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return DashboardGlassCard(
-      padding: const EdgeInsets.all(14),
-      child: Row(
-        children: [
-          if (recorded)
-            const _StreakFlame(size: 26)
-          else
-            Icon(
-              Icons.event_outlined,
-              color: theme.colorScheme.onSurfaceVariant,
-              size: 26,
-            ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  recorded
-                      ? 'Workout recorded today!'
-                      : 'No workout recorded today',
-                  style: theme.textTheme.titleSmall,
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  recorded
-                      ? 'Your consistency is building one day at a time.'
-                      : "Complete a workout to add today's activity.",
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            switch (activity) {
+              WorkoutStreakActivity.completion => 'Workout recorded today!',
+              WorkoutStreakActivity.activityOnly =>
+                'Activity saved today · completion credit unconfirmed',
+              WorkoutStreakActivity.noCredit =>
+                'Saved today · no confirmed completion credit',
+              WorkoutStreakActivity.rest =>
+                'Rest / recovery today · no additional streak credit',
+              WorkoutStreakActivity.open ||
+              WorkoutStreakActivity.unknown => 'No workout recorded today',
+            },
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodySmall,
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
