@@ -29,7 +29,7 @@ Future<void> initializeClient() async {
   );
   final serverUrl = normalizeServerUrl(configuredServerUrl);
 
-  client = Client(serverUrl);
+  client = Client(serverUrl, connectionTimeout: const Duration(seconds: 180));
 
   client.authSessionManager = FlutterAuthSessionManager();
 
