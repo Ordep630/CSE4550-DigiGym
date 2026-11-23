@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/duo_layout.dart';
+
 import '../services/workout_checklist_controller.dart';
 
 import '../models/workout_plan.dart';
@@ -118,148 +120,150 @@ class _WorkoutExercisesScreenState extends State<WorkoutExercisesScreen> {
     );
     final theme = DigiGymWorkoutTheme.apply(baseTheme);
     final plan = widget.plan;
-    return Theme(
-      data: theme,
-      child: DigiGymAtmosphericBackground(
-        child: Scaffold(
-          backgroundColor: Colors.transparent,
-          appBar: workoutAppBar(
-            context,
-            title: widget.walkthrough ? 'Workout walkthrough' : 'Exercises',
-            showBack: true,
-            theme: theme,
-          ),
-          body: SafeArea(
-            top: false,
-            child: ListView(
-              key: PageStorageKey(
-                widget.walkthrough ? 'walkthrough' : 'exercises',
-              ),
-              padding: const EdgeInsets.all(20),
-              children: [
-                if (widget.assignmentLabel != null) ...[
-                  WorkoutAssignmentHeading(
-                    label: widget.assignmentLabel!,
-                    previewOnly: !_canRecord || plan.isRecovery,
+    return DuoSafeRoute(
+      child: Theme(
+        data: theme,
+        child: DigiGymAtmosphericBackground(
+          child: Scaffold(
+            backgroundColor: Colors.transparent,
+            appBar: workoutAppBar(
+              context,
+              title: widget.walkthrough ? 'Workout walkthrough' : 'Exercises',
+              showBack: true,
+              theme: theme,
+            ),
+            body: SafeArea(
+              top: false,
+              child: ListView(
+                key: PageStorageKey(
+                  widget.walkthrough ? 'walkthrough' : 'exercises',
+                ),
+                padding: const EdgeInsets.all(20),
+                children: [
+                  if (widget.assignmentLabel != null) ...[
+                    WorkoutAssignmentHeading(
+                      label: widget.assignmentLabel!,
+                      previewOnly: !_canRecord || plan.isRecovery,
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  Text(
+                    plan.title,
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                   const SizedBox(height: 8),
-                ],
-                Text(
-                  plan.title,
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Estimated ${plan.durationMinutes} min • ${plan.exercises.length} exercises',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                SizedBox(
-                  height: widget.offersWalkthrough && !widget.walkthrough
-                      ? 4
-                      : 20,
-                ),
-                if (widget.walkthrough && plan.exercises.isNotEmpty) ...[
                   Text(
-                    _canSave
-                        ? 'Follow the instructions at your own pace. Use the workout controls to save it to History.'
-                        : 'Follow the instructions at your own pace. No workout session or completions are recorded.',
-                    key: const ValueKey('workout-walkthrough-notice'),
-                    style: theme.textTheme.bodySmall?.copyWith(
+                    'Estimated ${plan.durationMinutes} min • ${plan.exercises.length} exercises',
+                    style: theme.textTheme.bodyMedium?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
-                  const SizedBox(height: 20),
-                  WorkoutGlassCard(
-                    key: const ValueKey('workout-walkthrough-step'),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          'Exercise ${_step + 1} of ${plan.exercises.length}',
-                          style: theme.textTheme.labelLarge?.copyWith(
-                            color: theme.colorScheme.primary,
-                          ),
-                        ),
-                        const SizedBox(height: 18),
-                        Text(
-                          plan.exercises[_step].name,
-                          style: theme.textTheme.titleLarge,
-                        ),
-                        const SizedBox(height: 10),
-                        Text(
-                          plan.exercises[_step].sets,
-                          style: theme.textTheme.bodyLarge?.copyWith(
-                            color: theme.colorScheme.primary,
-                          ),
-                        ),
-                        const SizedBox(height: 20),
-                        Text(plan.exercises[_step].description),
-                      ],
-                    ),
+                  SizedBox(
+                    height: widget.offersWalkthrough && !widget.walkthrough
+                        ? 4
+                        : 20,
                   ),
-                  const SizedBox(height: 20),
-                  if (_step > 0) ...[
-                    OutlinedButton(
-                      key: const ValueKey('workout-step-previous'),
-                      onPressed: () => setState(() => _step--),
-                      style: OutlinedButton.styleFrom(
+                  if (widget.walkthrough && plan.exercises.isNotEmpty) ...[
+                    Text(
+                      _canSave
+                          ? 'Follow the instructions at your own pace. Use the workout controls to save it to History.'
+                          : 'Follow the instructions at your own pace. No workout session or completions are recorded.',
+                      key: const ValueKey('workout-walkthrough-notice'),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    WorkoutGlassCard(
+                      key: const ValueKey('workout-walkthrough-step'),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            'Exercise ${_step + 1} of ${plan.exercises.length}',
+                            style: theme.textTheme.labelLarge?.copyWith(
+                              color: theme.colorScheme.primary,
+                            ),
+                          ),
+                          const SizedBox(height: 18),
+                          Text(
+                            plan.exercises[_step].name,
+                            style: theme.textTheme.titleLarge,
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            plan.exercises[_step].sets,
+                            style: theme.textTheme.bodyLarge?.copyWith(
+                              color: theme.colorScheme.primary,
+                            ),
+                          ),
+                          const SizedBox(height: 20),
+                          Text(plan.exercises[_step].description),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    if (_step > 0) ...[
+                      OutlinedButton(
+                        key: const ValueKey('workout-step-previous'),
+                        onPressed: () => setState(() => _step--),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                          padding: const EdgeInsets.all(12),
+                        ),
+                        child: const Text('Previous Exercise'),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    FilledButton(
+                      key: const ValueKey('workout-step-next'),
+                      onPressed: _step < plan.exercises.length - 1
+                          ? () => setState(() => _step++)
+                          : () => Navigator.pop(context),
+                      style: FilledButton.styleFrom(
                         minimumSize: const Size(48, 48),
                         padding: const EdgeInsets.all(12),
                       ),
-                      child: const Text('Previous Exercise'),
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-                  FilledButton(
-                    key: const ValueKey('workout-step-next'),
-                    onPressed: _step < plan.exercises.length - 1
-                        ? () => setState(() => _step++)
-                        : () => Navigator.pop(context),
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(48, 48),
-                      padding: const EdgeInsets.all(12),
-                    ),
-                    child: Text(
-                      _step < plan.exercises.length - 1
-                          ? 'Next Exercise'
-                          : 'Back to Plan',
-                    ),
-                  ),
-                  if (_canSave && _step == plan.exercises.length - 1)
-                    _completionControls(),
-                ] else ...[
-                  if (widget.offersWalkthrough &&
-                      plan.exercises.isNotEmpty) ...[
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: OutlinedButton.icon(
-                        key: const ValueKey('workout-start'),
-                        onPressed: _openWalkthrough,
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size(0, 38),
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                          tapTargetSize: MaterialTapTargetSize.padded,
-                        ),
-                        icon: const Icon(Icons.menu_book_outlined, size: 17),
-                        label: const Text('Guide'),
+                      child: Text(
+                        _step < plan.exercises.length - 1
+                            ? 'Next Exercise'
+                            : 'Back to Plan',
                       ),
                     ),
-                    const SizedBox(height: 2),
+                    if (_canSave && _step == plan.exercises.length - 1)
+                      _completionControls(),
+                  ] else ...[
+                    if (widget.offersWalkthrough &&
+                        plan.exercises.isNotEmpty) ...[
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: OutlinedButton.icon(
+                          key: const ValueKey('workout-start'),
+                          onPressed: _openWalkthrough,
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(0, 38),
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            tapTargetSize: MaterialTapTargetSize.padded,
+                          ),
+                          icon: const Icon(Icons.menu_book_outlined, size: 17),
+                          label: const Text('Guide'),
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                    ],
+                    WorkoutExerciseList(
+                      plan: plan,
+                      checklist: _canRecord ? widget.checklist : null,
+                      prescriptionChips: widget.prescriptionChips,
+                      canRecord: widget.canRecord,
+                      history: widget.session?.history,
+                    ),
+                    if (_canSave) _completionControls(),
                   ],
-                  WorkoutExerciseList(
-                    plan: plan,
-                    checklist: _canRecord ? widget.checklist : null,
-                    prescriptionChips: widget.prescriptionChips,
-                    canRecord: widget.canRecord,
-                    history: widget.session?.history,
-                  ),
-                  if (_canSave) _completionControls(),
                 ],
-              ],
+              ),
             ),
           ),
         ),

@@ -157,7 +157,7 @@ class _GroceryScreenState extends State<GroceryScreen> {
           builder: (context, _) {
             final items = controller.items;
             final purchased = controller.purchasedCount;
-            if (expandedDuo) {
+            if (expandedDuo && theme.platform != TargetPlatform.android) {
               return _DuoShoppingWorkspace(
                 key: ValueKey(controller.accountKey),
                 items: items,
@@ -166,9 +166,7 @@ class _GroceryScreenState extends State<GroceryScreen> {
                 itemRow: (item) => _itemRow(context, controller, item),
               );
             }
-            if (theme.platform == TargetPlatform.android &&
-                DuoLayout.poseOf(context) == null &&
-                !DuoLayout.hasSideNavigation(context)) {
+            if (theme.platform == TargetPlatform.android) {
               return _AndroidShoppingWorkspace(
                 key: ValueKey(controller.accountKey),
                 items: items,
@@ -467,119 +465,165 @@ class _AndroidShoppingWorkspaceState extends State<_AndroidShoppingWorkspace> {
       );
     }
 
-    return ListView(
-      key: const PageStorageKey('android-shopping-list'),
-      padding: EdgeInsets.fromLTRB(
-        20,
-        20,
-        20,
-        20 + MediaQuery.paddingOf(context).bottom,
+    final children = <Widget>[
+      GroceryShoppingCard(
+        key: const ValueKey('grocery-summary'),
+        purchased: widget.purchased,
+        total: widget.items.length,
+        onAddItem: _addItem,
+        sessionNotice: _sessionNotice,
       ),
-      children: [
-        GroceryShoppingCard(
-          key: const ValueKey('grocery-summary'),
-          purchased: widget.purchased,
-          total: widget.items.length,
-          onAddItem: _addItem,
-          sessionNotice: _sessionNotice,
-        ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: SingleChildScrollView(
-                key: const ValueKey('grocery-status-filters'),
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    for (final status in _PurchaseFilter.values) ...[
-                      if (status != _PurchaseFilter.all)
-                        const SizedBox(width: 8),
-                      _chip(
-                        key: ValueKey('grocery-filter-${status.name}'),
-                        label: status.label,
-                        selected: _filter == status,
-                        onSelected: () => setState(() => _filter = status),
-                      ),
-                    ],
+      const SizedBox(height: 12),
+      Row(
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              key: const ValueKey('grocery-status-filters'),
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final status in _PurchaseFilter.values) ...[
+                    if (status != _PurchaseFilter.all) const SizedBox(width: 8),
+                    _chip(
+                      key: ValueKey('grocery-filter-${status.name}'),
+                      label: status.label,
+                      selected: _filter == status,
+                      onSelected: () => setState(() => _filter = status),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Semantics(
+            key: const ValueKey('grocery-category-filter-state'),
+            selected: _category != null,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                color: _category == null
+                    ? colors.onSurface.withValues(alpha: .035)
+                    : accent.withValues(alpha: .13),
+                border: Border.all(
+                  color: _category == null
+                      ? colors.onSurface.withValues(alpha: .12)
+                      : accent.withValues(alpha: .45),
+                ),
+              ),
+              child: SizedBox.square(
+                dimension: 48,
+                child: PopupMenuButton<String>(
+                  key: const ValueKey('grocery-category-menu'),
+                  tooltip: 'Category: ${_category?.label ?? 'All Items'}',
+                  icon: Badge(
+                    isLabelVisible: _category != null,
+                    backgroundColor: accent,
+                    child: Icon(
+                      Icons.filter_list_rounded,
+                      color: _category == null
+                          ? colors.onSurfaceVariant
+                          : accent,
+                    ),
+                  ),
+                  onSelected: (value) => setState(() {
+                    _category = value == 'all'
+                        ? null
+                        : GroceryCategory.values.byName(value);
+                  }),
+                  itemBuilder: (_) => [
+                    categoryChoice(null, widget.items.length),
+                    for (final entry in groups.entries)
+                      categoryChoice(entry.key, entry.value.length),
                   ],
                 ),
               ),
             ),
-            const SizedBox(width: 8),
-            Semantics(
-              key: const ValueKey('grocery-category-filter-state'),
-              selected: _category != null,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(12),
-                  color: _category == null
-                      ? colors.onSurface.withValues(alpha: .035)
-                      : accent.withValues(alpha: .13),
-                  border: Border.all(
-                    color: _category == null
-                        ? colors.onSurface.withValues(alpha: .12)
-                        : accent.withValues(alpha: .45),
-                  ),
-                ),
-                child: SizedBox.square(
-                  dimension: 48,
-                  child: PopupMenuButton<String>(
-                    key: const ValueKey('grocery-category-menu'),
-                    tooltip: 'Category: ${_category?.label ?? 'All Items'}',
-                    icon: Badge(
-                      isLabelVisible: _category != null,
-                      backgroundColor: accent,
-                      child: Icon(
-                        Icons.filter_list_rounded,
-                        color: _category == null
-                            ? colors.onSurfaceVariant
-                            : accent,
-                      ),
-                    ),
-                    onSelected: (value) => setState(() {
-                      _category = value == 'all'
-                          ? null
-                          : GroceryCategory.values.byName(value);
-                    }),
-                    itemBuilder: (_) => [
-                      categoryChoice(null, widget.items.length),
-                      for (final entry in groups.entries)
-                        categoryChoice(entry.key, entry.value.length),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ],
+          ),
+        ],
+      ),
+      if (shown.isEmpty) ...[
+        const SizedBox(height: 12),
+        DashboardGlassCard(
+          key: const ValueKey('groceries-empty'),
+          child: Text(emptyText),
         ),
-        if (shown.isEmpty) ...[
-          const SizedBox(height: 12),
-          DashboardGlassCard(
-            key: const ValueKey('groceries-empty'),
-            child: Text(emptyText),
-          ),
-        ],
-        for (final entry in shown.entries) ...[
-          SizedBox(height: _category == null ? 20 : 12),
-          if (_category == null) ...[
-            Text(
-              entry.key.label,
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 10),
-          ],
-          DashboardGlassCard(
-            key: ValueKey('grocery-category-${entry.key.name}'),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-            child: Column(
-              children: [for (final item in entry.value) widget.itemRow(item)],
-            ),
-          ),
-        ],
       ],
+      for (final entry in shown.entries) ...[
+        SizedBox(height: _category == null ? 20 : 12),
+        if (_category == null) ...[
+          Text(
+            entry.key.label,
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 10),
+        ],
+        DashboardGlassCard(
+          key: ValueKey('grocery-category-${entry.key.name}'),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          child: Column(
+            children: [for (final item in entry.value) widget.itemRow(item)],
+          ),
+        ),
+      ],
+    ];
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columns = DuoLayout.columns(
+          context,
+          constraints.maxWidth - 40,
+          firstMin: 300,
+          secondMin: 320,
+          firstFraction: .43,
+        );
+        if (columns == null) {
+          return ListView(
+            key: const PageStorageKey('android-shopping-list'),
+            padding: EdgeInsets.fromLTRB(
+              20,
+              20,
+              20,
+              20 + MediaQuery.paddingOf(context).bottom,
+            ),
+            children: children,
+          );
+        }
+        return Padding(
+          key: const ValueKey('duo-shopping-workspace'),
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: DuoColumns(
+            firstMin: 300,
+            secondMin: 320,
+            firstFraction: .43,
+            fillHeight: true,
+            first: ListView(
+              primary: false,
+              key: const PageStorageKey('duo-shopping-controls'),
+              padding: const EdgeInsets.symmetric(vertical: 20),
+              children: children.take(3).toList(),
+            ),
+            second: ListView(
+              primary: false,
+              key: const PageStorageKey('duo-shopping-items'),
+              padding: EdgeInsets.only(
+                top: 20,
+                bottom: 20 + MediaQuery.paddingOf(context).bottom,
+              ),
+              children: [
+                Text(
+                  _category?.label ?? 'Shopping List',
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                ...children.skip(3),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

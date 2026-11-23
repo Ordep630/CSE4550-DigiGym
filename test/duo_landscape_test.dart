@@ -6,6 +6,7 @@ import 'package:digigym/screens/meal_page.dart';
 import 'package:digigym/screens/workouts_screen.dart';
 import 'package:digigym/services/workout_session_controller.dart';
 import 'package:digigym/widgets/duo_layout.dart';
+import 'package:digigym/widgets/daily_overview_card.dart';
 import 'package:digigym/widgets/floating_bottom_navigation_bar.dart';
 import 'package:digigym/widgets/meal_nutrition_summary.dart';
 import 'package:digigym/widgets/meal_recommendation_card.dart';
@@ -983,13 +984,16 @@ void main() {
       expect(sidePill, findsNothing);
       expect(home.featuredStatistics, findsNothing);
       expect(tester.getSize(home.schedule).width, lessThanOrEqualTo(640));
+      final progress = platform == TargetPlatform.android
+          ? find.byType(DailyOverviewCard)
+          : home.progress;
       expect(
         tester.getTopLeft(home.schedule).dx,
-        tester.getTopLeft(home.progress).dx,
+        tester.getTopLeft(progress).dx,
       );
       expect(
         tester.getTopLeft(home.schedule).dy,
-        greaterThan(tester.getBottomRight(home.progress).dy),
+        greaterThan(tester.getBottomRight(progress).dy),
       );
       expect(
         find.descendant(of: navigation, matching: find.text('Home')),

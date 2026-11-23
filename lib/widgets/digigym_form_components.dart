@@ -6,6 +6,7 @@ import '../theme/digigym_dashboard_theme.dart';
 import '../theme/digigym_screen_theme.dart';
 import 'digigym_brand_logo.dart';
 import 'digigym_page_shell.dart';
+import 'duo_layout.dart';
 
 /// Shared authentication/profile presentation. Login keeps its approved layout.
 class DigiGymFormPage extends StatelessWidget {
@@ -21,46 +22,48 @@ class DigiGymFormPage extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) => DigiGymPageShell(
-    child: Builder(
-      // The title scrolls with the form so 3x text plus an open keyboard
-      // cannot consume the entire viewport with a fixed-height header.
-      builder: (context) => SingleChildScrollView(
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 4, 16, 4),
-              child: Row(
-                children: [
-                  if (showBack && Navigator.canPop(context))
-                    BackButton(
-                      color: DigiGymScreenTheme.isLight(context)
-                          ? DigiGymSurfaces.light.accent
-                          : DigiGymActionColors.of(context),
-                    )
-                  else
-                    const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      title,
-                      style: Theme.of(context).textTheme.titleLarge
-                          ?.copyWith(fontWeight: FontWeight.w600),
+  Widget build(BuildContext context) => DuoSafeRoute(
+    child: DigiGymPageShell(
+      child: Builder(
+        // The title scrolls with the form so 3x text plus an open keyboard
+        // cannot consume the entire viewport with a fixed-height header.
+        builder: (context) => SingleChildScrollView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 4, 16, 4),
+                child: Row(
+                  children: [
+                    if (showBack && Navigator.canPop(context))
+                      BackButton(
+                        color: DigiGymScreenTheme.isLight(context)
+                            ? DigiGymSurfaces.light.accent
+                            : DigiGymActionColors.of(context),
+                      )
+                    else
+                      const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        title,
+                        style: Theme.of(context).textTheme.titleLarge
+                            ?.copyWith(fontWeight: FontWeight.w600),
+                      ),
                     ),
-                  ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 440),
-                  child: child,
+                  ],
                 ),
               ),
-            ),
-          ],
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 440),
+                    child: child,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     ),

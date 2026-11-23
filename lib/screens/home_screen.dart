@@ -90,6 +90,7 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
+  final _pageKey = GlobalKey();
   int selectedIndex = 0;
   NutritionController? _nutrition;
   StreamSubscription<DuoNavigationRegions?>? _duoRegionsSubscription;
@@ -111,7 +112,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   final _overviewHistory = ValueNotifier(OverviewHistoryStatus.loading);
 
   bool get _overviewEnabled =>
-      widget.deviceProfile == DeviceLayoutProfile.standard &&
       !widget.user.isDemo &&
       Theme.of(context).platform == TargetPlatform.android;
 
@@ -336,10 +336,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _nutrition = null;
     final source = widget.nutritionDataSource;
     final account = widget.user.accountId;
-    // The existing demo and Duo workspaces retain their approved composition.
-    // The new shared workspace is first enabled for standard-device production.
-    if (widget.deviceProfile != DeviceLayoutProfile.standard ||
-        widget.user.isDemo ||
+    if (widget.user.isDemo ||
         source == null ||
         account == null ||
         source.ownerId != account) {
@@ -608,6 +605,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    // Android can report a zero-sized view before its first surface is ready.
+    if (MediaQuery.sizeOf(context).isEmpty) return const SizedBox.shrink();
     final account = widget.user.email.trim().toLowerCase();
     if (_groceries?.accountKey != account) {
       _groceries?.dispose();
@@ -688,14 +687,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final regions = widget.deviceProfile == DeviceLayoutProfile.iPhoneDuo
         ? widget.navigationRegions ?? nativeRegions
         : null;
-    final pillFrame = regions?.pillFrame(viewport);
+    final androidWindow = base.platform == TargetPlatform.android
+        ? DuoWindowGeometry.resolve(viewport, native: regions)
+        : null;
+    final pillFrame = base.platform == TargetPlatform.android
+        ? androidWindow?.rail
+        : regions?.pillFrame(viewport);
     final sideNavigation = pillFrame != null;
-    final pose = regions?.pose;
+    final pose = androidWindow?.pose ?? regions?.pose;
     final expandedLandscape =
         pose == DuoPose.expandedLandscape &&
+        (androidWindow == null || androidWindow.content.width >= 680) &&
         DuoLayout.isExpandedLandscapeSize(viewport.size);
     final landscapeLayout =
-        sideNavigation &&
+        (sideNavigation || androidWindow != null) &&
         (pose == DuoPose.expandedLandscape ||
             pose == DuoPose.closedLandscapeUpperLeft);
     // A tall keyboard can leave no room for the pill. Keep the verified
@@ -716,7 +721,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     // of flashing the bottom bar or painting a pill at the old coordinates.
     final awaitingGeometry =
         nativeRegions != null && regions?.matches(viewport) == false;
-    final showBottomNavigation = !reserveSide && !awaitingGeometry;
+    final showBottomNavigation =
+        androidWindow == null && !reserveSide && !awaitingGeometry;
+    final page = KeyedSubtree(
+      key: _pageKey,
+      child: Theme(data: contentTheme, child: pages[selectedIndex]),
+    );
+    final androidMedia = androidWindow == null
+        ? null
+        : DuoWindowGeometry.mediaForRegion(viewport, androidWindow.content);
     Widget navigation = FloatingBottomNavigationBar(
       selectedIndex: selectedIndex,
       onDestinationSelected: selectTab,
@@ -737,20 +750,34 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             children: [
               // Keep page content in its native safe width while the pill
               // occupies the clear part of the system's side strip.
-              SafeArea(
-                left: reserveSide,
-                right: reserveSide,
-                top: false,
-                bottom: false,
-                child: DuoLayout(
-                  pose: regions?.matches(viewport) == true ? pose : null,
-                  sideNavigation: landscapeLayout,
-                  expandedLandscape:
-                      expandedLandscape &&
-                      (sideNavigation || keepProfileWorkspace),
-                  child: Theme(data: contentTheme, child: pages[selectedIndex]),
+              if (androidWindow != null)
+                Positioned.fromRect(
+                  rect: androidWindow.content,
+                  child: MediaQuery(
+                    data: androidMedia!,
+                    child: DuoLayout(
+                      pose: pose,
+                      sideNavigation: landscapeLayout,
+                      expandedLandscape: expandedLandscape,
+                      child: page,
+                    ),
+                  ),
+                )
+              else
+                SafeArea(
+                  left: reserveSide,
+                  right: reserveSide,
+                  top: false,
+                  bottom: false,
+                  child: DuoLayout(
+                    pose: regions?.matches(viewport) == true ? pose : null,
+                    sideNavigation: landscapeLayout,
+                    expandedLandscape:
+                        expandedLandscape &&
+                        (sideNavigation || keepProfileWorkspace),
+                    child: page,
+                  ),
                 ),
-              ),
               if (pillFrame != null)
                 Positioned.fromRect(rect: pillFrame, child: navigation),
             ],

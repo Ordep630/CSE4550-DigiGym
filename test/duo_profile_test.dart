@@ -378,8 +378,8 @@ void main() {
       TargetPlatform.iOS,
     ),
     (
-      'Android',
-      home.innerLandscape,
+      'Android phone',
+      (size: const Size(426, 952), padding: const FakeViewPadding(bottom: 24)),
       null,
       DeviceLayoutProfile.standard,
       TargetPlatform.android,

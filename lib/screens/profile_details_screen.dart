@@ -11,7 +11,6 @@ import '../utils/measurement_units.dart';
 import '../widgets/dashboard_glass_card.dart';
 import '../widgets/profile_components.dart';
 import '../widgets/profile_information.dart';
-import '../widgets/duo_layout.dart';
 import '../widgets/profile_fitness_dashboard.dart';
 
 /// Reads the same profile supplied by HomeScreen, without copying or persisting it.
@@ -35,12 +34,8 @@ class ProfileDetailsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final dashboard =
         !kIsWeb &&
-        !embedded &&
         !user.isDemo &&
-        Theme.of(context).platform == TargetPlatform.android &&
-        DuoLayout.poseOf(context) == null &&
-        !DuoLayout.hasSideNavigation(context) &&
-        !DuoLayout.hasExpandedLandscape(context);
+        Theme.of(context).platform == TargetPlatform.android;
     if (dashboard) {
       final media = MediaQuery.of(context);
       // The destination scaffold already consumes padding.bottom in SafeArea.
@@ -64,6 +59,7 @@ class ProfileDetailsScreen extends StatelessWidget {
             : MemoryImage(local.avatarBytes!),
         showEmail: local?.showEmail ?? true,
         emailPreferenceReady: local?.ready ?? true,
+        preferHorizontalHeader: embedded,
         onEditPhoto: local == null
             ? null
             : () => Navigator.of(context).push<void>(
@@ -76,6 +72,14 @@ class ProfileDetailsScreen extends StatelessWidget {
                 ),
               ),
       );
+      if (embedded) {
+        return local == null
+            ? content()
+            : ListenableBuilder(
+                listenable: local,
+                builder: (_, _) => content(),
+              );
+      }
       return ProfileDestinationScaffold(
         title: 'Profile Details',
         child: SingleChildScrollView(

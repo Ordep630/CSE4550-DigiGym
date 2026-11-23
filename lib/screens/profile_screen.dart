@@ -76,11 +76,7 @@ class _ProfilePageState extends State<ProfilePage> {
   bool _ownsPersonalization = false;
 
   bool get _profile2Enabled =>
-      !kIsWeb &&
-      Theme.of(context).platform == TargetPlatform.android &&
-      DuoLayout.poseOf(context) == null &&
-      !DuoLayout.hasSideNavigation(context) &&
-      !DuoLayout.hasExpandedLandscape(context);
+      !kIsWeb && Theme.of(context).platform == TargetPlatform.android;
 
   void _localChanged() {
     if (mounted) setState(() {});
@@ -574,51 +570,53 @@ class _ProfilePageState extends State<ProfilePage> {
     );
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: DuoLayout.columnGap,
-        children: [
-          Expanded(
-            flex: 38,
-            child: ListView(
-              key: PageStorageKey(('duo-profile-navigation', _account)),
-              primary: false,
-              padding: panePadding,
-              children: [
-                _identityCard(
-                  theme,
-                  isLoggingOut || _passwordSubmitting
-                      ? null
-                      : () =>
-                            _open(_ProfileDestination.details, embedded: true),
-                ),
-                const SizedBox(height: 12),
-                _menu(theme, embedded: true, selected: selected),
-                const SizedBox(height: 16),
-                _logoutCard(theme, embedded: true),
-              ],
+      child: DuoColumns(
+        firstMin: 280,
+        secondMin: 360,
+        firstFraction: .38,
+        fillHeight: true,
+        first: ListView(
+          key: PageStorageKey(('duo-profile-navigation', _account)),
+          primary: false,
+          padding: panePadding,
+          children: [
+            _identityCard(
+              theme,
+              isLoggingOut || _passwordSubmitting
+                  ? null
+                  : () => _open(_ProfileDestination.details, embedded: true),
             ),
-          ),
-          Expanded(
-            flex: 62,
-            child: Stack(
-              key: const ValueKey('duo-profile-detail'),
-              fit: StackFit.expand,
-              children: [
-                // Keep a profile draft while browsing settings. The password
-                // form is mounted only when it is the selected detail.
-                Offstage(
-                  offstage: !isEditing,
-                  child: ExcludeFocus(
-                    excluding: !isEditing,
-                    child: detail(_ProfileDestination.edit),
-                  ),
+            const SizedBox(height: 12),
+            if (_profile2Enabled && !widget.user.isDemo) ...[
+              Text(
+                'Settings',
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
                 ),
-                if (!isEditing) detail(selected),
-              ],
+              ),
+              const SizedBox(height: 12),
+            ],
+            _menu(theme, embedded: true, selected: selected),
+            const SizedBox(height: 16),
+            _logoutCard(theme, embedded: true),
+          ],
+        ),
+        second: Stack(
+          key: const ValueKey('duo-profile-detail'),
+          fit: StackFit.expand,
+          children: [
+            // Keep a profile draft while browsing settings. The password
+            // form is mounted only when it is the selected detail.
+            Offstage(
+              offstage: !isEditing,
+              child: ExcludeFocus(
+                excluding: !isEditing,
+                child: detail(_ProfileDestination.edit),
+              ),
             ),
-          ),
-        ],
+            if (!isEditing) detail(selected),
+          ],
+        ),
       ),
     );
   }

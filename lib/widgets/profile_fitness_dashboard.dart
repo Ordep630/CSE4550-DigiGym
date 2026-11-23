@@ -16,6 +16,7 @@ class ProfileFitnessDashboard extends StatelessWidget {
   final VoidCallback? onEditPhoto;
   final bool showEmail;
   final bool emailPreferenceReady;
+  final bool preferHorizontalHeader;
 
   const ProfileFitnessDashboard({
     super.key,
@@ -25,6 +26,7 @@ class ProfileFitnessDashboard extends StatelessWidget {
     this.onEditPhoto,
     this.showEmail = true,
     this.emailPreferenceReady = true,
+    this.preferHorizontalHeader = false,
   });
 
   String _text(String value) => value.trim().isEmpty ? 'Not set' : value;
@@ -42,6 +44,11 @@ class ProfileFitnessDashboard extends StatelessWidget {
           final wide =
               constraints.maxWidth >= 820 &&
               MediaQuery.textScalerOf(context).scale(14) <= 21;
+          final horizontalHeader =
+              wide ||
+              (preferHorizontalHeader &&
+                  constraints.maxWidth >= 420 &&
+                  MediaQuery.textScalerOf(context).scale(14) <= 18.2);
           final avatarSize = wide
               ? 144.0
               : constraints.maxWidth < 300
@@ -123,14 +130,16 @@ class ProfileFitnessDashboard extends StatelessWidget {
           );
           final identity = Column(
             mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: wide
+            crossAxisAlignment: horizontalHeader
                 ? CrossAxisAlignment.start
                 : CrossAxisAlignment.center,
             children: [
               Text(
                 _text(user.name),
                 key: const ValueKey('profile-details-name'),
-                textAlign: wide ? TextAlign.start : TextAlign.center,
+                textAlign: horizontalHeader
+                    ? TextAlign.start
+                    : TextAlign.center,
                 style: theme.textTheme.headlineSmall?.copyWith(
                   fontSize: 26,
                   fontWeight: FontWeight.w600,
@@ -144,7 +153,9 @@ class ProfileFitnessDashboard extends StatelessWidget {
                     ? _text(user.email)
                     : 'Hidden in Preferences',
                 key: const ValueKey('profile-details-email'),
-                textAlign: wide ? TextAlign.start : TextAlign.center,
+                textAlign: horizontalHeader
+                    ? TextAlign.start
+                    : TextAlign.center,
                 style: theme.textTheme.bodyMedium?.copyWith(
                   fontSize: 14,
                   color: theme.colorScheme.onSurfaceVariant,
@@ -152,7 +163,7 @@ class ProfileFitnessDashboard extends StatelessWidget {
               ),
             ],
           );
-          final header = wide
+          final header = horizontalHeader
               ? Row(
                   key: const ValueKey('profile-dashboard-header-wide'),
                   children: [

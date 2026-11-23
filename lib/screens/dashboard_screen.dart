@@ -335,13 +335,9 @@ class DashboardPage extends StatelessWidget {
     // Dashboard-only typography; the sibling navigation bar retains its theme.
     final theme = DigiGymDashboardTheme.content(Theme.of(context));
     final surfaces = DigiGymSurfaces.of(context);
-    // Preserve the approved iOS/Duo/demo composition during Android rollout.
+    // Reuse the current content inside the approved Duo section arrangement.
     final useDailyOverview =
-        theme.platform == TargetPlatform.android &&
-        !user.isDemo &&
-        DuoLayout.poseOf(context) == null &&
-        !DuoLayout.hasSideNavigation(context) &&
-        !DuoLayout.hasExpandedLandscape(context);
+        theme.platform == TargetPlatform.android && !user.isDemo;
     // A missing streak is neutral, never a fabricated workout count.
     final preview = DashboardHeaderPreview.enabled;
     final days = streakDays;
@@ -389,6 +385,7 @@ class DashboardPage extends StatelessWidget {
                     secondMin: minSectionWidth,
                   );
                   final featured =
+                      !useDailyOverview &&
                       sideBySide &&
                       constraints.maxWidth >= featuredMinWidth &&
                       constraints.maxHeight >= featuredMinHeight;
@@ -407,8 +404,23 @@ class DashboardPage extends StatelessWidget {
                         letterSpacing: 0,
                       );
                   final contentWidth = constraints.constrainWidth(
-                    sideBySide ? 800 : 640,
+                    DuoWindowGeometry.verticalSeparator(
+                              MediaQuery.of(context),
+                            ) !=
+                            null
+                        ? constraints.maxWidth
+                        : sideBySide
+                        ? 800
+                        : 640,
                   );
+                  final paneColumns = useDailyOverview
+                      ? DuoLayout.columns(
+                          context,
+                          contentWidth,
+                          firstMin: 320,
+                          secondMin: 320,
+                        )
+                      : null;
                   final sectionWidth = sideBySide
                       ? (contentWidth - activityGap) / 2
                       : contentWidth;
@@ -954,34 +966,49 @@ class DashboardPage extends StatelessWidget {
                             );
                           },
                         ),
-                        DashboardGreeting(
-                          clock: clock,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            fontSize: 15,
-                            color: theme.colorScheme.onSurfaceVariant,
+                        DuoLayout.safePanel(
+                          context,
+                          DashboardGreeting(
+                            clock: clock,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              fontSize: 15,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
                           ),
                         ),
                         const SizedBox(height: 4),
-                        _DashboardName(name: user.name),
+                        DuoLayout.safePanel(
+                          context,
+                          _DashboardName(name: user.name),
+                        ),
                         const SizedBox(height: 5),
-                        Text(
-                          motivationalMessage,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            fontSize: 12,
-                            color: theme.colorScheme.onSurfaceVariant,
+                        DuoLayout.safePanel(
+                          context,
+                          Text(
+                            motivationalMessage,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              fontSize: 12,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
                           ),
                         ),
                         const SizedBox(height: 16),
                         _DashboardSections(
-                          featured: featured,
+                          featured: featured && !useDailyOverview,
                           direction: sideBySide
                               ? Axis.horizontal
                               : Axis.vertical,
-                          gap: sideBySide ? activityGap : portraitGap,
-                          firstWidth: featured ? featuredWidth : sectionWidth,
-                          secondWidth: featured
-                              ? contentWidth - featuredWidth - activityGap
-                              : sectionWidth,
+                          gap:
+                              paneColumns?.gap ??
+                              (sideBySide ? activityGap : portraitGap),
+                          firstWidth:
+                              paneColumns?.first ??
+                              (featured ? featuredWidth : sectionWidth),
+                          secondWidth:
+                              paneColumns?.second ??
+                              (featured
+                                  ? contentWidth - featuredWidth - activityGap
+                                  : sectionWidth),
                           first: useDailyOverview
                               ? overviewMetrics
                               : duoPortrait

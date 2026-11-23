@@ -660,7 +660,12 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
         gutter,
         gutter + MediaQuery.paddingOf(context).bottom,
       ),
-      children: [if (!expandedDuo && !_syncAssignment) header, section(view)],
+      children: [
+        if (!expandedDuo && !_syncAssignment) header,
+        view == WorkoutView.myPlan
+            ? section(view)
+            : DuoLayout.safePanel(context, section(view)),
+      ],
     );
 
     final pages = PageView.builder(
@@ -729,7 +734,7 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
               if (expandedDuo || _syncAssignment)
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: header,
+                  child: DuoLayout.safePanel(context, header),
                 ),
               Expanded(child: pages),
             ],

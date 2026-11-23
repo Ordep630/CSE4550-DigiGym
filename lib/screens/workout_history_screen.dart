@@ -2,6 +2,8 @@ import 'package:digigym_backend_client/digigym_backend_client.dart'
     show CompletedWorkout, WorkoutOutcome;
 import 'package:flutter/material.dart';
 
+import '../widgets/duo_layout.dart';
+
 import '../models/workout_record_details.dart';
 import '../utils/workout_calories.dart';
 import '../services/digigym_api.dart';
@@ -351,275 +353,280 @@ class _WorkoutHistoryScreenState extends State<WorkoutHistoryScreen> {
   Widget build(BuildContext context) {
     final theme = DigiGymWorkoutTheme.apply(DigiGymScreenTheme.route(context));
 
-    return Theme(
-      data: theme,
-      child: DigiGymAtmosphericBackground(
-        child: Scaffold(
-          backgroundColor: Colors.transparent,
-          appBar: workoutAppBar(
-            context,
-            title: _selectionMode ? '${_selectedIds.length} selected' : _title,
-            showBack: true,
-            theme: theme,
-            actions: [
-              IconButton(
-                key: const ValueKey('workout-history-calendar'),
-                tooltip: 'Filter workout history by date',
-                onPressed: _isDeleting || _confirmingDelete
-                    ? null
-                    : () => _pickDate(theme),
-                icon: const Icon(Icons.calendar_month_outlined),
-              ),
-              if (_selectionMode)
+    return DuoSafeRoute(
+      child: Theme(
+        data: theme,
+        child: DigiGymAtmosphericBackground(
+          child: Scaffold(
+            backgroundColor: Colors.transparent,
+            appBar: workoutAppBar(
+              context,
+              title: _selectionMode
+                  ? '${_selectedIds.length} selected'
+                  : _title,
+              showBack: true,
+              theme: theme,
+              actions: [
                 IconButton(
-                  tooltip: 'Cancel selection',
-                  onPressed: _isDeleting
+                  key: const ValueKey('workout-history-calendar'),
+                  tooltip: 'Filter workout history by date',
+                  onPressed: _isDeleting || _confirmingDelete
                       ? null
-                      : () {
-                          setState(() {
-                            _selectionMode = false;
-                            _selectedIds.clear();
-                          });
-                        },
-                  icon: const Icon(Icons.close),
-                )
-              else
-                IconButton(
-                  tooltip: 'Select workouts to delete',
-                  onPressed: () {
-                    setState(() {
-                      _selectionMode = true;
-                    });
-                  },
-                  icon: const Icon(Icons.checklist),
+                      : () => _pickDate(theme),
+                  icon: const Icon(Icons.calendar_month_outlined),
                 ),
-              if (_selectionMode)
-                IconButton(
-                  tooltip: 'Delete selected workouts',
-                  onPressed: _selectedIds.isEmpty || _isDeleting
-                      ? null
-                      : _deleteSelected,
-                  icon: _isDeleting
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.delete_outline),
-                ),
-            ],
-          ),
-          body: SafeArea(
-            top: false,
-            child: FutureBuilder<List<CompletedWorkout>>(
-              future: _history,
-              builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-
-                if (snapshot.hasError) {
-                  return Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Text('Unable to load workout history.'),
-                          const SizedBox(height: 12),
-                          FilledButton(
-                            onPressed: _reload,
-                            child: const Text('Try Again'),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                }
-
-                // Sort a presentation copy; keep distinct sessions and retain
-                // their existing order when timestamps are identical.
-                final indexed =
-                    (snapshot.data ?? const <CompletedWorkout>[]).indexed
-                        .toList()
-                      ..sort((a, b) {
-                        final byTime = b.$2.completedAt.compareTo(
-                          a.$2.completedAt,
-                        );
-                        return byTime != 0 ? byTime : a.$1.compareTo(b.$1);
+                if (_selectionMode)
+                  IconButton(
+                    tooltip: 'Cancel selection',
+                    onPressed: _isDeleting
+                        ? null
+                        : () {
+                            setState(() {
+                              _selectionMode = false;
+                              _selectedIds.clear();
+                            });
+                          },
+                    icon: const Icon(Icons.close),
+                  )
+                else
+                  IconButton(
+                    tooltip: 'Select workouts to delete',
+                    onPressed: () {
+                      setState(() {
+                        _selectionMode = true;
                       });
-                final all = indexed.map((entry) => entry.$2).toList();
-                final day = _day;
-                final workouts = day == null
-                    ? all
-                    : all
-                          .where(
-                            (row) => workoutLocalDate(row.completedAt) == day,
+                    },
+                    icon: const Icon(Icons.checklist),
+                  ),
+                if (_selectionMode)
+                  IconButton(
+                    tooltip: 'Delete selected workouts',
+                    onPressed: _selectedIds.isEmpty || _isDeleting
+                        ? null
+                        : _deleteSelected,
+                    icon: _isDeleting
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
                           )
-                          .toList();
+                        : const Icon(Icons.delete_outline),
+                  ),
+              ],
+            ),
+            body: SafeArea(
+              top: false,
+              child: FutureBuilder<List<CompletedWorkout>>(
+                future: _history,
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState == ConnectionState.waiting) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
 
-                Widget filteredView(Widget child) => day == null
-                    ? child
-                    : Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(20, 4, 12, 4),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    'Showing ${_date(context, day)} · ${workouts.length} of ${all.length}',
-                                    key: const ValueKey(
-                                      'workout-history-filter-summary',
-                                    ),
-                                    style: theme.textTheme.bodySmall,
-                                  ),
-                                ),
-                                TextButton(
-                                  key: const ValueKey(
-                                    'clear-workout-history-filter',
-                                  ),
-                                  onPressed: _isDeleting
-                                      ? null
-                                      : () => _filterBy(null),
-                                  child: const Text('Clear'),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Expanded(child: child),
-                        ],
-                      );
-
-                if (workouts.isEmpty) {
-                  return filteredView(
-                    Center(
+                  if (snapshot.hasError) {
+                    return Center(
                       child: Padding(
                         padding: const EdgeInsets.all(24),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(
-                              Icons.history,
-                              size: 48,
-                              color: theme.colorScheme.primary,
-                            ),
+                            const Text('Unable to load workout history.'),
                             const SizedBox(height: 12),
-                            Text(
-                              day == null
-                                  ? 'No completed workouts yet'
-                                  : 'No workouts recorded on this day.',
-                              style: theme.textTheme.titleMedium,
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              'Workouts you mark as completed will appear here.',
-                              textAlign: TextAlign.center,
-                              style: theme.textTheme.bodyMedium,
+                            FilledButton(
+                              onPressed: _reload,
+                              child: const Text('Try Again'),
                             ),
                           ],
                         ),
                       ),
-                    ),
-                  );
-                }
+                    );
+                  }
 
-                return filteredView(
-                  RefreshIndicator(
-                    onRefresh: _refresh,
-                    child: ListView.separated(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.all(20),
-                      itemCount: workouts.length,
-                      separatorBuilder: (_, _) {
-                        return const SizedBox(height: 10);
-                      },
-                      itemBuilder: (context, index) {
-                        final workout = workouts[index];
-                        final workoutId = workout.id!;
-                        final selected = _selectedIds.contains(workoutId);
-                        final elapsed = WorkoutRecordDetails.decode(
-                          workout.details,
-                        ).activeTime;
+                  // Sort a presentation copy; keep distinct sessions and retain
+                  // their existing order when timestamps are identical.
+                  final indexed =
+                      (snapshot.data ?? const <CompletedWorkout>[]).indexed
+                          .toList()
+                        ..sort((a, b) {
+                          final byTime = b.$2.completedAt.compareTo(
+                            a.$2.completedAt,
+                          );
+                          return byTime != 0 ? byTime : a.$1.compareTo(b.$1);
+                        });
+                  final all = indexed.map((entry) => entry.$2).toList();
+                  final day = _day;
+                  final workouts = day == null
+                      ? all
+                      : all
+                            .where(
+                              (row) => workoutLocalDate(row.completedAt) == day,
+                            )
+                            .toList();
 
-                        final date = workoutLocalDate(workout.completedAt);
-                        final beginsDate =
-                            index == 0 ||
-                            date !=
-                                workoutLocalDate(
-                                  workouts[index - 1].completedAt,
-                                );
-                        return Column(
+                  Widget filteredView(Widget child) => day == null
+                      ? child
+                      : Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            if (beginsDate)
-                              Padding(
-                                padding: EdgeInsets.only(
-                                  top: index == 0 ? 0 : 10,
-                                  bottom: 10,
-                                ),
-                                child: Text(
-                                  MaterialLocalizations.of(context)
-                                      .formatFullDate(date),
-                                  key: ValueKey(
-                                    'history-date-${date.toIso8601String()}',
-                                  ),
-                                  style: theme.textTheme.titleSmall?.copyWith(
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                            WorkoutGlassCard(
-                              child: ListTile(
-                                contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 4,
-                                ),
-                                leading: _selectionMode
-                                    ? Checkbox(
-                                        value: selected,
-                                        onChanged: _isDeleting
-                                            ? null
-                                            : (_) => _toggleSelected(workoutId),
-                                      )
-                                    : Icon(
-                                        Icons.check_circle,
-                                        color: theme.colorScheme.primary,
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(20, 4, 12, 4),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      'Showing ${_date(context, day)} · ${workouts.length} of ${all.length}',
+                                      key: const ValueKey(
+                                        'workout-history-filter-summary',
                                       ),
-                                title: Text(
-                                  workout.workoutName,
-                                  style: theme.textTheme.titleMedium,
-                                ),
-                                subtitle: Text(
-                                  '${_recordLabel(workout)} ${_date(context, workout.completedAt)} · ${workout.durationMinutes} min planned'
-                                  '${elapsed == null ? '' : ' · ${formatWorkoutTime(elapsed)} active'}',
-                                ),
-                                trailing: const Icon(Icons.chevron_right),
-                                onLongPress: !_selectionMode
-                                    ? () {
-                                        setState(() {
-                                          _selectionMode = true;
-                                          _selectedIds.add(workoutId);
-                                        });
-                                      }
-                                    : null,
-                                onTap: () {
-                                  if (_selectionMode) {
-                                    _toggleSelected(workoutId);
-                                  } else {
-                                    _showWorkoutDetails(context, workout);
-                                  }
-                                },
+                                      style: theme.textTheme.bodySmall,
+                                    ),
+                                  ),
+                                  TextButton(
+                                    key: const ValueKey(
+                                      'clear-workout-history-filter',
+                                    ),
+                                    onPressed: _isDeleting
+                                        ? null
+                                        : () => _filterBy(null),
+                                    child: const Text('Clear'),
+                                  ),
+                                ],
                               ),
                             ),
+                            Expanded(child: child),
                           ],
                         );
-                      },
+
+                  if (workouts.isEmpty) {
+                    return filteredView(
+                      Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.history,
+                                size: 48,
+                                color: theme.colorScheme.primary,
+                              ),
+                              const SizedBox(height: 12),
+                              Text(
+                                day == null
+                                    ? 'No completed workouts yet'
+                                    : 'No workouts recorded on this day.',
+                                style: theme.textTheme.titleMedium,
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                'Workouts you mark as completed will appear here.',
+                                textAlign: TextAlign.center,
+                                style: theme.textTheme.bodyMedium,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  }
+
+                  return filteredView(
+                    RefreshIndicator(
+                      onRefresh: _refresh,
+                      child: ListView.separated(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.all(20),
+                        itemCount: workouts.length,
+                        separatorBuilder: (_, _) {
+                          return const SizedBox(height: 10);
+                        },
+                        itemBuilder: (context, index) {
+                          final workout = workouts[index];
+                          final workoutId = workout.id!;
+                          final selected = _selectedIds.contains(workoutId);
+                          final elapsed = WorkoutRecordDetails.decode(
+                            workout.details,
+                          ).activeTime;
+
+                          final date = workoutLocalDate(workout.completedAt);
+                          final beginsDate =
+                              index == 0 ||
+                              date !=
+                                  workoutLocalDate(
+                                    workouts[index - 1].completedAt,
+                                  );
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (beginsDate)
+                                Padding(
+                                  padding: EdgeInsets.only(
+                                    top: index == 0 ? 0 : 10,
+                                    bottom: 10,
+                                  ),
+                                  child: Text(
+                                    MaterialLocalizations.of(context)
+                                        .formatFullDate(date),
+                                    key: ValueKey(
+                                      'history-date-${date.toIso8601String()}',
+                                    ),
+                                    style: theme.textTheme.titleSmall?.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              WorkoutGlassCard(
+                                child: ListTile(
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 4,
+                                  ),
+                                  leading: _selectionMode
+                                      ? Checkbox(
+                                          value: selected,
+                                          onChanged: _isDeleting
+                                              ? null
+                                              : (_) =>
+                                                    _toggleSelected(workoutId),
+                                        )
+                                      : Icon(
+                                          Icons.check_circle,
+                                          color: theme.colorScheme.primary,
+                                        ),
+                                  title: Text(
+                                    workout.workoutName,
+                                    style: theme.textTheme.titleMedium,
+                                  ),
+                                  subtitle: Text(
+                                    '${_recordLabel(workout)} ${_date(context, workout.completedAt)} · ${workout.durationMinutes} min planned'
+                                    '${elapsed == null ? '' : ' · ${formatWorkoutTime(elapsed)} active'}',
+                                  ),
+                                  trailing: const Icon(Icons.chevron_right),
+                                  onLongPress: !_selectionMode
+                                      ? () {
+                                          setState(() {
+                                            _selectionMode = true;
+                                            _selectedIds.add(workoutId);
+                                          });
+                                        }
+                                      : null,
+                                  onTap: () {
+                                    if (_selectionMode) {
+                                      _toggleSelected(workoutId);
+                                    } else {
+                                      _showWorkoutDetails(context, workout);
+                                    }
+                                  },
+                                ),
+                              ),
+                            ],
+                          );
+                        },
+                      ),
                     ),
-                  ),
-                );
-              },
+                  );
+                },
+              ),
             ),
           ),
         ),

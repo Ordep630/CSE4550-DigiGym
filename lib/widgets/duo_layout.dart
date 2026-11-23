@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show DisplayFeature, DisplayFeatureType;
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -276,6 +277,68 @@ class DuoLayout extends InheritedWidget {
       MediaQuery.textScalerOf(context).scale(14) <= 18.2 &&
       width >= firstMin + columnGap + secondMin;
 
+  /// Keeps the approved column proportions on ordinary windows; a reported
+  /// vertical hinge supplies the actual gap and pane widths instead.
+  static ({double first, double gap, double second})? columns(
+    BuildContext context,
+    double width, {
+    required double firstMin,
+    required double secondMin,
+    double firstFraction = .5,
+    bool allowLargeText = false,
+  }) {
+    if (!(hasSideNavigation(context) ||
+            (allowLargeText && hasExpandedLandscape(context))) ||
+        width < firstMin + columnGap + secondMin ||
+        (!allowLargeText &&
+            MediaQuery.textScalerOf(context).scale(14) > 18.2)) {
+      return null;
+    }
+    final media = MediaQuery.of(context);
+    final hinge = DuoWindowGeometry.verticalSeparator(media);
+    if (hinge != null) {
+      final origin = (media.size.width - width) / 2;
+      final first = hinge.left - origin - 10;
+      final second = width - (hinge.right - origin) - 10;
+      if (first < firstMin || second < secondMin) return null;
+      return (first: first, gap: hinge.width + 20, second: second);
+    }
+    final first = ((width - columnGap) * firstFraction).clamp(
+      firstMin,
+      width - columnGap - secondMin,
+    );
+    return (first: first, gap: columnGap, second: width - columnGap - first);
+  }
+
+  static Widget pane(BuildContext context, Rect bounds, Widget child) {
+    final media = MediaQuery.of(context);
+    return media.displayFeatures.isEmpty
+        ? child
+        : MediaQuery(
+            data: DuoWindowGeometry.mediaForRegion(media, bounds),
+            child: child,
+          );
+  }
+
+  /// A single header or detail list stays on one side of a reported hinge.
+  static Widget safePanel(BuildContext context, Widget child) {
+    final media = MediaQuery.of(context);
+    final hinge = DuoWindowGeometry.verticalSeparator(media);
+    if (hinge == null) return child;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final origin = (media.size.width - constraints.maxWidth) / 2;
+        final width = hinge.left - origin - 10;
+        return width > 0 && width < constraints.maxWidth
+            ? Align(
+                alignment: Alignment.topLeft,
+                child: SizedBox(width: width, child: child),
+              )
+            : child;
+      },
+    );
+  }
+
   @override
   bool updateShouldNotify(DuoLayout oldWidget) =>
       sideNavigation != oldWidget.sideNavigation ||
@@ -378,6 +441,7 @@ class DuoColumns extends StatelessWidget {
     required this.secondMin,
     this.firstFraction = .5,
     this.stackedGap = 20,
+    this.fillHeight = false,
   });
 
   final Widget first;
@@ -386,39 +450,228 @@ class DuoColumns extends StatelessWidget {
   final double secondMin;
   final double firstFraction;
   final double stackedGap;
+  final bool fillHeight;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final width = constraints.maxWidth;
-      final columns = DuoLayout.fitsColumns(
+      final columns = DuoLayout.columns(
         context,
         width,
         firstMin: firstMin,
         secondMin: secondMin,
+        firstFraction: firstFraction,
+        allowLargeText: fillHeight,
       );
-      const gap = DuoLayout.columnGap;
-      final firstWidth = columns
-          ? ((width - gap) * firstFraction).clamp(
-              firstMin,
-              width - gap - secondMin,
-            )
-          : width;
+      final firstWidth = columns?.first ?? width;
+      final media = MediaQuery.of(context);
+      final origin = (media.size.width - width) / 2;
+      Widget region(Widget child, double left, double paneWidth) =>
+          columns == null
+          ? child
+          : DuoLayout.pane(
+              context,
+              Rect.fromLTWH(left, 0, paneWidth, media.size.height),
+              child,
+            );
       return Flex(
-        direction: columns ? Axis.horizontal : Axis.vertical,
+        direction: columns != null ? Axis.horizontal : Axis.vertical,
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: columns ? gap : stackedGap,
+        crossAxisAlignment: fillHeight && columns != null
+            ? CrossAxisAlignment.stretch
+            : CrossAxisAlignment.start,
+        spacing: columns?.gap ?? stackedGap,
         children: [
-          SizedBox(width: firstWidth, child: first),
+          SizedBox(width: firstWidth, child: region(first, origin, firstWidth)),
           SizedBox(
-            width: columns ? width - firstWidth - gap : width,
-            child: second,
+            width: columns?.second ?? width,
+            child: region(
+              second,
+              origin + firstWidth + (columns?.gap ?? 0),
+              columns?.second ?? width,
+            ),
           ),
         ],
       );
     },
   );
+}
+
+/// Android consumes Flutter's reported display features, never guessed device
+/// coordinates. Native Duo geometry remains the reference for its status rail.
+class DuoWindowGeometry {
+  final Rect content;
+  final Rect? rail;
+  final DuoPose pose;
+  const DuoWindowGeometry(this.content, this.rail, this.pose);
+
+  /// Flutter removes region insets but deliberately retains global size and
+  /// feature coordinates. Pane content needs those coordinates rebased as well.
+  static MediaQueryData mediaForRegion(
+    MediaQueryData media,
+    Rect bounds,
+  ) => media
+      .removeDisplayFeatures(bounds)
+      .copyWith(
+        size: bounds.size,
+        displayFeatures: [
+          for (final feature in media.displayFeatures)
+            if (bounds.overlaps(feature.bounds))
+              DisplayFeature(
+                bounds: feature.bounds.intersect(bounds).shift(-bounds.topLeft),
+                type: feature.type,
+                state: feature.state,
+              ),
+        ],
+        systemGestureInsets: EdgeInsets.fromLTRB(
+          math.max(0, media.systemGestureInsets.left - bounds.left),
+          math.max(0, media.systemGestureInsets.top - bounds.top),
+          math.max(
+            0,
+            media.systemGestureInsets.right - (media.size.width - bounds.right),
+          ),
+          math.max(
+            0,
+            media.systemGestureInsets.bottom -
+                (media.size.height - bounds.bottom),
+          ),
+        ),
+      );
+
+  static Rect? verticalSeparator(MediaQueryData media) {
+    for (final feature in media.displayFeatures) {
+      if ((feature.type == DisplayFeatureType.hinge ||
+              feature.type == DisplayFeatureType.fold) &&
+          feature.bounds.height >= media.size.height * .8 &&
+          feature.bounds.left > 0 &&
+          feature.bounds.right < media.size.width) {
+        return feature.bounds;
+      }
+    }
+    return null;
+  }
+
+  static DuoWindowGeometry? resolve(
+    MediaQueryData media, {
+    DuoNavigationRegions? native,
+  }) {
+    final window = Offset.zero & media.size;
+    final features = DisplayFeatureSubScreen.avoidBounds(media).toList();
+    final regions = DisplayFeatureSubScreen.subScreensInBounds(
+      window,
+      features,
+    ).toList();
+    final hinge = verticalSeparator(media);
+    final nativeInner =
+        native?.matches(media) == true && native?.display == DuoDisplay.inner;
+    final wide =
+        (media.size.width >= 840 && media.size.height >= 560) ||
+        nativeInner ||
+        regions.length > 1;
+    if (!wide) return null;
+    var area = window;
+    // Horizontal folds and very large text use a whole unobstructed region.
+    // This is a safe stacked fallback, not a fabricated two-screen layout.
+    if (regions.length > 1 &&
+        (hinge == null ||
+            media.textScaler.scale(14) > 18.2 ||
+            regions.any((r) => r.width < 380))) {
+      area = regions.reduce(
+        (a, b) => a.width * a.height >= b.width * b.height ? a : b,
+      );
+    }
+    area = Rect.fromLTRB(
+      math.max(area.left, media.viewPadding.left),
+      area.top,
+      math.min(area.right, media.size.width - media.viewPadding.right),
+      math.min(area.bottom, media.size.height - media.viewInsets.bottom),
+    );
+    final nativeRail = nativeInner ? native?.pillFrame(media) : null;
+    Rect? rail = nativeRail;
+    final bottom =
+        math.min(
+          area.bottom,
+          media.size.height -
+              math.max(
+                media.viewPadding.bottom,
+                media.systemGestureInsets.bottom,
+              ),
+        ) -
+        DuoLayout.pillEdge;
+    final candidate = Rect.fromLTWH(
+      area.right - DuoLayout.pillWidth - DuoLayout.pillEdge,
+      bottom - DuoLayout.pillHeight,
+      DuoLayout.pillWidth,
+      DuoLayout.pillHeight,
+    );
+    if (rail == null &&
+        area.width >= 360 &&
+        candidate.top >= math.max(area.top + 8, media.viewPadding.top) &&
+        !features.any(candidate.overlaps)) {
+      rail = candidate;
+    }
+    if (rail != null && nativeRail == null) {
+      area = Rect.fromLTRB(
+        area.left,
+        area.top,
+        rail.left - DuoLayout.pillEdge,
+        area.bottom,
+      );
+    }
+    if (hinge != null &&
+        (hinge.left - area.left < 380 || area.right - hinge.right < 380)) {
+      final usable = regions
+          .map((r) => r.intersect(area))
+          .where((r) => !r.isEmpty)
+          .toList();
+      if (usable.isNotEmpty) {
+        area = usable.reduce(
+          (a, b) => a.width * a.height >= b.width * b.height ? a : b,
+        );
+      }
+    }
+    return DuoWindowGeometry(
+      area,
+      rail,
+      media.size.width > media.size.height
+          ? DuoPose.expandedLandscape
+          : DuoPose.expandedPortrait,
+    );
+  }
+}
+
+/// Forms and pushed detail pages stay wholly within a reported display region.
+/// Flutter's dialog routes already use this same sub-screen calculation.
+class DuoSafeRoute extends StatelessWidget {
+  final Widget child;
+  const DuoSafeRoute({super.key, required this.child});
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    if (Theme.of(context).platform != TargetPlatform.android ||
+        media.displayFeatures.isEmpty) {
+      return child;
+    }
+    final regions = DisplayFeatureSubScreen.subScreensInBounds(
+      Offset.zero & media.size,
+      DisplayFeatureSubScreen.avoidBounds(media),
+    ).toList();
+    if (regions.length < 2) return child;
+    final bounds = regions.first;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        bounds.left,
+        bounds.top,
+        media.size.width - bounds.right,
+        media.size.height - bounds.bottom,
+      ),
+      child: MediaQuery(
+        data: DuoWindowGeometry.mediaForRegion(media, bounds),
+        child: child,
+      ),
+    );
+  }
 }
 
 /// Variable-height cards in reading order. Each card stays whole.
@@ -437,20 +690,22 @@ class DuoCardGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      final columns = DuoLayout.fitsColumns(
+      final columns = DuoLayout.columns(
         context,
         constraints.maxWidth,
         firstMin: minCardWidth,
         secondMin: minCardWidth,
       );
-      final width = columns
-          ? (constraints.maxWidth - DuoLayout.columnGap) / 2
-          : constraints.maxWidth;
+      final width = columns?.first ?? constraints.maxWidth;
       return Wrap(
-        spacing: DuoLayout.columnGap,
+        spacing: columns?.gap ?? DuoLayout.columnGap,
         runSpacing: spacing,
         children: [
-          for (final card in cards) SizedBox(width: width, child: card),
+          for (var i = 0; i < cards.length; i++)
+            SizedBox(
+              width: i.isOdd ? columns?.second ?? width : width,
+              child: cards[i],
+            ),
         ],
       );
     },

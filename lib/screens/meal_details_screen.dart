@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/duo_layout.dart';
+
 import '../models/meal.dart';
 import '../utils/calorie_format.dart';
 import '../theme/digigym_screen_theme.dart';
@@ -26,23 +28,25 @@ class MealDetailsScreen extends StatelessWidget {
     final theme = onLog != null || onAddToPlan != null
         ? MealsTheme.apply(routeTheme)
         : routeTheme;
-    return Theme(
-      data: theme,
-      child: DigiGymAtmosphericBackground(
-        child: Scaffold(
-          backgroundColor: Colors.transparent,
-          appBar: workoutAppBar(
-            context,
-            title: 'Meal Details',
-            showBack: true,
-            theme: theme,
-          ),
-          body: SafeArea(
-            top: false,
-            child: MealDetailsContent(
-              meal: meal,
-              onLog: onLog,
-              onAddToPlan: onAddToPlan,
+    return DuoSafeRoute(
+      child: Theme(
+        data: theme,
+        child: DigiGymAtmosphericBackground(
+          child: Scaffold(
+            backgroundColor: Colors.transparent,
+            appBar: workoutAppBar(
+              context,
+              title: 'Meal Details',
+              showBack: true,
+              theme: theme,
+            ),
+            body: SafeArea(
+              top: false,
+              child: MealDetailsContent(
+                meal: meal,
+                onLog: onLog,
+                onAddToPlan: onAddToPlan,
+              ),
             ),
           ),
         ),

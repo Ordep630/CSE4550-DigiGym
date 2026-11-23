@@ -3,6 +3,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import 'duo_layout.dart';
+
 import '../theme/digigym_dashboard_theme.dart';
 import '../theme/digigym_screen_theme.dart';
 import 'digigym_atmospheric_background.dart';
@@ -23,26 +25,28 @@ class ProfileDestinationScaffold extends StatelessWidget {
     final theme = DigiGymDashboardTheme.content(
       DigiGymDashboardTheme.resolve(Theme.of(context)),
     );
-    return Theme(
-      data: theme,
-      child: DigiGymAtmosphericBackground(
-        child: Scaffold(
-          backgroundColor: Colors.transparent,
-          appBar: title == null
-              ? AppBar(
-                  leading: BackButton(
-                    color: theme.brightness == Brightness.light
-                        ? DigiGymSurfaces.light.accent
-                        : DigiGymActionColors.of(context),
+    return DuoSafeRoute(
+      child: Theme(
+        data: theme,
+        child: DigiGymAtmosphericBackground(
+          child: Scaffold(
+            backgroundColor: Colors.transparent,
+            appBar: title == null
+                ? AppBar(
+                    leading: BackButton(
+                      color: theme.brightness == Brightness.light
+                          ? DigiGymSurfaces.light.accent
+                          : DigiGymActionColors.of(context),
+                    ),
+                  )
+                : workoutAppBar(
+                    context,
+                    title: title!,
+                    showBack: true,
+                    theme: theme,
                   ),
-                )
-              : workoutAppBar(
-                  context,
-                  title: title!,
-                  showBack: true,
-                  theme: theme,
-                ),
-          body: SafeArea(top: false, child: child),
+            body: SafeArea(top: false, child: child),
+          ),
         ),
       ),
     );
