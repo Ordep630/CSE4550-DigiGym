@@ -8,6 +8,8 @@ import '../models/user_profile.dart';
 import '../services/nutrition_controller.dart';
 import '../theme/nutrition_macro_colors.dart';
 import '../theme/meals_theme.dart';
+import '../theme/home_activity_colors.dart';
+import '../widgets/duo_layout.dart';
 import '../widgets/daily_calorie_progress_card.dart';
 import '../widgets/dashboard_glass_card.dart';
 import '../widgets/meal_recommendation_card.dart';
@@ -36,6 +38,11 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
   late final TabController _tabs;
   String _query = '';
   NutritionController get data => widget.controller;
+  bool get _refinedAndroid =>
+      !widget.user.isDemo &&
+      Theme.of(context).platform == TargetPlatform.android &&
+      DuoLayout.poseOf(context) == null &&
+      !DuoLayout.hasSideNavigation(context);
   @override
   void initState() {
     super.initState();
@@ -330,20 +337,63 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
                               Text(
                                 entry.name,
                                 style: theme.textTheme.titleSmall?.copyWith(
-                                  fontWeight: FontWeight.w700,
+                                  fontWeight: _refinedAndroid
+                                      ? FontWeight.w600
+                                      : FontWeight.w700,
                                 ),
                               ),
                               const SizedBox(height: 5),
-                              Text(
-                                '${entry.portion == null ? 'Legacy serving' : '${NutritionMath.format(entry.portion!.quantity)} ${entry.portion!.unit}'} · '
-                                '${TimeOfDay.fromDateTime(entry.consumedAt.toLocal()).format(context)}',
-                                style: theme.textTheme.bodySmall,
-                              ),
+                              if (_refinedAndroid)
+                                Text.rich(
+                                  TextSpan(
+                                    children: [
+                                      if (entry.portion == null)
+                                        const TextSpan(text: 'Legacy serving')
+                                      else ...[
+                                        TextSpan(
+                                          text: NutritionMath.format(
+                                            entry.portion!.quantity,
+                                          ),
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.w600,
+                                            color: theme.colorScheme.onSurface,
+                                          ),
+                                        ),
+                                        TextSpan(
+                                          text: ' ${entry.portion!.unit}',
+                                        ),
+                                      ],
+                                      TextSpan(
+                                        text:
+                                            ' · ${TimeOfDay.fromDateTime(entry.consumedAt.toLocal()).format(context)}',
+                                      ),
+                                    ],
+                                  ),
+                                  key: ValueKey(
+                                    'diary-entry-serving-${entry.id}',
+                                  ),
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                )
+                              else
+                                Text(
+                                  '${entry.portion == null ? 'Legacy serving' : '${NutritionMath.format(entry.portion!.quantity)} ${entry.portion!.unit}'} · '
+                                  '${TimeOfDay.fromDateTime(entry.consumedAt.toLocal()).format(context)}',
+                                  style: theme.textTheme.bodySmall,
+                                ),
                               const SizedBox(height: 6),
                               Text(
                                 '${entry.calories} Cal',
                                 style: theme.textTheme.titleSmall?.copyWith(
-                                  color: DailyCalorieProgressCard.orange,
+                                  color: _refinedAndroid
+                                      ? HomeActivityColors.calories(
+                                          theme.brightness,
+                                        )
+                                      : DailyCalorieProgressCard.orange,
+                                  fontWeight: _refinedAndroid
+                                      ? FontWeight.w600
+                                      : null,
                                 ),
                               ),
                               const SizedBox(height: 4),
@@ -372,7 +422,9 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
                                       labelColor: color,
                                       labelWeight:
                                           NutritionMacroColors.labelWeight,
-                                      valueWeight: FontWeight.normal,
+                                      valueWeight: _refinedAndroid
+                                          ? FontWeight.w600
+                                          : FontWeight.normal,
                                     ),
                                 ],
                               ),
@@ -460,6 +512,7 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
               key: ValueKey('meal-${widget.recommendations[i].id}'),
               meal: widget.recommendations[i],
               iconIndex: i,
+              refinedPresentation: _refinedAndroid,
               onTap: () => _details(widget.recommendations[i]),
             ),
           ),

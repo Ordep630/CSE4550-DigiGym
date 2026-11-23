@@ -240,7 +240,7 @@ void main() {
   }
 
   for (final light in [false, true]) {
-    testWidgets('Profile shows actual summary and scoped privacy: $light', (
+    testWidgets('Profile keeps compact identity and scoped privacy: $light', (
       tester,
     ) async {
       final a = local();
@@ -264,8 +264,9 @@ void main() {
         ),
         light: light,
       );
-      expect(find.text('Fitness Goal: Build Muscle'), findsOneWidget);
-      expect(find.text('Experience: Intermediate'), findsOneWidget);
+      expect(find.text('Fitness Goal: Build Muscle'), findsNothing);
+      expect(find.text('Experience: Intermediate'), findsNothing);
+      expect(key('profile-settings-heading'), findsOneWidget);
       expect(find.text(user.email), findsOneWidget);
       expect(key('edit-profile-picture'), findsNothing);
       await tester.runAsync(() => a.setShowEmail(false));
@@ -289,12 +290,28 @@ void main() {
       await tester.tap(find.byType(ProfileAvatar));
       await tester.pumpAndSettle();
       expect(find.text('Profile Details'), findsOneWidget);
+      expect(find.text(user.email), findsNothing);
+      expect(find.text('Hidden in Preferences'), findsOneWidget);
       expect(key('edit-profile-picture'), findsOneWidget);
-      expect(find.text('Edit Photo'), findsOneWidget);
+      expect(find.text('Edit Photo'), findsNothing);
+      expect(find.byTooltip('Edit Photo'), findsOneWidget);
       await tester.tap(key('edit-profile-picture'));
       await tester.pumpAndSettle();
       expect(find.text('Profile Picture'), findsOneWidget);
       expect(find.text('Choose from Photos'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(key('profile-photo-camera'), findsOneWidget);
+      expect(find.text(user.email), findsNothing);
+      final scroll = tester.state<ScrollableState>(
+        find.byType(Scrollable).first,
+      );
+      scroll.position.jumpTo(scroll.position.maxScrollExtent);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getRect(key('profile-stat-diet')).bottom,
+        lessThanOrEqualTo(1100 - 32),
+      );
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     });

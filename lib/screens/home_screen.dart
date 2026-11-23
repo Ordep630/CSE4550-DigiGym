@@ -245,6 +245,21 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final streak = ValueNotifier<Future<int>?>(null);
     _streakPopup = (session: session, streak: streak);
     final navigator = Navigator.of(context, rootNavigator: true);
+    AssignedWorkoutDay? todayAssignment() {
+      if (_schedule.loading ||
+          !_schedule.configured ||
+          _schedule.error != null ||
+          _schedule.accountId != session?.accountId) {
+        return null;
+      }
+      final today = workoutLocalDate((widget.clock ?? DateTime.now)());
+      return WorkoutScheduling.week(
+        user: widget.user,
+        workoutDays: _schedule.workoutDays,
+        date: today,
+      ).firstWhere((day) => day.date == today);
+    }
+
     final route = DialogRoute<bool>(
       context: navigator.context,
       builder: (_) => WorkoutStreakDialog(
@@ -256,15 +271,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         loadHistory: () => _fetchWorkoutHistory(session!),
         accountId: session?.accountId,
         scheduleChanges: _schedule,
+        refinedAndroid: _overviewEnabled,
+        todayAssignment: todayAssignment,
         neutralToday: () {
-          if (_schedule.loading || !_schedule.configured) return false;
-          final today = workoutLocalDate((widget.clock ?? DateTime.now)());
-          final day = WorkoutScheduling.week(
-            user: widget.user,
-            workoutDays: _schedule.workoutDays,
-            date: today,
-          ).firstWhere((day) => day.date == today);
-          return !day.isWorkout || day.plan?.isRecovery == true;
+          final day = todayAssignment();
+          return day != null &&
+              (!day.isWorkout || day.plan?.isRecovery == true);
         },
       ),
     );

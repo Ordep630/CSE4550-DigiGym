@@ -154,6 +154,7 @@ class DashboardPage extends StatelessWidget {
       ?checklist,
       ?overviewHistory,
       ?nutrition,
+      ?workoutSchedule,
     ]),
     builder: (context, _) {
       final ownsHistory =
@@ -164,10 +165,26 @@ class DashboardPage extends StatelessWidget {
           nutrition != null &&
           nutrition!.accountId == user.accountId &&
           nutrition!.current;
+      final now = (clock ?? DateTime.now)();
+      final schedule = workoutSchedule;
+      final today = workoutLocalDate(now);
+      final assignment =
+          schedule != null &&
+              schedule.accountId == user.accountId &&
+              user.accountId != null &&
+              !schedule.loading &&
+              schedule.configured &&
+              schedule.error == null
+          ? WorkoutScheduling.week(
+              user: user,
+              workoutDays: schedule.workoutDays,
+              date: today,
+            ).firstWhere((day) => day.date == today)
+          : null;
       return DailyOverviewCard(
         data: DailyOverviewData.read(
           accountId: user.accountId,
-          now: (clock ?? DateTime.now)(),
+          now: now,
           history: ownsHistory ? session!.history.value : const [],
           historyStatus: ownsHistory
               ? overviewHistory?.value ?? OverviewHistoryStatus.unavailable
@@ -176,6 +193,7 @@ class DashboardPage extends StatelessWidget {
           target: user.estimatedCalories,
           caloriesLoading: ownsNutrition && nutrition!.loading,
           checklist: checklist?.progress,
+          assignment: assignment,
         ),
         onWorkout: onSelectTab == null ? null : () => onSelectTab!(1),
         onCalories: onSelectTab == null ? null : () => onSelectTab!(2),

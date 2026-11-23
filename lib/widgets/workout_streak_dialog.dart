@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../models/workout_record_details.dart';
 import '../models/workout_streak_activity.dart';
+import '../services/workout_scheduling.dart';
 import '../theme/digigym_dashboard_theme.dart';
 import '../theme/digigym_workout_theme.dart';
 import 'dashboard_glass_card.dart';
@@ -21,6 +22,8 @@ class WorkoutStreakDialog extends StatefulWidget {
   final String? accountId;
   final Listenable? scheduleChanges;
   final bool Function()? neutralToday;
+  final AssignedWorkoutDay? Function()? todayAssignment;
+  final bool refinedAndroid;
 
   const WorkoutStreakDialog({
     super.key,
@@ -33,6 +36,8 @@ class WorkoutStreakDialog extends StatefulWidget {
     this.accountId,
     this.scheduleChanges,
     this.neutralToday,
+    this.todayAssignment,
+    this.refinedAndroid = false,
   });
 
   @override
@@ -73,31 +78,51 @@ class _WorkoutStreakDialogState extends State<WorkoutStreakDialog> {
       return Column(
         children: [
           if (days != null) ...[
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const _StreakFlame(size: 60),
-                const SizedBox(width: 14),
-                Flexible(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        '$days',
-                        key: const ValueKey('streak-count'),
-                        style: theme.textTheme.displayLarge?.copyWith(
-                          fontSize: 52,
-                          height: 1,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text('Day streak', style: theme.textTheme.bodySmall),
-                    ],
-                  ),
+            if (widget.refinedAndroid) ...[
+              const _StreakFlame(size: 64),
+              const SizedBox(height: 4),
+              Text(
+                '$days',
+                key: const ValueKey('streak-count'),
+                style: theme.textTheme.displayLarge?.copyWith(
+                  fontSize: 52,
+                  height: 1,
+                  fontWeight: FontWeight.w700,
                 ),
-              ],
-            ),
+              ),
+              const SizedBox(height: 3),
+              Text('Day streak', style: theme.textTheme.bodySmall),
+              const SizedBox(height: 8),
+              const Text(
+                'Keep building your workout consistency!',
+                textAlign: TextAlign.center,
+              ),
+            ] else
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const _StreakFlame(size: 60),
+                  const SizedBox(width: 14),
+                  Flexible(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          '$days',
+                          key: const ValueKey('streak-count'),
+                          style: theme.textTheme.displayLarge?.copyWith(
+                            fontSize: 52,
+                            height: 1,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text('Day streak', style: theme.textTheme.bodySmall),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
           ] else
             Semantics(
               liveRegion: true,
@@ -206,7 +231,13 @@ class _WorkoutStreakDialogState extends State<WorkoutStreakDialog> {
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                   const SizedBox(height: 10),
-                  _ActivityStatus(activity: state(today)),
+                  _ActivityStatus(
+                    activity: state(today),
+                    restoredCard: widget.refinedAndroid,
+                    recovery:
+                        widget.todayAssignment?.call()?.plan?.isRecovery ==
+                        true,
+                  ),
                 ],
               );
             },
@@ -294,32 +325,65 @@ class _WorkoutStreakDialogState extends State<WorkoutStreakDialog> {
                           const SizedBox(height: 14),
                           const Divider(height: 1),
                           const SizedBox(height: 12),
-                          Semantics(
-                            header: true,
-                            child: Text(
-                              'Your Last 7 Days',
-                              style: theme.textTheme.titleMedium,
+                          if (widget.refinedAndroid)
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Semantics(
+                                    header: true,
+                                    child: Text(
+                                      'Your Last 7 Days',
+                                      style: theme.textTheme.titleMedium,
+                                    ),
+                                  ),
+                                ),
+                                IconButton.outlined(
+                                  key: const ValueKey('streak-view-history'),
+                                  tooltip: 'View Workout History',
+                                  onPressed: () => _close(viewHistory: true),
+                                  style: IconButton.styleFrom(
+                                    foregroundColor: accent,
+                                    minimumSize: const Size(48, 48),
+                                    side: BorderSide(
+                                      color: accent.withValues(alpha: .3),
+                                    ),
+                                    backgroundColor: accent.withValues(
+                                      alpha: .06,
+                                    ),
+                                  ),
+                                  icon: const Icon(Icons.history_rounded),
+                                ),
+                              ],
+                            )
+                          else
+                            Semantics(
+                              header: true,
+                              child: Text(
+                                'Your Last 7 Days',
+                                style: theme.textTheme.titleMedium,
+                              ),
                             ),
-                          ),
                           const SizedBox(height: 12),
                           _recentActivity(),
-                          const SizedBox(height: 12),
-                          OutlinedButton.icon(
-                            key: const ValueKey('streak-view-history'),
-                            onPressed: () => _close(viewHistory: true),
-                            style: OutlinedButton.styleFrom(
-                              side: surfaces.streak.border?.top,
-                              backgroundColor: accent.withValues(alpha: .10),
-                              foregroundColor: theme.colorScheme.onSurface,
-                              minimumSize: const Size(48, 52),
-                              padding: const EdgeInsets.all(12),
+                          if (!widget.refinedAndroid) ...[
+                            const SizedBox(height: 12),
+                            OutlinedButton.icon(
+                              key: const ValueKey('streak-view-history'),
+                              onPressed: () => _close(viewHistory: true),
+                              style: OutlinedButton.styleFrom(
+                                side: surfaces.streak.border?.top,
+                                backgroundColor: accent.withValues(alpha: .10),
+                                foregroundColor: theme.colorScheme.onSurface,
+                                minimumSize: const Size(48, 52),
+                                padding: const EdgeInsets.all(12),
+                              ),
+                              icon: Icon(Icons.history_rounded, color: accent),
+                              label: const Text(
+                                'View Workout History',
+                                textAlign: TextAlign.center,
+                              ),
                             ),
-                            icon: Icon(Icons.history_rounded, color: accent),
-                            label: const Text(
-                              'View Workout History',
-                              textAlign: TextAlign.center,
-                            ),
-                          ),
+                          ],
                         ],
                       );
                     },
@@ -452,12 +516,80 @@ class _ActivityDay extends StatelessWidget {
 
 class _ActivityStatus extends StatelessWidget {
   final WorkoutStreakActivity activity;
+  final bool restoredCard;
+  final bool recovery;
 
-  const _ActivityStatus({required this.activity});
+  const _ActivityStatus({
+    required this.activity,
+    this.restoredCard = false,
+    this.recovery = false,
+  });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    if (restoredCard) {
+      final title = switch (activity) {
+        WorkoutStreakActivity.completion => 'Workout recorded today!',
+        WorkoutStreakActivity.activityOnly => 'Activity saved today',
+        WorkoutStreakActivity.noCredit => 'No qualifying completion recorded',
+        WorkoutStreakActivity.rest => recovery ? 'Recovery Day' : 'Rest Day',
+        WorkoutStreakActivity.open ||
+        WorkoutStreakActivity.unknown => 'No workout recorded today',
+      };
+      final message = switch (activity) {
+        WorkoutStreakActivity.completion =>
+          'Your consistency is building one day at a time.',
+        WorkoutStreakActivity.activityOnly =>
+          'Saved activity is separate from confirmed streak credit.',
+        WorkoutStreakActivity.noCredit =>
+          'This saved record does not confirm workout completion.',
+        WorkoutStreakActivity.rest =>
+          recovery
+              ? 'Optional light movement; no completion or streak credit.'
+              : 'Time to recover. No workout or streak credit is added.',
+        WorkoutStreakActivity.open || WorkoutStreakActivity.unknown => 'A saved workout will appear here. Local checkmarks are not a saved workout.',
+      };
+      return DashboardGlassCard(
+        key: const ValueKey('streak-today-status'),
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          children: [
+            if (activity == WorkoutStreakActivity.completion)
+              const _StreakFlame(size: 26)
+            else
+              Icon(
+                activity == WorkoutStreakActivity.rest
+                    ? Icons.bedtime_outlined
+                    : Icons.event_outlined,
+                size: 26,
+                color: DigiGymSurfaces.of(context).streakAccent,
+              ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    message,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     return Row(
       children: [
         Expanded(

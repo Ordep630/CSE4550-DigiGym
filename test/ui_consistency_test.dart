@@ -165,10 +165,7 @@ void main() {
             colors.carbs,
             colors.fat,
           ]);
-          expect(
-            chips.every((c) => c.valueWeight == FontWeight.normal),
-            isTrue,
-          );
+          expect(chips.every((c) => c.valueWeight == FontWeight.w600), isTrue);
           final missing = tester.widgetList<MealMacroChip>(
             find.descendant(
               of: find.byKey(const ValueKey('diary-entry-macros-99')),

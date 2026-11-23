@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/meal.dart';
 import '../theme/digigym_dashboard_theme.dart';
+import '../theme/home_activity_colors.dart';
 import '../utils/calorie_format.dart';
 import 'dashboard_card_action.dart';
 import 'dashboard_glass_card.dart';
@@ -16,12 +17,14 @@ class MealRecommendationCard extends StatelessWidget {
     required this.iconIndex,
     required this.onTap,
     this.selected,
+    this.refinedPresentation = false,
   });
 
   final Meal meal;
   final int iconIndex;
   final VoidCallback onTap;
   final bool? selected;
+  final bool refinedPresentation;
 
   static const icons = [
     Icons.ramen_dining_rounded,
@@ -34,6 +37,7 @@ class MealRecommendationCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final green = DigiGymSurfaces.of(context).accent;
+    final neutralIcon = theme.colorScheme.onSurfaceVariant;
     return DashboardCardAction(
       selected: selected,
       label:
@@ -64,12 +68,16 @@ class MealRecommendationCard extends StatelessWidget {
                         width: compact ? 40 : 52,
                         height: compact ? 40 : 52,
                         decoration: BoxDecoration(
-                          color: green.withValues(alpha: .10),
+                          color: refinedPresentation
+                              ? theme.colorScheme.onSurface.withValues(
+                                  alpha: .055,
+                                )
+                              : green.withValues(alpha: .10),
                           borderRadius: BorderRadius.circular(16),
                         ),
                         child: Icon(
                           icons[iconIndex % icons.length],
-                          color: green,
+                          color: refinedPresentation ? neutralIcon : green,
                           size: compact ? 24 : 27,
                         ),
                       ),
@@ -90,8 +98,14 @@ class MealRecommendationCard extends StatelessWidget {
                               CalorieFormat.format(meal.calories),
                               style: theme.textTheme.titleMedium?.copyWith(
                                 fontSize: 17,
-                                fontWeight: FontWeight.w800,
-                                color: green,
+                                fontWeight: refinedPresentation
+                                    ? FontWeight.w600
+                                    : FontWeight.w800,
+                                color: refinedPresentation
+                                    ? HomeActivityColors.calories(
+                                        theme.brightness,
+                                      )
+                                    : green,
                               ),
                             ),
                           ],

@@ -31,6 +31,20 @@ class DailyOverviewCard extends StatelessWidget {
     final surfaces = DigiGymSurfaces.of(context);
     final blue = light ? const Color(0xFF2375A3) : const Color(0xFF63B9EE);
     final calorieColor = HomeActivityColors.calories(theme.brightness);
+    final neutral = data.workoutDay != OverviewWorkoutDay.training;
+    final workoutColor = neutral
+        ? (light ? const Color(0xFF5C6873) : const Color(0xFF9CA8B3))
+        : surfaces.accent;
+    final workoutTitle = switch (data.workoutDay) {
+      OverviewWorkoutDay.rest => 'Rest Day',
+      OverviewWorkoutDay.recovery => 'Recovery Day',
+      OverviewWorkoutDay.training => 'Workout',
+    };
+    final workoutLabel = switch (data.workoutDay) {
+      OverviewWorkoutDay.rest => 'Time to recover',
+      OverviewWorkoutDay.recovery => 'Light movement & recovery',
+      OverviewWorkoutDay.training => data.workoutLabel,
+    };
     final calories = data.calories;
     final calorieLabel = calories == null
         ? data.caloriesLoading
@@ -49,6 +63,7 @@ class DailyOverviewCard extends StatelessWidget {
       required Color color,
       required VoidCallback? onTap,
       bool flame = false,
+      bool subdued = false,
     }) => DashboardCardAction(
       key: ValueKey(key),
       label:
@@ -58,26 +73,33 @@ class DailyOverviewCard extends StatelessWidget {
         constraints: const BoxConstraints(minHeight: 48),
         child: Row(
           children: [
-            SoftGlowIcon(
-              icon: icon,
-              color: color,
-              solid: flame && light,
-              lightShadow: flame
-                  ? Shadow(
-                      color: color.withValues(
-                        alpha: DigiGymDashboardTheme
+            if (subdued)
+              SizedBox.square(
+                dimension: 32,
+                child: Icon(icon, size: 32 * .64, color: color),
+              )
+            else
+              SoftGlowIcon(
+                icon: icon,
+                color: color,
+                solid: flame && light,
+                lightShadow: flame
+                    ? Shadow(
+                        color: color.withValues(
+                          alpha: DigiGymDashboardTheme
+                              .calorieFlameLightShadow
+                              .color
+                              .a,
+                        ),
+                        offset: DigiGymDashboardTheme
                             .calorieFlameLightShadow
-                            .color
-                            .a,
-                      ),
-                      offset:
-                          DigiGymDashboardTheme.calorieFlameLightShadow.offset,
-                      blurRadius: DigiGymDashboardTheme
-                          .calorieFlameLightShadow
-                          .blurRadius,
-                    )
-                  : null,
-            ),
+                            .offset,
+                        blurRadius: DigiGymDashboardTheme
+                            .calorieFlameLightShadow
+                            .blurRadius,
+                      )
+                    : null,
+              ),
             const SizedBox(width: 9),
             Expanded(
               child: Padding(
@@ -126,13 +148,14 @@ class DailyOverviewCard extends StatelessWidget {
                 children: [
                   DashboardCardAction(
                     key: const ValueKey('dashboard-progress-action'),
-                    label:
-                        'Recorded workout: ${data.workoutLabel}. Open Workout',
+                    label: neutral
+                        ? '$workoutTitle: $workoutLabel. Scheduled status, no workout completion credit. Open Workout'
+                        : 'Recorded workout: ${data.workoutLabel}. Open Workout',
                     onTap: onWorkout,
                     child: DailyOverviewRings(
                       data: data,
                       diameter: diameter,
-                      workoutColor: surfaces.accent,
+                      workoutColor: workoutColor,
                       calorieColor: calorieColor,
                       consistencyColor: blue,
                     ),
@@ -144,10 +167,13 @@ class DailyOverviewCard extends StatelessWidget {
                       children: [
                         metric(
                           key: 'dashboard-workout-action',
-                          title: 'Workout',
-                          value: data.workoutLabel,
-                          icon: Icons.fitness_center,
-                          color: surfaces.accent,
+                          title: workoutTitle,
+                          value: workoutLabel,
+                          icon: neutral
+                              ? Icons.bedtime_outlined
+                              : Icons.fitness_center,
+                          color: workoutColor,
+                          subdued: neutral,
                           onTap: onWorkout,
                         ),
                         metric(
@@ -215,7 +241,16 @@ class DailyOverviewRings extends StatelessWidget {
           alignment: Alignment.center,
           children: [
             for (final (name, fraction, color, index) in [
-              ('workout', data.workoutProgress, workoutColor, 0),
+              // A full neutral circle denotes schedule status only. The model's
+              // actual workoutProgress remains unchanged and earns no credit.
+              (
+                'workout',
+                data.workoutDay == OverviewWorkoutDay.training
+                    ? data.workoutProgress
+                    : 1.0,
+                workoutColor,
+                0,
+              ),
               ('calories', data.calorieProgress, calorieColor, 1),
               ('consistency', data.consistencyProgress, consistencyColor, 2),
             ])

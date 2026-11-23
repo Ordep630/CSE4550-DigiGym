@@ -1,4 +1,7 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 
 import '../models/user_profile.dart';
 import '../services/local_profile_personalization.dart';
@@ -8,6 +11,8 @@ import '../utils/measurement_units.dart';
 import '../widgets/dashboard_glass_card.dart';
 import '../widgets/profile_components.dart';
 import '../widgets/profile_information.dart';
+import '../widgets/duo_layout.dart';
+import '../widgets/profile_fitness_dashboard.dart';
 
 /// Reads the same profile supplied by HomeScreen, without copying or persisting it.
 class ProfileDetailsScreen extends StatelessWidget {
@@ -28,6 +33,63 @@ class ProfileDetailsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final dashboard =
+        !kIsWeb &&
+        !embedded &&
+        !user.isDemo &&
+        Theme.of(context).platform == TargetPlatform.android &&
+        DuoLayout.poseOf(context) == null &&
+        !DuoLayout.hasSideNavigation(context) &&
+        !DuoLayout.hasExpandedLandscape(context);
+    if (dashboard) {
+      final media = MediaQuery.of(context);
+      // The destination scaffold already consumes padding.bottom in SafeArea.
+      // Add only any uncovered gesture inset, plus comfortable scroll clearance.
+      final bottomClearance =
+          32.0 +
+          math.max(
+            0.0,
+            media.systemGestureInsets.bottom - media.padding.bottom,
+          );
+      final local = personalization?.accountId == user.accountId
+          ? personalization
+          : null;
+      Widget content() => ProfileFitnessDashboard(
+        user: user,
+        initials: avatarInitials,
+        image: local == null
+            ? avatarImage
+            : local.avatarBytes == null
+            ? null
+            : MemoryImage(local.avatarBytes!),
+        showEmail: local?.showEmail ?? true,
+        emailPreferenceReady: local?.ready ?? true,
+        onEditPhoto: local == null
+            ? null
+            : () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => ProfilePictureScreen(
+                    personalization: local,
+                    name: user.name,
+                    initials: avatarInitials,
+                  ),
+                ),
+              ),
+      );
+      return ProfileDestinationScaffold(
+        title: 'Profile Details',
+        child: SingleChildScrollView(
+          key: const PageStorageKey('profile-details-dashboard-scroll'),
+          padding: EdgeInsets.fromLTRB(20, 20, 20, bottomClearance),
+          child: local == null
+              ? content()
+              : ListenableBuilder(
+                  listenable: local,
+                  builder: (_, _) => content(),
+                ),
+        ),
+      );
+    }
     final rows = [
       ProfileInformation(title: 'Name', value: user.name, connected: true),
       ProfileInformation(title: 'Email', value: user.email, connected: true),

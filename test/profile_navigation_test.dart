@@ -6,6 +6,7 @@ import 'package:digigym/screens/app_appearance_screen.dart';
 import 'package:digigym/screens/coming_soon_screen.dart';
 import 'package:digigym/screens/edit_profile_screen.dart';
 import 'package:digigym/screens/home_screen.dart';
+import 'package:digigym/screens/getting_started_screen.dart';
 import 'package:digigym/screens/profile_details_screen.dart';
 import 'package:digigym/theme/digigym_dashboard_theme.dart';
 import 'package:digigym/utils/measurement_units.dart';
@@ -14,6 +15,7 @@ import 'package:digigym/widgets/digigym_form_components.dart';
 import 'package:digigym/widgets/floating_bottom_navigation_bar.dart';
 import 'package:digigym/widgets/profile_components.dart';
 import 'package:digigym/widgets/profile_information.dart';
+import 'package:digigym/widgets/profile_fitness_dashboard.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -146,7 +148,7 @@ void main() {
         expect(find.text(entry.value), findsOneWidget);
         expect(
           tester.widget<ProfileAvatar>(find.byType(ProfileAvatar)).size,
-          100,
+          152,
         );
         expect(find.byIcon(Icons.person_rounded), findsNothing);
         expect(
@@ -249,7 +251,7 @@ void main() {
     },
   );
 
-  testWidgets('saved level colors remain available in Details and Workout', (
+  testWidgets('saved levels reach dashboard tiles and retain Workout colors', (
     tester,
   ) async {
     for (final level in ['Beginner', 'Intermediate', 'Advanced']) {
@@ -258,7 +260,16 @@ void main() {
       expect(find.text(level), findsNothing);
       await tester.tap(find.byKey(const ValueKey('profile-user-card')));
       await tester.pumpAndSettle();
-      expect(tester.widget<Text>(find.text(level)).style?.color, color);
+      expect(
+        tester
+            .widget<ProfileDashboardTile>(
+              find.byWidgetPredicate(
+                (w) => w is ProfileDashboardTile && w.id == 'level',
+              ),
+            )
+            .value,
+        level,
+      );
       await tester.pageBack();
       await tester.pumpAndSettle();
       await tester.tap(
@@ -301,7 +312,7 @@ void main() {
       final back = find.byType(BackButton);
       expect(
         tester.widget<BackButton>(back).color,
-        DigiGymDarkColors.electricGreen,
+        isIn([DigiGymDarkColors.loginGreen, DigiGymSurfaces.light.accent]),
       );
       expect(tester.getSize(back).height, greaterThanOrEqualTo(48));
       expect(
@@ -362,7 +373,9 @@ void main() {
       final identity = find.byKey(const ValueKey('profile-user-card'));
       final menu = find.byKey(const ValueKey('profile-settings-menu'));
       final logout = find.byKey(const ValueKey('profile-logout'));
-      expect(tester.getRect(menu).top - tester.getRect(identity).bottom, 24);
+      final heading = find.byKey(const ValueKey('profile-settings-heading'));
+      expect(tester.getRect(heading).top - tester.getRect(identity).bottom, 24);
+      expect(tester.getRect(menu).top - tester.getRect(heading).bottom, 12);
       expect(tester.getRect(logout).top - tester.getRect(menu).bottom, 16);
       expect(tester.getSize(logout).height, 64);
       expect(find.ancestor(of: logout, matching: menu), findsNothing);
@@ -426,7 +439,7 @@ void main() {
       final semantics = tester.ensureSemantics();
       await profile(tester);
       for (final label in [
-        'View profile details for Test User, test@example.com',
+        'View profile details',
         'Edit Profile',
         'Preferences',
         'Notifications',
@@ -434,7 +447,9 @@ void main() {
         'Help & Support',
         'Log Out',
       ]) {
-        final target = find.bySemanticsLabel(label);
+        final target = find.bySemanticsLabel(
+          RegExp('^${RegExp.escape(label)}'),
+        );
         await tester.ensureVisible(target);
         await tester.pumpAndSettle();
         expect(
@@ -466,35 +481,33 @@ void main() {
       );
       expect(find.byType(EditProfileScreen), findsNothing);
       final fields = <String, String>{
-        for (final card in tester.widgetList<ProfileInformation>(
-          find.byType(ProfileInformation),
+        for (final tile in tester.widgetList<ProfileDashboardTile>(
+          find.byType(ProfileDashboardTile),
         ))
-          card.title: card.value,
+          tile.label: tile.value,
       };
       expect(fields, {
-        'Name': user.name,
-        'Email': user.email,
-        'Age': '${user.age} years',
         'Height': MeasurementUnits.formatHeight(user.height),
         'Weight': MeasurementUnits.formatWeight(user.weight),
         'BMI': user.bmi.toStringAsFixed(1),
         'Fitness Level': user.fitnessLevel,
         'Fitness Goal': user.fitnessGoal,
         'Workout Time': '${user.workoutTime} minutes',
-        'Diet': user.dietaryPreference,
+        'Diet Preference': user.dietaryPreference,
         'Body Type': user.bodyType,
       });
       expect(find.text('Edit Profile'), findsNothing);
-      final panel = find.byKey(const ValueKey('profile-details-panel'));
-      expect(find.byType(DashboardGlassCard), findsOneWidget);
       expect(
-        find.descendant(of: panel, matching: find.byType(Divider)),
-        findsNWidgets(10),
-      );
-      expect(
-        find.descendant(of: panel, matching: find.byType(DashboardGlassCard)),
+        find.byKey(const ValueKey('profile-personal-information')),
         findsNothing,
       );
+      expect(find.text('Personal Information'), findsNothing);
+      expect(find.byType(ProfileInformation), findsNothing);
+      expect(find.text(user.name), findsOneWidget);
+      expect(find.text(user.email), findsOneWidget);
+      expect(find.byType(ProfileDashboardTile), findsNWidgets(8));
+      expect(find.byType(DashboardGlassCard), findsNWidgets(8));
+      expect(user.age, 28);
       expect(find.byType(TextField), findsNothing);
       for (final tile in tester.widgetList<ListTile>(find.byType(ListTile))) {
         expect(tile.onTap, isNull);
@@ -521,6 +534,7 @@ void main() {
     expect(find.byType(DigiGymFormBranding), findsNothing);
     expect(find.byType(Image), findsNothing);
     await tester.enterText(find.byType(TextField).first, 'Updated Name');
+    await tester.enterText(find.byType(TextField).at(1), '31');
     final levelDropdown = find.byType(DropdownButtonFormField<String>).first;
     await tester.ensureVisible(levelDropdown);
     await tester.tap(levelDropdown);
@@ -529,6 +543,7 @@ void main() {
     await tester.pumpAndSettle();
     await tapRow(tester, 'SAVE CHANGES');
     expect(api.updateRequest?.name, 'Updated Name');
+    expect(api.updateRequest?.age, 31);
     expect(api.updateRequest?.fitnessLevel, 'Advanced');
     expect(find.text('Updated Name'), findsOneWidget);
     expect(find.text('Advanced'), findsNothing);
@@ -542,8 +557,21 @@ void main() {
       'Updated Name',
     );
     expect(
-      tester.widget<Text>(find.text('Advanced')).style?.color,
-      DigiGymFitnessLevelColors.advanced,
+      tester
+          .widget<ProfileDetailsScreen>(find.byType(ProfileDetailsScreen))
+          .user
+          .age,
+      31,
+    );
+    expect(
+      tester
+          .widget<ProfileDashboardTile>(
+            find.byWidgetPredicate(
+              (w) => w is ProfileDashboardTile && w.id == 'level',
+            ),
+          )
+          .value,
+      'Advanced',
     );
   });
 
@@ -559,28 +587,39 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('three settings open the same artwork route with working back', (
-    tester,
-  ) async {
-    await profile(tester);
-    for (final feature in ['Preferences', 'Notifications', 'Help & Support']) {
-      await tapRow(tester, feature);
-      expect(
-        tester.widget<ComingSoonScreen>(find.byType(ComingSoonScreen)).feature,
-        feature,
-      );
-      final image = tester.widget<Image>(find.byType(Image));
-      expect(
-        (image.image as AssetImage).assetName,
-        ComingSoonScreen.illustrationAsset,
-      );
-      expect(image.fit, BoxFit.contain);
-      expect(find.byType(Text), findsNothing);
-      expect(tester.takeException(), isNull);
+  testWidgets(
+    'settings retain artwork and Getting Started routes with working back',
+    (tester) async {
+      await profile(tester);
+      for (final feature in ['Preferences', 'Notifications']) {
+        await tapRow(tester, feature);
+        expect(
+          tester
+              .widget<ComingSoonScreen>(find.byType(ComingSoonScreen))
+              .feature,
+          feature,
+        );
+        final image = tester.widget<Image>(find.byType(Image));
+        expect(
+          (image.image as AssetImage).assetName,
+          ComingSoonScreen.illustrationAsset,
+        );
+        expect(image.fit, BoxFit.contain);
+        expect(find.byType(Text), findsNothing);
+        expect(tester.takeException(), isNull);
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+      }
+      await tapRow(tester, 'Help & Support');
+      expect(find.byType(GettingStartedScreen), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
-    }
-  });
+      expect(
+        find.byKey(const ValueKey('profile-settings-menu')),
+        findsOneWidget,
+      );
+    },
+  );
 
   testWidgets('logout preserves cancel, async guard and failure recovery', (
     tester,
@@ -697,7 +736,12 @@ void main() {
                   const Offset(36, 36),
             );
             await tester.pumpAndSettle();
-            for (final field in ['Email', 'Body Type']) {
+            for (final field in [
+              platform == TargetPlatform.android
+                  ? 'a.long.account.address@example.com'
+                  : 'Email',
+              'Body Type',
+            ]) {
               await tester.ensureVisible(find.text(field));
               await tester.pumpAndSettle();
             }

@@ -115,6 +115,22 @@ void main() {
       expect(modal, findsOneWidget);
       expect(tester.widget<Text>(streakCount).data, '5');
       expect(find.text('Day streak'), findsOneWidget);
+      expect(
+        find.text('Keep building your workout consistency!'),
+        findsOneWidget,
+      );
+      expect(tester.widget(historyButton), isA<IconButton>());
+      expect(find.text('View Workout History'), findsNothing);
+      expect(find.byKey(const ValueKey('streak-today-status')), findsOneWidget);
+      final flame = popupIcon(Icons.local_fire_department_rounded).first;
+      expect(
+        tester.getCenter(flame).dx,
+        closeTo(tester.getCenter(streakCount).dx, 1),
+      );
+      expect(
+        tester.getBottomLeft(flame).dy,
+        lessThanOrEqualTo(tester.getTopLeft(streakCount).dy),
+      );
       expect(find.text('Workout recorded today!'), findsOneWidget);
       expect(popupIcon(Icons.check_rounded), findsNWidgets(2));
       expect(popupIcon(Icons.remove_rounded), findsNWidgets(5));

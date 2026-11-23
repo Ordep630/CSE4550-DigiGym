@@ -6,6 +6,9 @@ import 'workout_checklist.dart';
 
 enum OverviewHistoryStatus { loading, ready, unavailable }
 
+/// A display state, never a saved completion or a workout percentage.
+enum OverviewWorkoutDay { training, rest, recovery }
+
 enum OverviewWorkoutStatus {
   loading,
   unavailable,
@@ -29,6 +32,7 @@ class DailyOverviewData {
   final double? partialPlanProgress;
   final bool confirmedLegacyLog;
   final WorkoutChecklistProgress? checklist;
+  final OverviewWorkoutDay workoutDay;
 
   const DailyOverviewData._({
     required this.workout,
@@ -40,6 +44,7 @@ class DailyOverviewData {
     required this.partialPlanProgress,
     required this.confirmedLegacyLog,
     required this.checklist,
+    required this.workoutDay,
   });
 
   factory DailyOverviewData.read({
@@ -51,6 +56,7 @@ class DailyOverviewData {
     required int target,
     bool caloriesLoading = false,
     WorkoutChecklistProgress? checklist,
+    AssignedWorkoutDay? assignment,
   }) {
     final status = accountId == null
         ? OverviewHistoryStatus.unavailable
@@ -61,11 +67,23 @@ class DailyOverviewData {
     int? activeDays;
     double? partialPlanProgress;
     var confirmedLegacyLog = false;
-    final local = checklist?.appliesTo(accountId, now) == true
+    final today = workoutLocalDate(now);
+    final reliableAssignment =
+        accountId != null &&
+        assignment?.configured == true &&
+        assignment!.date == today;
+    final supportedChecklist =
+        !reliableAssignment ||
+        (assignment.isWorkout &&
+            assignment.plan != null &&
+            !assignment.plan!.isRecovery &&
+            checklist?.planId == workoutChecklistPlanId(assignment.plan!));
+    final local =
+        supportedChecklist && checklist?.appliesTo(accountId, now) == true
         ? checklist
         : null;
+    var workoutDay = OverviewWorkoutDay.training;
     if (status == OverviewHistoryStatus.ready) {
-      final today = workoutLocalDate(now);
       // Same Sunday–Saturday calendar boundaries as Your Week. Calendar
       // construction (rather than 24-hour arithmetic) also handles DST.
       final weekStart = WorkoutScheduling.weekDates(today).first;
@@ -85,6 +103,18 @@ class DailyOverviewData {
         }
       }
       activeDays = active.length;
+      final savedActivity = todayRows.any(
+        (row) =>
+            row.outcome != WorkoutOutcome.endedWithoutActivity &&
+            row.activityEligible != false,
+      );
+      if (!savedActivity && reliableAssignment) {
+        if (!assignment.isWorkout) {
+          workoutDay = OverviewWorkoutDay.rest;
+        } else if (assignment.plan?.isRecovery == true) {
+          workoutDay = OverviewWorkoutDay.recovery;
+        }
+      }
       if (todayRows.any(
         (r) =>
             r.outcome == WorkoutOutcome.completedAsPlanned &&
@@ -142,6 +172,7 @@ class DailyOverviewData {
       partialPlanProgress: partialPlanProgress,
       confirmedLegacyLog: confirmedLegacyLog,
       checklist: local,
+      workoutDay: workoutDay,
     );
   }
 

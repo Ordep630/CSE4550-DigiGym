@@ -373,6 +373,7 @@ class _ProfilePageState extends State<ProfilePage> {
                           ),
                         ],
                         if (_profile2Enabled &&
+                            widget.user.isDemo &&
                             (widget.user.fitnessGoal.trim().isNotEmpty ||
                                 widget.user.fitnessLevel
                                     .trim()
@@ -677,6 +678,19 @@ class _ProfilePageState extends State<ProfilePage> {
                       second: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
+                          if (_profile2Enabled && !widget.user.isDemo) ...[
+                            Semantics(
+                              header: true,
+                              child: Text(
+                                'Settings',
+                                key: const ValueKey('profile-settings-heading'),
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                          ],
                           _menu(theme),
                           const SizedBox(height: 16),
                           _logoutCard(theme),
