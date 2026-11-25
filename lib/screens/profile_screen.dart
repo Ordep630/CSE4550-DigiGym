@@ -49,6 +49,7 @@ class ProfilePage extends StatefulWidget {
   final DigiGymApi api;
   final WorkoutStartPreference? workoutStartPreference;
   final LocalProfilePersonalization? personalization;
+  final ValueChanged<bool>? onCompactDetailChanged;
 
   const ProfilePage({
     super.key,
@@ -61,6 +62,7 @@ class ProfilePage extends StatefulWidget {
     this.api = digiGymApi,
     this.workoutStartPreference,
     this.personalization,
+    this.onCompactDetailChanged,
   });
 
   @override
@@ -70,13 +72,77 @@ class ProfilePage extends StatefulWidget {
 class _ProfilePageState extends State<ProfilePage> {
   bool isLoggingOut = false;
   var _selected = _ProfileDestination.edit;
+  bool _destinationInitialized = false;
+  _ProfileDestination get _defaultDestination =>
+      Theme.of(context).platform == TargetPlatform.iOS
+      ? _ProfileDestination.details
+      : _ProfileDestination.edit;
   var _passwordSubmitting = false;
   var _editRevision = 0;
   LocalProfilePersonalization? _personalization;
   bool _ownsPersonalization = false;
+  bool _duoDetailOpen = false;
+  bool? _duoWasWide;
+  bool _duoEdited = false;
+  final _duoContentKeys = <_ProfileDestination, GlobalKey>{};
+  final _duoScrolls = <_ProfileDestination, ScrollController>{};
+  LocalHistoryEntry? _duoHistory;
+  bool _removingDuoHistory = false;
+  bool _duoPresentationScheduled = false;
+  bool _duoCompactPresentation = false;
+  bool? _reportedCompactPresentation;
+
+  bool get _isDuo =>
+      !kIsWeb &&
+      Theme.of(context).platform == TargetPlatform.iOS &&
+      DuoLayout.regionsOf(context) != null;
+
+  // Posture changes update presentation, not the route stack or destination.
+  // One local back entry gives the compact page normal Back behavior. It is
+  // removed without closing the detail when the master/detail layout returns.
+  void _syncDuoPresentation(bool compactDetail) {
+    _duoCompactPresentation = compactDetail;
+    if (_duoPresentationScheduled) return;
+    _duoPresentationScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _duoPresentationScheduled = false;
+      if (!mounted) return;
+      if (_duoCompactPresentation && _duoHistory == null) {
+        final route = ModalRoute.of(context);
+        if (route != null) {
+          _duoHistory = LocalHistoryEntry(
+            onRemove: () {
+              _duoHistory = null;
+              if (!_removingDuoHistory && mounted) {
+                FocusScope.of(context).unfocus();
+                setState(() => _duoDetailOpen = false);
+              }
+            },
+          );
+          route.addLocalHistoryEntry(_duoHistory!);
+        }
+      } else if (!_duoCompactPresentation) {
+        _removeDuoHistory();
+      }
+      if (_reportedCompactPresentation != _duoCompactPresentation) {
+        _reportedCompactPresentation = _duoCompactPresentation;
+        widget.onCompactDetailChanged?.call(_duoCompactPresentation);
+      }
+    });
+  }
+
+  void _removeDuoHistory() {
+    _removingDuoHistory = true;
+    _duoHistory?.remove();
+    _duoHistory = null;
+    _removingDuoHistory = false;
+  }
 
   bool get _profile2Enabled =>
-      !kIsWeb && Theme.of(context).platform == TargetPlatform.android;
+      !kIsWeb &&
+      (Theme.of(context).platform == TargetPlatform.android ||
+          (Theme.of(context).platform == TargetPlatform.iOS &&
+              !widget.user.isDemo));
 
   void _localChanged() {
     if (mounted) setState(() {});
@@ -113,11 +179,19 @@ class _ProfilePageState extends State<ProfilePage> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (!_destinationInitialized) {
+      _selected = _defaultDestination;
+      _destinationInitialized = true;
+    }
     _bindPersonalization();
   }
 
   @override
   void dispose() {
+    _removeDuoHistory();
+    for (final scroll in _duoScrolls.values) {
+      scroll.dispose();
+    }
     _releasePersonalization();
     super.dispose();
   }
@@ -133,8 +207,12 @@ class _ProfilePageState extends State<ProfilePage> {
   void didUpdateWidget(ProfilePage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if ((oldWidget.user.accountId ?? oldWidget.user.email) != _account) {
-      _selected = _ProfileDestination.edit;
+      _selected = _defaultDestination;
       _passwordSubmitting = false;
+      _duoDetailOpen = false;
+      _duoWasWide = null;
+      _duoEdited = false;
+      _duoContentKeys.clear();
     }
     _bindPersonalization();
   }
@@ -235,40 +313,58 @@ class _ProfilePageState extends State<ProfilePage> {
 
   void _profileSaved(UserProfile user) {
     widget.onUpdateProfile(user);
-    setState(() => _editRevision++);
+    setState(() {
+      _editRevision++;
+      _duoContentKeys.remove(_ProfileDestination.edit);
+      if (_duoWasWide == false) _duoDetailOpen = false;
+    });
     ScaffoldMessenger.of(context)
         .showSnackBar(const SnackBar(content: Text('Profile updated.')));
   }
 
-  Widget _content(_ProfileDestination destination, {required bool embedded}) {
+  Widget _content(
+    _ProfileDestination destination, {
+    required bool embedded,
+    Key? contentKey,
+    bool coordinated = false,
+  }) {
     final account = _account;
     return switch (destination) {
       _ProfileDestination.details => ProfileDetailsScreen(
+        key: contentKey,
         user: widget.user,
         avatarInitials: widget.avatarInitials,
         personalization: _personalization,
         embedded: embedded,
       ),
       _ProfileDestination.edit => EditProfileScreen(
-        key: ValueKey((account, _editRevision)),
+        key: contentKey ?? ValueKey((account, _editRevision)),
         user: widget.user,
         api: widget.api,
-        onSaved: embedded ? _profileSaved : null,
+        onSaved: embedded || coordinated ? _profileSaved : null,
+        embedded: coordinated ? embedded : null,
       ),
       _ProfileDestination.preferences
           when widget.workoutStartPreference != null =>
         WorkoutPreferencesScreen(
+          key: contentKey,
           preference: widget.workoutStartPreference!,
           personalization: _personalization,
           embedded: embedded,
         ),
-      _ProfileDestination.appearance => AppAppearanceScreen(embedded: embedded),
-      _ProfileDestination.support when _profile2Enabled =>
-        const GettingStartedScreen(),
+      _ProfileDestination.appearance => AppAppearanceScreen(
+        key: contentKey,
+        embedded: embedded,
+      ),
+      _ProfileDestination.support when _profile2Enabled => GettingStartedScreen(
+        key: contentKey,
+        embedded: coordinated && embedded,
+      ),
       _ProfileDestination.password => ChangePasswordScreen(
+        key: contentKey,
         api: widget.api,
         embedded: embedded,
-        onSubmittingChanged: embedded
+        onSubmittingChanged: embedded || coordinated
             ? (submitting) {
                 if (mounted && _account == account) {
                   setState(() => _passwordSubmitting = submitting);
@@ -276,7 +372,11 @@ class _ProfilePageState extends State<ProfilePage> {
               }
             : null,
       ),
-      _ => ComingSoonScreen(feature: destination.label, embedded: embedded),
+      _ => ComingSoonScreen(
+        key: contentKey,
+        feature: destination.label,
+        embedded: embedded,
+      ),
     };
   }
 
@@ -291,6 +391,16 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   void _open(_ProfileDestination destination, {required bool embedded}) {
+    if (_isDuo) {
+      if (_passwordSubmitting) return;
+      FocusScope.of(context).unfocus();
+      setState(() {
+        _selected = destination;
+        _duoDetailOpen = true;
+        if (destination == _ProfileDestination.edit) _duoEdited = true;
+      });
+      return;
+    }
     if (embedded) {
       if (_passwordSubmitting || _selected == destination) return;
       FocusScope.of(context).unfocus();
@@ -511,16 +621,19 @@ class _ProfilePageState extends State<ProfilePage> {
       ),
     );
     final settings = [...account, ...app];
+    final showSections =
+        embedded || (_isDuo && DuoLayout.isOuterDisplay(context));
     return DashboardGlassCard(
       key: const ValueKey('profile-settings-menu'),
       padding: EdgeInsets.zero,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (embedded) section('ACCOUNT'),
+          if (showSections) section('ACCOUNT'),
           for (final (index, destination) in settings.indexed) ...[
             if (index > 0) divider,
-            if (embedded && index == account.length) section('APP & SECURITY'),
+            if (showSections && index == account.length)
+              section('APP & SECURITY'),
             _menuRow(destination, embedded: embedded, selected: selected),
           ],
         ],
@@ -528,7 +641,7 @@ class _ProfilePageState extends State<ProfilePage> {
     );
   }
 
-  Widget _workspace(ThemeData theme) {
+  Widget _workspace(ThemeData theme, {Widget? coordinatedDetail}) {
     final media = MediaQuery.of(context);
     // Keep the home-indicator clearance in the scroll content so the
     // viewports clip at the display edge instead of at the safe-area line.
@@ -547,22 +660,27 @@ class _ProfilePageState extends State<ProfilePage> {
       primary: false,
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: panePadding,
-      child: DashboardGlassCard(
-        padding: const EdgeInsets.all(20),
+      child: _ProfileDetailSurface(
+        plain:
+            Theme.of(context).platform == TargetPlatform.iOS &&
+            destination == _ProfileDestination.details,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Semantics(
-              header: true,
-              child: Text(
-                destination.label,
-                key: const ValueKey('duo-profile-detail-heading'),
-                style: theme.textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w600,
+            if (!(Theme.of(context).platform == TargetPlatform.iOS &&
+                destination == _ProfileDestination.details)) ...[
+              Semantics(
+                header: true,
+                child: Text(
+                  destination.label,
+                  key: const ValueKey('duo-profile-detail-heading'),
+                  style: theme.textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 16),
+              const SizedBox(height: 16),
+            ],
             _content(destination, embedded: true),
           ],
         ),
@@ -601,30 +719,157 @@ class _ProfilePageState extends State<ProfilePage> {
             _logoutCard(theme, embedded: true),
           ],
         ),
-        second: Stack(
-          key: const ValueKey('duo-profile-detail'),
-          fit: StackFit.expand,
-          children: [
-            // Keep a profile draft while browsing settings. The password
-            // form is mounted only when it is the selected detail.
-            Offstage(
-              offstage: !isEditing,
-              child: ExcludeFocus(
-                excluding: !isEditing,
-                child: detail(_ProfileDestination.edit),
-              ),
+        second:
+            coordinatedDetail ??
+            Stack(
+              key: const ValueKey('duo-profile-detail'),
+              fit: StackFit.expand,
+              children: [
+                // Keep a profile draft while browsing settings. The password
+                // form is mounted only when it is the selected detail.
+                Offstage(
+                  offstage: !isEditing,
+                  child: ExcludeFocus(
+                    excluding: !isEditing,
+                    child: detail(_ProfileDestination.edit),
+                  ),
+                ),
+                if (!isEditing) detail(selected),
+              ],
             ),
-            if (!isEditing) detail(selected),
+      ),
+    );
+  }
+
+  Widget _duoPane(_ProfileDestination destination, {required bool wide}) {
+    final content = _content(
+      destination,
+      embedded: wide,
+      coordinated: true,
+      contentKey: _duoContentKeys.putIfAbsent(destination, () => GlobalKey()),
+    );
+    if (!wide) return content;
+    final media = MediaQuery.of(context);
+    final theme = Theme.of(context);
+    return SingleChildScrollView(
+      key: PageStorageKey(('duo-profile-detail', _account, destination)),
+      controller: _duoScrolls.putIfAbsent(
+        destination,
+        () => ScrollController(),
+      ),
+      primary: false,
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      padding: EdgeInsets.only(
+        top: 14,
+        bottom:
+            20 +
+            math.max(media.padding.bottom, media.systemGestureInsets.bottom),
+      ),
+      child: _ProfileDetailSurface(
+        plain: destination == _ProfileDestination.details,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (destination != _ProfileDestination.details) ...[
+              Semantics(
+                header: true,
+                child: Text(
+                  destination.label,
+                  key: const ValueKey('duo-profile-detail-heading'),
+                  style: theme.textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+            ],
+            content,
           ],
         ),
       ),
     );
   }
 
+  Widget _duoDetailStack({required bool wide}) {
+    final selected =
+        !_canChangePassword && _selected == _ProfileDestination.password
+        ? _ProfileDestination.edit
+        : _selected;
+    final visible = wide || _duoDetailOpen;
+    return Stack(
+      key: const ValueKey('duo-profile-detail'),
+      fit: StackFit.expand,
+      children: [
+        if (_duoEdited || (visible && selected == _ProfileDestination.edit))
+          Offstage(
+            offstage: !visible || selected != _ProfileDestination.edit,
+            child: ExcludeFocus(
+              excluding: !visible || selected != _ProfileDestination.edit,
+              child: _duoPane(_ProfileDestination.edit, wide: wide),
+            ),
+          ),
+        if (visible && selected != _ProfileDestination.edit)
+          _duoPane(selected, wide: wide),
+      ],
+    );
+  }
+
+  Widget _duoBuild(BuildContext context) => Theme(
+    data: DigiGymScreenTheme.route(context),
+    child: LayoutBuilder(
+      builder: (context, constraints) {
+        // A stale native posture can arrive one frame before its matching size.
+        // Only use bounded column viewports when the actual width supports them.
+        final wide =
+            DuoLayout.hasExpandedLandscape(context) &&
+            DuoLayout.columns(
+                  context,
+                  constraints.maxWidth - 40,
+                  firstMin: 280,
+                  secondMin: 360,
+                  firstFraction: .38,
+                  allowLargeText: true,
+                ) !=
+                null;
+        if (_duoWasWide != wide) {
+          if (wide) _duoDetailOpen = true;
+          _duoWasWide = wide;
+        }
+        final compactDetail = !wide && _duoDetailOpen;
+        _syncDuoPresentation(compactDetail);
+        return PopScope(
+          canPop: !_passwordSubmitting,
+          child: wide
+              ? _legacyBuild(
+                  context,
+                  expandedOverride: true,
+                  coordinatedDetail: _duoDetailStack(wide: true),
+                )
+              : Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (!compactDetail)
+                      _legacyBuild(context, expandedOverride: false),
+                    _duoDetailStack(wide: false),
+                  ],
+                ),
+        );
+      },
+    ),
+  );
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      _isDuo ? _duoBuild(context) : _legacyBuild(context);
+
+  Widget _legacyBuild(
+    BuildContext context, {
+    bool? expandedOverride,
+    Widget? coordinatedDetail,
+  }) {
     final theme = DigiGymScreenTheme.route(context);
-    final expanded = DuoLayout.hasExpandedLandscape(context);
+    final expanded =
+        expandedOverride ?? DuoLayout.hasExpandedLandscape(context);
     return Theme(
       data: theme,
       child: Scaffold(
@@ -647,7 +892,7 @@ class _ProfilePageState extends State<ProfilePage> {
             top: false,
             bottom: false,
             child: expanded
-                ? _workspace(theme)
+                ? _workspace(theme, coordinatedDetail: coordinatedDetail)
                 : SingleChildScrollView(
                     padding: EdgeInsets.fromLTRB(
                       20,
@@ -701,4 +946,14 @@ class _ProfilePageState extends State<ProfilePage> {
       ),
     );
   }
+}
+
+class _ProfileDetailSurface extends StatelessWidget {
+  final bool plain;
+  final Widget child;
+  const _ProfileDetailSurface({required this.plain, required this.child});
+  @override
+  Widget build(BuildContext context) => plain
+      ? Padding(padding: const EdgeInsets.all(20), child: child)
+      : DashboardGlassCard(padding: const EdgeInsets.all(20), child: child);
 }

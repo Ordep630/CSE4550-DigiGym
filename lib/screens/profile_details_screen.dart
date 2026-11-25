@@ -12,6 +12,7 @@ import '../widgets/dashboard_glass_card.dart';
 import '../widgets/profile_components.dart';
 import '../widgets/profile_information.dart';
 import '../widgets/profile_fitness_dashboard.dart';
+import '../widgets/duo_layout.dart';
 
 /// Reads the same profile supplied by HomeScreen, without copying or persisting it.
 class ProfileDetailsScreen extends StatelessWidget {
@@ -35,17 +36,30 @@ class ProfileDetailsScreen extends StatelessWidget {
     final dashboard =
         !kIsWeb &&
         !user.isDemo &&
-        Theme.of(context).platform == TargetPlatform.android;
+        (Theme.of(context).platform == TargetPlatform.android ||
+            Theme.of(context).platform == TargetPlatform.iOS);
     if (dashboard) {
       final media = MediaQuery.of(context);
-      // The destination scaffold already consumes padding.bottom in SafeArea.
-      // Add only any uncovered gesture inset, plus comfortable scroll clearance.
-      final bottomClearance =
-          32.0 +
-          math.max(
-            0.0,
-            media.systemGestureInsets.bottom - media.padding.bottom,
-          );
+      final foldedDuo =
+          Theme.of(context).platform == TargetPlatform.iOS &&
+          DuoLayout.isOuterDisplay(context);
+      // Folded Duo reserves its safe inset inside the scroll content so the
+      // viewport reaches the display edge. Other destinations keep their
+      // existing outer SafeArea and only add uncovered gesture clearance.
+      final bottomClearance = foldedDuo
+          ? 24.0 +
+                math.max(
+                  media.viewPadding.bottom,
+                  math.max(
+                    media.padding.bottom,
+                    media.systemGestureInsets.bottom,
+                  ),
+                )
+          : 32.0 +
+                math.max(
+                  0.0,
+                  media.systemGestureInsets.bottom - media.padding.bottom,
+                );
       final local = personalization?.accountId == user.accountId
           ? personalization
           : null;
@@ -60,7 +74,12 @@ class ProfileDetailsScreen extends StatelessWidget {
         showEmail: local?.showEmail ?? true,
         emailPreferenceReady: local?.ready ?? true,
         preferHorizontalHeader: embedded,
-        onEditPhoto: local == null
+        groupedLists: Theme.of(context).platform == TargetPlatform.iOS,
+        showIdentity:
+            !embedded || Theme.of(context).platform != TargetPlatform.iOS,
+        showAvatar: !foldedDuo,
+        onEditPhoto:
+            local == null || Theme.of(context).platform == TargetPlatform.iOS
             ? null
             : () => Navigator.of(context).push<void>(
                 MaterialPageRoute(
@@ -82,6 +101,9 @@ class ProfileDetailsScreen extends StatelessWidget {
       }
       return ProfileDestinationScaffold(
         title: 'Profile Details',
+        // Keep the viewport at the display edge. Reserve the bottom inset in
+        // scroll content, rather than clipping the viewport above a fixed band.
+        useBottomSafeArea: !foldedDuo,
         child: SingleChildScrollView(
           key: const PageStorageKey('profile-details-dashboard-scroll'),
           padding: EdgeInsets.fromLTRB(20, 20, 20, bottomClearance),
@@ -161,20 +183,21 @@ class ProfileDetailsScreen extends StatelessWidget {
                       ? null
                       : MemoryImage(local.avatarBytes!),
                 ),
-                TextButton.icon(
-                  key: const ValueKey('edit-profile-picture'),
-                  onPressed: () => Navigator.of(context).push<void>(
-                    MaterialPageRoute(
-                      builder: (_) => ProfilePictureScreen(
-                        personalization: local,
-                        name: user.name,
-                        initials: avatarInitials,
+                if (Theme.of(context).platform != TargetPlatform.iOS)
+                  TextButton.icon(
+                    key: const ValueKey('edit-profile-picture'),
+                    onPressed: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => ProfilePictureScreen(
+                          personalization: local,
+                          name: user.name,
+                          initials: avatarInitials,
+                        ),
                       ),
                     ),
+                    icon: const Icon(Icons.edit_outlined),
+                    label: const Text('Edit Photo'),
                   ),
-                  icon: const Icon(Icons.edit_outlined),
-                  label: const Text('Edit Photo'),
-                ),
               ],
             ),
           )

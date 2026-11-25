@@ -57,6 +57,7 @@ class DailyOverviewData {
     bool caloriesLoading = false,
     WorkoutChecklistProgress? checklist,
     AssignedWorkoutDay? assignment,
+    bool preferLocalSetProgress = false,
   }) {
     final status = accountId == null
         ? OverviewHistoryStatus.unavailable
@@ -79,7 +80,13 @@ class DailyOverviewData {
             !assignment.plan!.isRecovery &&
             checklist?.planId == workoutChecklistPlanId(assignment.plan!));
     final local =
-        supportedChecklist && checklist?.appliesTo(accountId, now) == true
+        supportedChecklist &&
+            checklist?.appliesTo(
+                  accountId,
+                  now,
+                  allowEmpty: preferLocalSetProgress && reliableAssignment,
+                ) ==
+                true
         ? checklist
         : null;
     var workoutDay = OverviewWorkoutDay.training;
@@ -154,12 +161,14 @@ class DailyOverviewData {
       }
     }
     // Never add local marks to a saved percentage or to a different plan.
+    // The iOS set-progress view can show current marks (including zero) while
+    // saved partial sessions stay unchanged in History. Recorded completion wins.
     // A local checklist remains usable when history is unavailable, without
     // contributing a saved date to weekly or monthly activity.
     if (local != null &&
         !confirmedLegacyLog &&
         workout != OverviewWorkoutStatus.completed &&
-        partialPlanProgress == null) {
+        (preferLocalSetProgress || partialPlanProgress == null)) {
       workout = OverviewWorkoutStatus.marked;
     }
     return DailyOverviewData._(

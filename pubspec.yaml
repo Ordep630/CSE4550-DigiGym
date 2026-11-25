@@ -87,6 +87,8 @@ flutter:
     - assets/branding/digigym_stacked_light_form.png
     - assets/branding/digigym_horizontal_dark.png
     - assets/branding/digigym_horizontal_light.png
+    - assets/branding/digigym_wordmark_light.png
+    - assets/branding/digigym_wordmark_dark.png
     - assets/images/digigym_coming_soon.png
     - assets/icons/biceps_flexed.png
     - assets/icons/LUCIDE-LICENSE.txt

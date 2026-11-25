@@ -220,7 +220,15 @@ class ProfilePhotoPicker {
              imageQuality: 90,
              requestFullMetadata: false,
            )),
-       _recover = recover ?? ImagePicker().retrieveLostData;
+       _recover =
+           recover ??
+           (() async {
+             // Only Android can lose a picker result when its activity is killed.
+             if (defaultTargetPlatform != TargetPlatform.android) {
+               return LostDataResponse.empty();
+             }
+             return ImagePicker().retrieveLostData();
+           });
 
   Future<Uint8List?> choose() async {
     await _storage.set(pendingOwnerKey, ownerKey);

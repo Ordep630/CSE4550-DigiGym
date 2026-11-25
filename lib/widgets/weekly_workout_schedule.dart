@@ -24,7 +24,9 @@ class WeeklyWorkoutSchedule extends StatefulWidget {
   final Key actionKey;
   final bool showAction;
   final TextStyle? titleStyle;
+  final TextStyle? actionStyle;
   final bool integratedHeader;
+  final DateTime? selectedDate;
 
   /// Optional content-card treatment; Home retains the default glass material.
   final Widget Function(Widget child, EdgeInsetsGeometry padding)? cardBuilder;
@@ -44,7 +46,9 @@ class WeeklyWorkoutSchedule extends StatefulWidget {
     this.actionKey = const ValueKey('dashboard-week-see-all'),
     this.showAction = true,
     this.titleStyle,
+    this.actionStyle,
     this.integratedHeader = false,
+    this.selectedDate,
     this.cardBuilder,
   });
 
@@ -210,7 +214,9 @@ class _WeeklyWorkoutScheduleState extends State<WeeklyWorkoutSchedule>
               foregroundColor: widget.seeAllColor ?? theme.colorScheme.primary,
               disabledForegroundColor:
                   widget.seeAllColor ?? theme.colorScheme.primary,
-              textStyle: theme.textTheme.bodySmall?.copyWith(fontSize: 12),
+              textStyle:
+                  widget.actionStyle ??
+                  theme.textTheme.bodySmall?.copyWith(fontSize: 12),
             ),
             child: Text(widget.actionLabel),
           ),
@@ -230,6 +236,7 @@ class _WeeklyWorkoutScheduleState extends State<WeeklyWorkoutSchedule>
             label: _labels[i],
             name: _names[i],
             isToday: date == _today,
+            isSelected: date == (widget.selectedDate ?? _today),
             currentDayColor: widget.currentDayColor,
             scheduledColor: widget.scheduledColor,
             onTap: widget.onDaySelected == null
@@ -276,6 +283,7 @@ class _DayColumn extends StatelessWidget {
   final String label;
   final String name;
   final bool isToday;
+  final bool isSelected;
   final Color? currentDayColor;
   final Color? scheduledColor;
   final VoidCallback? onTap;
@@ -286,6 +294,7 @@ class _DayColumn extends StatelessWidget {
     required this.label,
     required this.name,
     required this.isToday,
+    required this.isSelected,
     this.currentDayColor,
     this.scheduledColor,
     this.onTap,
@@ -321,7 +330,7 @@ class _DayColumn extends StatelessWidget {
     return Semantics(
       label:
           '$name, $date${isToday ? ', Today' : ''}, $state${day.isCompleted ? ', Completed Workout' : ''}',
-      selected: isToday,
+      selected: isSelected,
       button: onTap == null ? null : true,
       onTap: onTap,
       excludeSemantics: true,
@@ -343,13 +352,15 @@ class _DayColumn extends StatelessWidget {
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       fontSize: 13,
                       height: 1.2,
-                      fontWeight: isToday ? FontWeight.w600 : FontWeight.w400,
-                      color: isToday
+                      fontWeight: isSelected
+                          ? FontWeight.w600
+                          : FontWeight.w400,
+                      color: isSelected
                           ? DigiGymSurfaces.of(context).accent
                           : theme.brightness == Brightness.light
                           ? colors.onSurface
                           : colors.onSurfaceVariant,
-                      shadows: isToday
+                      shadows: isSelected
                           ? [
                               Shadow(
                                 color: DigiGymSurfaces.of(context).accent
@@ -374,7 +385,7 @@ class _DayColumn extends StatelessWidget {
                 height: size,
                 decoration: WeeklyWorkoutSchedule.dayBadgeDecoration(
                   context,
-                  selected: isToday,
+                  selected: isSelected,
                   currentDayColor: currentDayColor,
                   tintSelectedFill: true,
                 ),

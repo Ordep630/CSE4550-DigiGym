@@ -140,7 +140,7 @@ void main() {
         final api = _HistoryApi()..history.addAll(rows());
         final original = api.history.map((r) => r.toJson()).toList();
         final session = await history(tester, api, dark: dark);
-        expect(find.text('Workout History (5)'), findsOneWidget);
+        expect(find.text('Workout History'), findsOneWidget);
         final names = tester
             .widgetList<ListTile>(find.byType(ListTile))
             .map((tile) => (tile.title as Text).data)
@@ -161,14 +161,15 @@ void main() {
         expect(find.textContaining('Partial workout'), findsOneWidget);
         expect(find.textContaining('Completed as planned'), findsOneWidget);
         await pick(tester, DateTime(2026, 11, 22));
-        expect(find.text('Workout History (5)'), findsOneWidget);
+        expect(find.text('Workout History'), findsOneWidget);
         expect(find.byType(ListTile), findsNWidgets(3));
         expect(find.textContaining('3 of 5'), findsOneWidget);
         expect(find.text('Nov 21 session'), findsNothing);
         await tap(tester, find.text('Nov 22 early'));
         expect(find.text('Active time: 02:20'), findsOneWidget);
-        await tester.pageBack();
+        Navigator.of(tester.element(find.byType(BottomSheet))).pop();
         await tester.pumpAndSettle();
+        expect(find.byType(BottomSheet), findsNothing);
         await pick(tester, DateTime(2026, 11, 19));
         expect(find.text('No workouts recorded on this day.'), findsOneWidget);
         expect(key('clear-workout-history-filter'), findsOneWidget);
@@ -427,7 +428,7 @@ void main() {
       await tester.pumpAndSettle();
       await tap(tester, key('monthly-workout-history'));
       expect(find.byType(WorkoutHistoryScreen), findsOneWidget);
-      expect(find.text('Workout History (5)'), findsOneWidget);
+      expect(find.text('Workout History'), findsOneWidget);
       expect(key('workout-history-filter-summary'), findsNothing);
       expect(api.deleted, isNull);
       expect(api.completionCalls, 0);

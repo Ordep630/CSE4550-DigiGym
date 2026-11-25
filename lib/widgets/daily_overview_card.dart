@@ -12,6 +12,11 @@ import 'soft_glow_icon.dart';
 
 class DailyOverviewCard extends StatelessWidget {
   final DailyOverviewData data;
+  final bool stacked;
+  final TextStyle? headingStyle;
+  final bool alignLegendToBottom;
+  final double ringSpace;
+  final double ringStrokeIncrease;
   final VoidCallback? onWorkout;
   final VoidCallback? onCalories;
   final VoidCallback? onConsistency;
@@ -19,6 +24,11 @@ class DailyOverviewCard extends StatelessWidget {
   const DailyOverviewCard({
     super.key,
     required this.data,
+    this.stacked = false,
+    this.headingStyle,
+    this.alignLegendToBottom = false,
+    this.ringSpace = 0,
+    this.ringStrokeIncrease = 0,
     this.onWorkout,
     this.onCalories,
     this.onConsistency,
@@ -63,7 +73,6 @@ class DailyOverviewCard extends StatelessWidget {
       required Color color,
       required VoidCallback? onTap,
       bool flame = false,
-      bool subdued = false,
     }) => DashboardCardAction(
       key: ValueKey(key),
       label:
@@ -73,33 +82,26 @@ class DailyOverviewCard extends StatelessWidget {
         constraints: const BoxConstraints(minHeight: 48),
         child: Row(
           children: [
-            if (subdued)
-              SizedBox.square(
-                dimension: 32,
-                child: Icon(icon, size: 32 * .64, color: color),
-              )
-            else
-              SoftGlowIcon(
-                icon: icon,
-                color: color,
-                solid: flame && light,
-                lightShadow: flame
-                    ? Shadow(
-                        color: color.withValues(
-                          alpha: DigiGymDashboardTheme
-                              .calorieFlameLightShadow
-                              .color
-                              .a,
-                        ),
-                        offset: DigiGymDashboardTheme
+            SoftGlowIcon(
+              icon: icon,
+              color: color,
+              solid: flame && light,
+              lightShadow: flame
+                  ? Shadow(
+                      color: color.withValues(
+                        alpha: DigiGymDashboardTheme
                             .calorieFlameLightShadow
-                            .offset,
-                        blurRadius: DigiGymDashboardTheme
-                            .calorieFlameLightShadow
-                            .blurRadius,
-                      )
-                    : null,
-              ),
+                            .color
+                            .a,
+                      ),
+                      offset:
+                          DigiGymDashboardTheme.calorieFlameLightShadow.offset,
+                      blurRadius: DigiGymDashboardTheme
+                          .calorieFlameLightShadow
+                          .blurRadius,
+                    )
+                  : null,
+            ),
             const SizedBox(width: 9),
             Expanded(
               child: Padding(
@@ -137,70 +139,98 @@ class DailyOverviewCard extends StatelessWidget {
       key: const ValueKey('daily-overview-card'),
       variant: DashboardGlassVariant.pearl,
       padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final diameter = math.min(162.0, constraints.maxWidth * .43);
-              return Row(
-                children: [
-                  DashboardCardAction(
-                    key: const ValueKey('dashboard-progress-action'),
-                    label: neutral
-                        ? '$workoutTitle: $workoutLabel. Scheduled status, no workout completion credit. Open Workout'
-                        : 'Recorded workout: ${data.workoutLabel}. Open Workout',
-                    onTap: onWorkout,
-                    child: DailyOverviewRings(
-                      data: data,
-                      diameter: diameter,
-                      workoutColor: workoutColor,
-                      calorieColor: calorieColor,
-                      consistencyColor: blue,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        metric(
-                          key: 'dashboard-workout-action',
-                          title: workoutTitle,
-                          value: workoutLabel,
-                          icon: neutral
-                              ? Icons.bedtime_outlined
-                              : Icons.fitness_center,
-                          color: workoutColor,
-                          subdued: neutral,
-                          onTap: onWorkout,
-                        ),
-                        metric(
-                          key: 'dashboard-calories-action',
-                          title: 'Calories',
-                          value: calorieLabel,
-                          icon: Icons.local_fire_department,
-                          color: calorieColor,
-                          onTap: onCalories,
-                          flame: true,
-                        ),
-                        metric(
-                          key: 'dashboard-consistency-action',
-                          title: 'Consistency',
-                          value: data.consistencyLabel,
-                          icon: Icons.event_available_outlined,
-                          color: blue,
-                          onTap: onConsistency,
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              );
-            },
-          ),
-        ],
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final bounded = stacked && constraints.hasBoundedHeight;
+          final diameter = stacked
+              ? math.min(
+                  bounded
+                      ? math.max(168.0, constraints.maxHeight - 213 + ringSpace)
+                      : 240.0,
+                  constraints.maxWidth,
+                )
+              : math.min(162.0, constraints.maxWidth * .43);
+          final progress = DashboardCardAction(
+            key: const ValueKey('dashboard-progress-action'),
+            label: neutral
+                ? '$workoutTitle: $workoutLabel. Scheduled status, no workout completion credit. Open Workout'
+                : data.workout == OverviewWorkoutStatus.marked
+                ? 'Local set progress: ${data.workoutLabel}. Open Workout'
+                : 'Recorded workout: ${data.workoutLabel}. Open Workout',
+            onTap: onWorkout,
+            child: DailyOverviewRings(
+              data: data,
+              diameter: diameter,
+              workoutColor: workoutColor,
+              calorieColor: calorieColor,
+              consistencyColor: blue,
+              strokeIncrease: ringStrokeIncrease,
+            ),
+          );
+          final legend = Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              metric(
+                key: 'dashboard-workout-action',
+                title: workoutTitle,
+                value: workoutLabel,
+                icon: neutral ? Icons.bedtime_outlined : Icons.fitness_center,
+                color: workoutColor,
+                onTap: onWorkout,
+              ),
+              metric(
+                key: 'dashboard-calories-action',
+                title: 'Calories',
+                value: calorieLabel,
+                icon: Icons.local_fire_department,
+                color: calorieColor,
+                onTap: onCalories,
+                flame: true,
+              ),
+              metric(
+                key: 'dashboard-consistency-action',
+                title: 'Consistency',
+                value: data.consistencyLabel,
+                icon: Icons.event_available_outlined,
+                color: blue,
+                onTap: onConsistency,
+              ),
+            ],
+          );
+          if (stacked) {
+            return Column(
+              key: const ValueKey('daily-overview-stacked'),
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  "Today's Progress",
+                  style:
+                      headingStyle ??
+                      theme.textTheme.titleMedium?.copyWith(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                ),
+                SizedBox(height: bounded ? 10 : 18),
+                Center(child: progress),
+                Padding(
+                  padding: EdgeInsets.symmetric(vertical: bounded ? 10 : 16),
+                  child: const Divider(height: 1),
+                ),
+                if (bounded && alignLegendToBottom) const Spacer(),
+                legend,
+              ],
+            );
+          }
+          return Row(
+            children: [
+              progress,
+              const SizedBox(width: 12),
+              Expanded(child: legend),
+            ],
+          );
+        },
       ),
     );
   }
@@ -216,6 +246,7 @@ class DailyOverviewRings extends StatelessWidget {
   final Color workoutColor;
   final Color calorieColor;
   final Color consistencyColor;
+  final double strokeIncrease;
 
   const DailyOverviewRings({
     super.key,
@@ -224,13 +255,14 @@ class DailyOverviewRings extends StatelessWidget {
     required this.workoutColor,
     required this.calorieColor,
     required this.consistencyColor,
+    this.strokeIncrease = 0,
   });
 
   @override
   Widget build(BuildContext context) {
     // Keep the same footprint. Scale strokes down on narrow phones so the
     // innermost ring retains an empty center while all radial gaps stay 3.5px.
-    final stroke = math.min(strokeWidth, diameter * .1);
+    final stroke = math.min(strokeWidth + strokeIncrease, diameter * .1);
     final dark = Theme.of(context).brightness == Brightness.dark;
     final trackOpacity = dark ? .182 : .112;
     return ExcludeSemantics(

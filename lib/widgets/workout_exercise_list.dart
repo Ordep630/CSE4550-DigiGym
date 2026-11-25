@@ -8,10 +8,11 @@ import '../models/workout_record_details.dart';
 import '../models/daily_overview.dart';
 import '../services/workout_checklist_controller.dart';
 import '../theme/digigym_dashboard_theme.dart';
-import 'meal_nutrition_summary.dart';
+import 'workout_metric_chips.dart';
 
 import '../models/workout_plan.dart';
 import 'workout_glass_card.dart';
+import 'workout_confirmation_dialog.dart';
 
 /// Shared read-only prescriptions. Expanding instructions records no work.
 class _ReadOnlyExerciseList extends StatelessWidget {
@@ -94,6 +95,7 @@ class WorkoutExerciseList extends StatefulWidget {
   final WorkoutChecklistController? checklist;
   final ValueListenable<List<CompletedWorkout>>? history;
   final bool prescriptionChips;
+  final bool concise;
   final bool Function()? canRecord;
   const WorkoutExerciseList({
     super.key,
@@ -102,6 +104,7 @@ class WorkoutExerciseList extends StatefulWidget {
     this.checklist,
     this.history,
     this.prescriptionChips = false,
+    this.concise = false,
     this.canRecord,
   });
   @override
@@ -110,6 +113,7 @@ class WorkoutExerciseList extends StatefulWidget {
 
 class _WorkoutExerciseListState extends State<WorkoutExerciseList> {
   final _expanded = <int>{};
+  bool _reopening = false;
   @override
   void didUpdateWidget(WorkoutExerciseList oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -123,26 +127,40 @@ class _WorkoutExerciseListState extends State<WorkoutExerciseList> {
   @override
   Widget build(BuildContext context) {
     final checklist = widget.checklist;
-    if (checklist == null || widget.plan.isRecovery) {
+    if ((!widget.prescriptionChips ||
+            Theme.of(context).platform != TargetPlatform.iOS) &&
+        (checklist == null || widget.plan.isRecovery)) {
       return _ReadOnlyExerciseList(
         plan: widget.plan,
         limit: widget.limit,
         prescriptionChips: widget.prescriptionChips,
       );
     }
+    if (checklist == null || widget.plan.isRecovery) {
+      return _buildList(context, null);
+    }
     return ListenableBuilder(
       listenable: Listenable.merge([checklist, ?widget.history]),
-      builder: (context, _) {
-        final plan = widget.plan;
-        final theme = Theme.of(context);
-        final green = DigiGymActionColors.of(context);
-        final progress = checklist.progressFor(plan);
-        final count = widget.limit == null
-            ? plan.exercises.length
-            : widget.limit!.clamp(0, plan.exercises.length);
-        final allExpanded = count > 0 && _expanded.length == count;
-        final logged =
-            widget.history?.value.any(
+      builder: (context, _) => _buildList(context, checklist),
+    );
+  }
+
+  Widget _buildList(
+    BuildContext context,
+    WorkoutChecklistController? checklist,
+  ) {
+    final plan = widget.plan;
+    final theme = Theme.of(context);
+    final green = DigiGymActionColors.of(context);
+    final progress = checklist?.progressFor(plan);
+    final count = widget.limit == null
+        ? plan.exercises.length
+        : widget.limit!.clamp(0, plan.exercises.length);
+    final allExpanded =
+        count > 0 && List.generate(count, (i) => i).every(_expanded.contains);
+    final logged =
+        checklist != null &&
+        (widget.history?.value.any(
               (row) =>
                   row.authUserId.toString() == checklist.accountId &&
                   (row.id ?? 0) > 0 &&
@@ -150,194 +168,229 @@ class _WorkoutExerciseListState extends State<WorkoutExerciseList> {
                   row.workoutName == plan.title &&
                   DailyOverviewData.isLegacyLog(row),
             ) ??
-            false;
-        Widget circles(int exercise) => Wrap(
-          alignment: WrapAlignment.end,
-          children: [
-            for (var set = 0; set < checklistSetCount(plan, exercise); set++)
-              _SetCircle(
-                key: ValueKey('checklist-set-$exercise-$set'),
-                label: '${plan.exercises[exercise].name}, set ${set + 1}',
-                checked: checklist.isChecked(plan, exercise, set),
-                enabled: checklist.ready && (widget.canRecord?.call() ?? true),
-                onTap: () {
-                  if (widget.canRecord?.call() ?? true) {
-                    checklist.toggle(plan, exercise, set);
+            false);
+    Widget circles(int exercise) => Wrap(
+      alignment: WrapAlignment.end,
+      children: [
+        for (var set = 0; set < checklistSetCount(plan, exercise); set++)
+          _SetCircle(
+            key: ValueKey('checklist-set-$exercise-$set'),
+            label: '${plan.exercises[exercise].name}, set ${set + 1}',
+            checked: checklist!.isChecked(plan, exercise, set),
+            enabled:
+                checklist.ready &&
+                !checklist.saving &&
+                !_reopening &&
+                (widget.canRecord?.call() ?? true) &&
+                !(Theme.of(context).platform == TargetPlatform.iOS &&
+                    checklist.isLocallyCompleted(plan) &&
+                    progress!.fraction < 1),
+            onTap: () async {
+              if (!(widget.canRecord?.call() ?? true)) return;
+              if (Theme.of(context).platform == TargetPlatform.iOS &&
+                  checklist.isLocallyCompleted(plan) &&
+                  checklist.isChecked(plan, exercise, set)) {
+                setState(() => _reopening = true);
+                try {
+                  if (!await confirmReopenWorkout(context) ||
+                      !mounted ||
+                      !(widget.canRecord?.call() ?? true)) {
+                    return;
                   }
-                },
+                  await checklist.reopenCustom(
+                    plan,
+                    date: checklist.today,
+                    canComplete: () =>
+                        mounted && (widget.canRecord?.call() ?? true),
+                    exercise: exercise,
+                    set: set,
+                  );
+                } finally {
+                  if (mounted) setState(() => _reopening = false);
+                }
+              } else {
+                await checklist.toggle(plan, exercise, set);
+              }
+            },
+          ),
+      ],
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                checklist == null
+                    ? ''
+                    : checklist.loading
+                    ? 'Loading checkmarks…'
+                    : progress!.label,
+                key: const ValueKey('workout-checklist-count'),
+                style: theme.textTheme.bodySmall,
+              ),
+            ),
+            if (count > 0)
+              TextButton.icon(
+                key: const ValueKey('workout-expand-all'),
+                onPressed: count == 0
+                    ? null
+                    : () => setState(() {
+                        _expanded.clear();
+                        if (!allExpanded) {
+                          _expanded.addAll(List.generate(count, (i) => i));
+                        }
+                      }),
+                icon: Icon(
+                  allExpanded ? Icons.unfold_less : Icons.unfold_more,
+                  size: 18,
+                ),
+                label: Text(allExpanded ? 'Collapse All' : 'Expand All'),
+                style: TextButton.styleFrom(
+                  foregroundColor: green,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  visualDensity: VisualDensity.compact,
+                ),
               ),
           ],
-        );
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
+        ),
+        if (checklist != null && !widget.concise)
+          Text(
+            logged
+                ? 'Workout logged · local marks kept for reference.'
+                : 'On this device · save the workout separately.',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        if (checklist?.error != null)
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  checklist!.error!,
+                  style: theme.textTheme.bodySmall,
+                ),
+              ),
+              TextButton(
+                onPressed: () => checklist.refreshDate(retry: true),
+                child: const Text('Retry'),
+              ),
+            ],
+          ),
+        const SizedBox(height: 8),
+        for (var i = 0; i < count; i++)
+          WorkoutGlassCard(
+            key: ValueKey('checklist-exercise-$i'),
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(
-                  child: Text(
-                    checklist.loading ? 'Loading checkmarks…' : progress.label,
-                    key: const ValueKey('workout-checklist-count'),
-                    style: theme.textTheme.bodySmall,
-                  ),
-                ),
-                TextButton.icon(
-                  key: const ValueKey('workout-expand-all'),
-                  onPressed: count == 0
-                      ? null
-                      : () => setState(() {
-                          _expanded.clear();
-                          if (!allExpanded) {
-                            _expanded.addAll(List.generate(count, (i) => i));
-                          }
-                        }),
-                  icon: Icon(
-                    allExpanded ? Icons.unfold_less : Icons.unfold_more,
-                    size: 18,
-                  ),
-                  label: Text(allExpanded ? 'Collapse All' : 'Expand All'),
-                  style: TextButton.styleFrom(
-                    foregroundColor: green,
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    visualDensity: VisualDensity.compact,
-                  ),
-                ),
-              ],
-            ),
-            Text(
-              logged
-                  ? 'Workout logged · local marks kept for reference.'
-                  : 'On this device · save the workout separately.',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-            if (checklist.error != null)
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      checklist.error!,
-                      style: theme.textTheme.bodySmall,
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () => checklist.refreshDate(retry: true),
-                    child: const Text('Retry'),
-                  ),
-                ],
-              ),
-            const SizedBox(height: 8),
-            for (var i = 0; i < count; i++)
-              WorkoutGlassCard(
-                key: ValueKey('checklist-exercise-$i'),
-                margin: const EdgeInsets.only(bottom: 12),
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                Row(
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: InkWell(
-                            onTap: () => setState(
-                              () => _expanded.contains(i)
-                                  ? _expanded.remove(i)
-                                  : _expanded.add(i),
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 10),
-                              child: Text(
-                                plan.exercises[i].name,
-                                style: theme.textTheme.titleMedium?.copyWith(
-                                  fontWeight: FontWeight.w600,
-                                  color: _expanded.contains(i)
-                                      ? green
-                                      : theme.colorScheme.onSurface,
-                                ),
-                              ),
+                    Expanded(
+                      child: InkWell(
+                        onTap: () => setState(
+                          () => _expanded.contains(i)
+                              ? _expanded.remove(i)
+                              : _expanded.add(i),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          child: Text(
+                            plan.exercises[i].name,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
+                              color: _expanded.contains(i)
+                                  ? green
+                                  : theme.colorScheme.onSurface,
                             ),
                           ),
                         ),
-                        IconButton(
-                          key: ValueKey('checklist-expand-$i'),
-                          tooltip: _expanded.contains(i)
-                              ? 'Collapse ${plan.exercises[i].name}'
-                              : 'Expand ${plan.exercises[i].name}',
-                          onPressed: () => setState(
-                            () => _expanded.contains(i)
-                                ? _expanded.remove(i)
-                                : _expanded.add(i),
+                      ),
+                    ),
+                    IconButton(
+                      key: ValueKey('checklist-expand-$i'),
+                      tooltip: _expanded.contains(i)
+                          ? 'Collapse ${plan.exercises[i].name}'
+                          : 'Expand ${plan.exercises[i].name}',
+                      onPressed: () => setState(
+                        () => _expanded.contains(i)
+                            ? _expanded.remove(i)
+                            : _expanded.add(i),
+                      ),
+                      icon: Icon(
+                        _expanded.contains(i)
+                            ? Icons.expand_less
+                            : Icons.expand_more,
+                        color: _expanded.contains(i)
+                            ? green
+                            : theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final chips = _PrescriptionChips(plan: plan, exercise: i);
+                    if (checklist == null) return chips;
+                    if (constraints.maxWidth >= 344 &&
+                        checklistSetCount(plan, i) <= 3) {
+                      return Row(
+                        children: [
+                          Expanded(child: chips),
+                          const SizedBox(width: 8),
+                          circles(i),
+                        ],
+                      );
+                    }
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        chips,
+                        const SizedBox(height: 6),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: circles(i),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+                if (_expanded.contains(i))
+                  Padding(
+                    key: ValueKey('checklist-instructions-$i'),
+                    padding: const EdgeInsets.only(top: 12, bottom: 4),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (plan.exercises[i].description
+                            .trim()
+                            .isNotEmpty) ...[
+                          Text(
+                            'How to perform',
+                            style: theme.textTheme.labelLarge,
                           ),
-                          icon: Icon(
-                            _expanded.contains(i)
-                                ? Icons.expand_less
-                                : Icons.expand_more,
-                            color: _expanded.contains(i)
-                                ? green
-                                : theme.colorScheme.onSurfaceVariant,
+                          const SizedBox(height: 8),
+                          Text(plan.exercises[i].description),
+                          const SizedBox(height: 10),
+                        ],
+                        Text(
+                          'Estimated work and set rests: ${(plan.exercises[i].estimatedSeconds / 60).ceil()} min. '
+                          '${plan.exercises[i].restSeconds} seconds rest between sets.',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
                           ),
                         ),
                       ],
                     ),
-                    LayoutBuilder(
-                      builder: (context, constraints) {
-                        final chips = _PrescriptionChips(
-                          plan: plan,
-                          exercise: i,
-                        );
-                        if (constraints.maxWidth >= 344 &&
-                            checklistSetCount(plan, i) <= 3) {
-                          return Row(
-                            children: [
-                              Expanded(child: chips),
-                              const SizedBox(width: 8),
-                              circles(i),
-                            ],
-                          );
-                        }
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            chips,
-                            const SizedBox(height: 6),
-                            Align(
-                              alignment: Alignment.centerRight,
-                              child: circles(i),
-                            ),
-                          ],
-                        );
-                      },
-                    ),
-                    if (_expanded.contains(i))
-                      Padding(
-                        key: ValueKey('checklist-instructions-$i'),
-                        padding: const EdgeInsets.only(top: 12, bottom: 4),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'How to perform',
-                              style: theme.textTheme.labelLarge,
-                            ),
-                            const SizedBox(height: 8),
-                            Text(plan.exercises[i].description),
-                            const SizedBox(height: 10),
-                            Text(
-                              'Estimated work and set rests: ${(plan.exercises[i].estimatedSeconds / 60).ceil()} min. '
-                              '${plan.exercises[i].restSeconds} seconds rest between sets.',
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-          ],
-        );
-      },
+                  ),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }
@@ -348,24 +401,8 @@ class _PrescriptionChips extends StatelessWidget {
   final int exercise;
   const _PrescriptionChips({required this.plan, required this.exercise});
   @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: 7,
-    runSpacing: 6,
-    children: [
-      MealMacroChip(
-        label: 'Sets',
-        value: '${plan.exercises[exercise].setCount}',
-        valueWeight: FontWeight.w600,
-      ),
-      MealMacroChip(
-        label: plan.exercises[exercise].secondsPerSet == null
-            ? 'Reps'
-            : 'Duration',
-        value: checklistTarget(plan.exercises[exercise]),
-        valueWeight: FontWeight.w600,
-      ),
-    ],
-  );
+  Widget build(BuildContext context) =>
+      WorkoutMetricChips(exercise: plan.exercises[exercise]);
 }
 
 class _SetCircle extends StatelessWidget {

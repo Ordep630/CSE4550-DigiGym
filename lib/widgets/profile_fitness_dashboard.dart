@@ -6,6 +6,7 @@ import '../utils/measurement_units.dart';
 import 'dashboard_glass_card.dart';
 import 'profile_components.dart';
 import 'soft_glow_icon.dart';
+import 'dashboard_information_dialogs.dart';
 
 /// Width-responsive content only. This makes no assumptions about Duo regions,
 /// a hinge, navigation placement, profile persistence, or editing permissions.
@@ -17,6 +18,9 @@ class ProfileFitnessDashboard extends StatelessWidget {
   final bool showEmail;
   final bool emailPreferenceReady;
   final bool preferHorizontalHeader;
+  final bool groupedLists;
+  final bool showIdentity;
+  final bool showAvatar;
 
   const ProfileFitnessDashboard({
     super.key,
@@ -27,6 +31,9 @@ class ProfileFitnessDashboard extends StatelessWidget {
     this.showEmail = true,
     this.emailPreferenceReady = true,
     this.preferHorizontalHeader = false,
+    this.groupedLists = false,
+    this.showIdentity = true,
+    this.showAvatar = true,
   });
 
   String _text(String value) => value.trim().isEmpty ? 'Not set' : value;
@@ -163,7 +170,12 @@ class ProfileFitnessDashboard extends StatelessWidget {
               ),
             ],
           );
-          final header = horizontalHeader
+          final header = !showAvatar
+              ? KeyedSubtree(
+                  key: const ValueKey('profile-dashboard-compact-identity'),
+                  child: identity,
+                )
+              : horizontalHeader
               ? Row(
                   key: const ValueKey('profile-dashboard-header-wide'),
                   children: [
@@ -197,23 +209,25 @@ class ProfileFitnessDashboard extends StatelessWidget {
               child,
             ],
           );
-          Widget grid(List<ProfileDashboardTile> tiles) => Column(
-            children: [
-              for (var row = 0; row < tiles.length; row += 2) ...[
-                if (row > 0) const SizedBox(height: 12),
-                IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(child: tiles[row]),
-                      const SizedBox(width: 12),
-                      Expanded(child: tiles[row + 1]),
+          Widget grid(List<ProfileDashboardTile> tiles) => groupedLists
+              ? ProfileGroupedList(tiles: tiles, bmi: user.bmi)
+              : Column(
+                  children: [
+                    for (var row = 0; row < tiles.length; row += 2) ...[
+                      if (row > 0) const SizedBox(height: 12),
+                      IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(child: tiles[row]),
+                            const SizedBox(width: 12),
+                            Expanded(child: tiles[row + 1]),
+                          ],
+                        ),
+                      ),
                     ],
-                  ),
-                ),
-              ],
-            ],
-          );
+                  ],
+                );
           final body = section(
             'Body Stats',
             grid([
@@ -290,9 +304,8 @@ class ProfileFitnessDashboard extends StatelessWidget {
             key: const ValueKey('profile-fitness-dashboard'),
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              header,
-              const SizedBox(height: 24),
-              if (wide)
+              if (showIdentity) ...[header, const SizedBox(height: 24)],
+              if (wide && !groupedLists)
                 Row(
                   key: const ValueKey('profile-dashboard-sections-wide'),
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -380,6 +393,95 @@ class ProfileDashboardTile extends StatelessWidget {
               children: [glyph, const SizedBox(height: 8), details],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Two readable groups use the same existing profile values and icon palette.
+class ProfileGroupedList extends StatelessWidget {
+  final List<ProfileDashboardTile> tiles;
+  final double bmi;
+  const ProfileGroupedList({super.key, required this.tiles, required this.bmi});
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return DashboardGlassCard(
+      key: ValueKey('profile-group-${tiles.first.id}'),
+      variant: DashboardGlassVariant.pearl,
+      padding: EdgeInsets.zero,
+      child: ProfileGlassLighting(
+        child: Column(
+          children: [
+            for (var i = 0; i < tiles.length; i++) ...[
+              if (i > 0)
+                const Divider(
+                  height: 1,
+                  thickness: .6,
+                  indent: 14,
+                  endIndent: 14,
+                ),
+              Material(
+                type: MaterialType.transparency,
+                child: InkWell(
+                  key: ValueKey('profile-stat-${tiles[i].id}'),
+                  onTap: tiles[i].id == 'bmi'
+                      ? () => showDashboardBmiDialog(context, bmi: bmi)
+                      : null,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                      child: Row(
+                        children: [
+                          SoftGlowIcon(
+                            icon: tiles[i].icon,
+                            color: DigiGymSurfaces.of(context).accent,
+                            size: 24,
+                            iconSize: 21,
+                            glowIntensity: .35,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            flex: 45,
+                            child: Text(
+                              tiles[i].label,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            flex: 55,
+                            child: Text(
+                              tiles[i].value,
+                              textAlign: TextAlign.right,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          if (tiles[i].id == 'bmi') ...[
+                            const SizedBox(width: 6),
+                            Icon(
+                              Icons.info_outline,
+                              size: 15,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ],
         ),
       ),
     );

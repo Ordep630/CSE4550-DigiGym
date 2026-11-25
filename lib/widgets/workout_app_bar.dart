@@ -36,7 +36,12 @@ AppBar workoutAppBar(
       );
   // Centering the padded title shifts its text down 10 points. Keep the
   // existing toolbar height wherever the title and inset fit.
-  final inset = lowerOnExpandedDuo && DuoLayout.hasExpandedLandscape(context)
+  // iPhone Duo alignment is applied once by the shared page/route inset.
+  // Preserve the existing toolbar treatment for other expanded clients.
+  final inset =
+      lowerOnExpandedDuo &&
+          DuoLayout.hasExpandedLandscape(context) &&
+          Theme.of(context).platform != TargetPlatform.iOS
       ? 20.0
       : 0.0;
   final height = math.max(kToolbarHeight, painter.height + math.max(16, inset));

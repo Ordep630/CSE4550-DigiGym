@@ -641,6 +641,46 @@ class DuoWindowGeometry {
   }
 }
 
+/// Shared native landscape content alignment. The rail stays outside this inset.
+/// Native status reservations scale with the active display, unlike a fixed
+/// per-page toolbar offset. Folded, standard phones and dialogs are untouched.
+class DuoHeaderInset extends StatelessWidget {
+  const DuoHeaderInset({super.key, required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) {
+    if (context.dependOnInheritedWidgetOfExactType<_HeaderInsetApplied>() !=
+            null ||
+        Theme.of(context).platform != TargetPlatform.iOS ||
+        DuoLayout.poseOf(context) != DuoPose.expandedLandscape) {
+      return child;
+    }
+    final regions = DuoLayout.regionsOf(context);
+    final strip = regions == null
+        ? 0.0
+        : math.max(regions.safeArea.left, regions.safeArea.right);
+    final inset = strip * .28;
+    final media = MediaQuery.of(context);
+    return _HeaderInsetApplied(
+      child: MediaQuery(
+        key: const ValueKey('duo-landscape-header-inset'),
+        data: media.copyWith(
+          padding: media.padding.copyWith(
+            top: math.max(media.padding.top, inset),
+          ),
+        ),
+        child: child,
+      ),
+    );
+  }
+}
+
+class _HeaderInsetApplied extends InheritedWidget {
+  const _HeaderInsetApplied({required super.child});
+  @override
+  bool updateShouldNotify(_HeaderInsetApplied oldWidget) => false;
+}
+
 /// Forms and pushed detail pages stay wholly within a reported display region.
 /// Flutter's dialog routes already use this same sub-screen calculation.
 class DuoSafeRoute extends StatelessWidget {
@@ -649,15 +689,16 @@ class DuoSafeRoute extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
-    if (Theme.of(context).platform != TargetPlatform.android ||
+    if ((Theme.of(context).platform != TargetPlatform.android &&
+            Theme.of(context).platform != TargetPlatform.iOS) ||
         media.displayFeatures.isEmpty) {
-      return child;
+      return DuoHeaderInset(child: child);
     }
     final regions = DisplayFeatureSubScreen.subScreensInBounds(
       Offset.zero & media.size,
       DisplayFeatureSubScreen.avoidBounds(media),
     ).toList();
-    if (regions.length < 2) return child;
+    if (regions.length < 2) return DuoHeaderInset(child: child);
     final bounds = regions.first;
     return Padding(
       padding: EdgeInsets.fromLTRB(

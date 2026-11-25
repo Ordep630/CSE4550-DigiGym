@@ -79,8 +79,8 @@ class _ProfilePictureScreenState extends State<ProfilePictureScreen> {
       if (mounted) {
         setState(
           () => _error = error.code.contains('access_denied')
-              ? 'Photos access is unavailable. Allow photo access in Android '
-                    'Settings and try again.'
+              ? 'Photos access is unavailable. Allow photo access in '
+                    '${Theme.of(context).platform == TargetPlatform.iOS ? 'iOS' : 'Android'} Settings and try again.'
               : 'Could not open Photos. Please try again.',
         );
       }

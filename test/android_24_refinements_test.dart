@@ -13,6 +13,7 @@ import 'package:digigym/services/workout_schedule_controller.dart';
 import 'package:digigym/services/workout_scheduling.dart';
 import 'package:digigym/theme/home_activity_colors.dart';
 import 'package:digigym/widgets/daily_overview_card.dart';
+import 'package:digigym/widgets/soft_glow_icon.dart';
 import 'package:digigym/widgets/meal_nutrition_summary.dart';
 import 'package:digigym/widgets/meal_recommendation_card.dart';
 import 'package:digigym_backend_client/digigym_backend_client.dart';
@@ -242,7 +243,14 @@ void main() {
             0,
           );
           if (neutral) {
-            expect(find.byIcon(Icons.bedtime_outlined), findsOneWidget);
+            expect(
+              find.byWidgetPredicate(
+                (widget) =>
+                    widget is SoftGlowIcon &&
+                    widget.icon == Icons.bedtime_outlined,
+              ),
+              findsOneWidget,
+            );
           }
           expect(tester.takeException(), isNull);
         }

@@ -5,7 +5,8 @@ import '../widgets/dashboard_glass_card.dart';
 import '../widgets/profile_components.dart';
 
 class GettingStartedScreen extends StatelessWidget {
-  const GettingStartedScreen({super.key});
+  const GettingStartedScreen({super.key, this.embedded = false});
+  final bool embedded;
 
   static const sections = [
     (
@@ -36,48 +37,58 @@ class GettingStartedScreen extends StatelessWidget {
   ];
 
   @override
-  Widget build(BuildContext context) => ProfileDestinationScaffold(
-    title: 'Help & Support',
-    child: ListView(
-      padding: const EdgeInsets.all(20),
-      children: [
-        DashboardGlassCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Welcome to DigiGym',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Recommend. Log. Visualize.',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'Discover recommended workouts and meals, record your activity, and follow your fitness goals. Start with the sections below.',
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 16),
-        Text('Getting Started', style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: 10),
-        for (final (title, icon, text) in sections) ...[
-          DashboardGlassCard(
-            padding: EdgeInsets.zero,
-            child: ExpansionTile(
-              key: PageStorageKey('getting-started-$title'),
-              leading: Icon(icon, color: DigiGymSurfaces.of(context).accent),
-              title: Text(title),
-              childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-              children: [Text(text)],
+  Widget build(BuildContext context) {
+    final children = <Widget>[..._sections(context)];
+    return embedded
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: children,
+          )
+        : ProfileDestinationScaffold(
+            title: 'Help & Support',
+            child: ListView(
+              padding: const EdgeInsets.all(20),
+              children: children,
             ),
+          );
+  }
+
+  List<Widget> _sections(BuildContext context) => [
+    DashboardGlassCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Welcome to DigiGym',
+            style: Theme.of(context).textTheme.titleLarge,
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
+          Text(
+            'Recommend. Log. Visualize.',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Discover recommended workouts and meals, record your activity, and follow your fitness goals. Start with the sections below.',
+          ),
         ],
-      ],
+      ),
     ),
-  );
+    const SizedBox(height: 16),
+    Text('Getting Started', style: Theme.of(context).textTheme.titleLarge),
+    const SizedBox(height: 10),
+    for (final (title, icon, text) in sections) ...[
+      DashboardGlassCard(
+        padding: EdgeInsets.zero,
+        child: ExpansionTile(
+          key: PageStorageKey('getting-started-$title'),
+          leading: Icon(icon, color: DigiGymSurfaces.of(context).accent),
+          title: Text(title),
+          childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          children: [Text(text)],
+        ),
+      ),
+      const SizedBox(height: 10),
+    ],
+  ];
 }

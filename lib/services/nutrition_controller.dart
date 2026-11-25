@@ -1,3 +1,8 @@
+import 'package:serverpod_auth_idp_flutter/serverpod_auth_idp_flutter.dart'
+    show KeyValueStorage;
+
+import 'local_meal_plan_preference.dart';
+
 import 'dart:async';
 import 'dart:math';
 
@@ -23,6 +28,34 @@ String nutritionRequestId() => List.generate(
 class NutritionController extends ChangeNotifier {
   final NutritionWorkspaceDataSource source;
   final String accountId;
+  final KeyValueStorage? mealPlanPreferenceStorage;
+  LocalMealPlanPreference? _mealPlanPreference;
+  LocalMealPlanPreference get mealPlanPreference {
+    if (_mealPlanPreference == null) {
+      final preference = LocalMealPlanPreference(
+        accountId: accountId,
+        storage: mealPlanPreferenceStorage,
+      );
+      _mealPlanPreference = preference;
+      preference.addListener(_mealPlanPreferenceChanged);
+      unawaited(preference.initialize());
+    }
+    return _mealPlanPreference!;
+  }
+
+  void _mealPlanPreferenceChanged() {
+    if (current) notifyListeners();
+  }
+
+  int? get activeMealPlanId =>
+      current && plans.any((p) => p.id == mealPlanPreference.planId)
+      ? mealPlanPreference.planId
+      : null;
+  Future<bool> useMealPlan(int id) async {
+    if (!current || !plans.any((p) => p.id == id)) return false;
+    return mealPlanPreference.select(id);
+  }
+
   final DateTime Function() clock;
   final Map<DateTime, List<FoodEntry>> _days = {};
   final Set<DateTime> _staleDays = {};
@@ -60,6 +93,7 @@ class NutritionController extends ChangeNotifier {
   NutritionController({
     required this.source,
     required this.accountId,
+    this.mealPlanPreferenceStorage,
     DateTime Function()? clock,
   }) : clock = clock ?? DateTime.now {
     date = nutritionLocalDate(this.clock());
@@ -288,6 +322,8 @@ class NutritionController extends ChangeNotifier {
   @override
   void dispose() {
     _closed = true;
+    _mealPlanPreference?.removeListener(_mealPlanPreferenceChanged);
+    _mealPlanPreference?.dispose();
     _epoch++;
     _libraryEpoch++;
     _searchTimer?.cancel();

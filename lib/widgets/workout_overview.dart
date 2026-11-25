@@ -24,6 +24,13 @@ class WorkoutOverview extends StatelessWidget {
   final String? assignmentLabel;
   final String? previewNotice;
   final bool showSavedStatus;
+  final Widget? header;
+  final bool showTimer;
+  final bool showAssignmentLabel;
+  final bool showSessionControls;
+  final Widget? progress;
+  final bool showPrimaryAction;
+  final String primaryActionLabel;
 
   const WorkoutOverview({
     super.key,
@@ -36,6 +43,13 @@ class WorkoutOverview extends StatelessWidget {
     this.assignmentLabel,
     this.previewNotice,
     this.showSavedStatus = true,
+    this.header,
+    this.showTimer = true,
+    this.showAssignmentLabel = true,
+    this.showSessionControls = true,
+    this.progress,
+    this.showPrimaryAction = true,
+    this.primaryActionLabel = 'View Plan',
   });
 
   static const _cardPadding = 20.0;
@@ -66,6 +80,7 @@ class WorkoutOverview extends StatelessWidget {
     final theme = Theme.of(context);
     final phase = controller?.phase;
     final showCountdown =
+        showTimer &&
         controller != null &&
         !controller.isDetailed &&
         controller.timed &&
@@ -77,6 +92,7 @@ class WorkoutOverview extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (header != null) ...[header!, const SizedBox(height: 12)],
             Text(
               'No workout fits your current time budget.',
               style: theme.textTheme.titleLarge,
@@ -95,7 +111,7 @@ class WorkoutOverview extends StatelessWidget {
     final duration = WorkoutDurationDisplay(
       key: const ValueKey('workout-duration'),
       minutes: plan.durationMinutes,
-      isLiveTimer: controller != null,
+      isLiveTimer: showTimer && controller != null,
     );
     return RecommendedWorkoutGlassCard(
       key: const ValueKey('workout-featured'),
@@ -103,14 +119,16 @@ class WorkoutOverview extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            assignmentLabel ?? 'RECOMMENDED WORKOUT',
-            style: theme.textTheme.labelMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-              letterSpacing: 1.1,
+          if (header != null) ...[header!, const SizedBox(height: 12)],
+          if (showAssignmentLabel)
+            Text(
+              assignmentLabel ?? 'RECOMMENDED WORKOUT',
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+                letterSpacing: 1.1,
+              ),
             ),
-          ),
-          const SizedBox(height: 16),
+          SizedBox(height: showAssignmentLabel ? 16 : 0),
           if (showCountdown) ...[
             RepaintBoundary(
               child: _WorkoutCountdown(
@@ -125,7 +143,8 @@ class WorkoutOverview extends StatelessWidget {
                 color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
-          ] else if (controller != null &&
+          ] else if (showTimer &&
+              controller != null &&
               controller.canStart &&
               plan.exercises.isNotEmpty &&
               !plan.isRecovery &&
@@ -157,7 +176,7 @@ class WorkoutOverview extends StatelessWidget {
           if (plan.exercises.isNotEmpty) ...[
             const SizedBox(height: 8),
             Text(
-              '${showCountdown ? controller.exercises.length : plan.exercises.length} exercises · ${plan.fitnessGoal}',
+              '${showCountdown ? controller.exercises.length : plan.exercises.length} ${(showCountdown ? controller.exercises.length : plan.exercises.length) == 1 ? 'exercise' : 'exercises'} · ${plan.fitnessGoal}',
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
@@ -166,27 +185,44 @@ class WorkoutOverview extends StatelessWidget {
               const SizedBox(height: 8),
               Text(previewNotice!, style: theme.textTheme.bodySmall),
             ],
-            const SizedBox(height: 16),
-            FilledButton.icon(
-              key: const ValueKey('workout-featured-exercises'),
-              onPressed: onViewExercises,
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(48, 48),
-                padding: const EdgeInsets.all(12),
+            if (!showSessionControls &&
+                controller != null &&
+                controller.storageFailed &&
+                !controller.ready)
+              TextButton(
+                onPressed: controller.retryStorage,
+                child: const Text('Retry loading workout session'),
               ),
-              icon: const Icon(Icons.arrow_forward_rounded),
-              label: const Text('View Plan'),
-            ),
+            const SizedBox(height: 16),
+            ?progress,
+            if (showPrimaryAction) ...[
+              if (progress != null) const Divider(height: 24),
+              FilledButton.icon(
+                key: const ValueKey('workout-featured-exercises'),
+                onPressed: onViewExercises,
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(48, 48),
+                  padding: const EdgeInsets.all(12),
+                ),
+                icon: const Icon(Icons.arrow_forward_rounded),
+                label: Text(primaryActionLabel),
+              ),
+            ],
           ],
-          if (controller != null &&
+          if (showSessionControls &&
+              controller != null &&
               ((phase != null &&
                       (phase != WorkoutSessionPhase.saved ||
                           showSavedStatus)) ||
                   controller.isDetailed)) ...[
             const SizedBox(height: 12),
-            WorkoutSessionControls(session: controller),
+            WorkoutSessionControls(
+              session: controller,
+              showTimingControls: showTimer,
+            ),
           ],
-          if (controller != null &&
+          if (showSessionControls &&
+              controller != null &&
               controller.storageFailed &&
               !controller.ready)
             TextButton(
@@ -203,7 +239,12 @@ class WorkoutOverview extends StatelessWidget {
 /// previewed. This never starts or rewrites the selected day's prescription.
 class WorkoutRetainedSession extends StatelessWidget {
   final WorkoutSessionController session;
-  const WorkoutRetainedSession({super.key, required this.session});
+  final bool showTimer;
+  const WorkoutRetainedSession({
+    super.key,
+    required this.session,
+    this.showTimer = true,
+  });
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: session,
@@ -217,14 +258,18 @@ class WorkoutRetainedSession extends StatelessWidget {
             style: Theme.of(context).textTheme.titleMedium,
           ),
           const SizedBox(height: 12),
-          if (session.timed &&
+          if (showTimer &&
+              session.timed &&
               !session.isDetailed &&
               session.phase != WorkoutSessionPhase.saved)
             _WorkoutCountdown(
               session: session,
               running: session.phase == WorkoutSessionPhase.running,
             ),
-          WorkoutSessionControls(session: session),
+          WorkoutSessionControls(
+            session: session,
+            showTimingControls: showTimer,
+          ),
         ],
       ),
     ),

@@ -1,3 +1,5 @@
+import '../services/local_workout_plans.dart';
+
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -57,6 +59,8 @@ class HomeScreen extends StatefulWidget {
   final KeyValueStorage? workoutSessionStorage;
   final KeyValueStorage? workoutPreferenceStorage;
   final KeyValueStorage? workoutChecklistStorage;
+  final KeyValueStorage? customWorkoutStorage;
+  final KeyValueStorage? mealPlanPreferenceStorage;
   final Duration Function()? workoutMonotonicNow;
   final DeviceLayoutProfile deviceProfile;
   final DuoNavigationRegions? navigationRegions;
@@ -79,6 +83,8 @@ class HomeScreen extends StatefulWidget {
     this.workoutSessionStorage,
     this.workoutPreferenceStorage,
     this.workoutChecklistStorage,
+    this.customWorkoutStorage,
+    this.mealPlanPreferenceStorage,
     this.workoutMonotonicNow,
     this.deviceProfile = DeviceLayoutProfile.standard,
     this.navigationRegions,
@@ -92,12 +98,49 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   final _pageKey = GlobalKey();
   int selectedIndex = 0;
+  late final _workoutsKey = GlobalKey();
+  bool _selectingTab = false;
+  bool _profileCompactDetail = false;
   NutritionController? _nutrition;
   StreamSubscription<DuoNavigationRegions?>? _duoRegionsSubscription;
   DuoNavigationRegions? _duoRegions;
   GroceryListController? _groceries;
   late WorkoutScheduleController _schedule;
   WorkoutSessionController? _workoutSession;
+  LocalWorkoutPlans? _customPlans;
+
+  void _bindActiveWorkoutPlans() {
+    final account = _data.ownsProfile(widget.user) && !widget.user.isDemo
+        ? widget.user.accountId
+        : null;
+    if (_customPlans?.accountId != account) {
+      _customPlans?.dispose();
+      _customPlans = null;
+    }
+    if (account != null && _customPlans == null) {
+      _customPlans = LocalWorkoutPlans(
+        accountId: account,
+        storage: widget.customWorkoutStorage,
+      );
+      unawaited(_customPlans!.initialize());
+    }
+    _schedule.bindCustomPlans(_customPlans);
+    _syncCustomChecklist();
+  }
+
+  void _syncCustomChecklist() {
+    final checklist = _checklist;
+    if (checklist == null || checklist.accountId != _schedule.accountId) return;
+    checklist.registerCustomPlans(
+      checklist.accountId,
+      _schedule
+          .week(user: widget.user, date: checklist.today)
+          .where((day) => day.date == checklist.today)
+          .map((day) => day.plan)
+          .whereType<WorkoutPlan>(),
+    );
+  }
+
   WorkoutChecklistController? _checklist;
   String? _checklistScope;
   WorkoutStartPreference? _workoutStartPreference;
@@ -113,7 +156,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   bool get _overviewEnabled =>
       !widget.user.isDemo &&
-      Theme.of(context).platform == TargetPlatform.android;
+      (Theme.of(context).platform == TargetPlatform.android ||
+          Theme.of(context).platform == TargetPlatform.iOS);
 
   @override
   void didChangeDependencies() {
@@ -246,18 +290,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _streakPopup = (session: session, streak: streak);
     final navigator = Navigator.of(context, rootNavigator: true);
     AssignedWorkoutDay? todayAssignment() {
-      if (_schedule.loading ||
+      if (_schedule.assignmentLoading ||
           !_schedule.configured ||
-          _schedule.error != null ||
+          (_schedule.error != null && !_schedule.usingCustomPlan) ||
           _schedule.accountId != session?.accountId) {
         return null;
       }
       final today = workoutLocalDate((widget.clock ?? DateTime.now)());
-      return WorkoutScheduling.week(
-        user: widget.user,
-        workoutDays: _schedule.workoutDays,
-        date: today,
-      ).firstWhere((day) => day.date == today);
+      return _schedule
+          .week(user: widget.user, date: today)
+          .firstWhere((day) => day.date == today);
     }
 
     final route = DialogRoute<bool>(
@@ -345,6 +387,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _nutrition = NutritionController(
       source: source,
       accountId: account,
+      mealPlanPreferenceStorage: widget.mealPlanPreferenceStorage,
       clock: widget.clock,
     );
     unawaited(_nutrition!.initialize());
@@ -498,9 +541,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         );
     unawaited(_schedule.initialize());
     _schedule.addListener(_scheduleChanged);
+    _bindActiveWorkoutPlans();
   }
 
   void _scheduleChanged() {
+    _syncCustomChecklist();
     if (mounted) setState(() {});
   }
 
@@ -561,11 +606,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   });
 
   void _openDay(WorkoutScheduleDay day) {
-    final assigned = WorkoutScheduling.week(
-      user: widget.user,
-      workoutDays: _schedule.workoutDays,
-      date: day.date,
-    ).firstWhere((entry) => entry.date == day.date);
+    final assigned = _schedule
+        .week(user: widget.user, date: day.date)
+        .firstWhere((entry) => entry.date == day.date);
     showWorkoutDay(context, assigned, onSetUp: _openSchedule);
   }
 
@@ -579,12 +622,23 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _groceries?.dispose();
     _workoutSession?.dispose();
     _overviewHistory.dispose();
+    _customPlans?.dispose();
     _schedule.removeListener(_scheduleChanged);
     if (_ownsSchedule) _schedule.dispose();
     super.dispose();
   }
 
-  void selectTab(int index) {
+  Future<void> selectTab(int index) async {
+    if (_selectingTab) return;
+    if (selectedIndex == 1 &&
+        index != selectedIndex &&
+        _workoutsKey.currentState is WorkoutNavigationGuard) {
+      final guard = _workoutsKey.currentState as WorkoutNavigationGuard;
+      _selectingTab = true;
+      final allowed = await guard.canLeaveInlineEditor();
+      _selectingTab = false;
+      if (!mounted || !allowed) return;
+    }
     unawaited(_checklist?.refreshDate());
     setState(() => selectedIndex = index);
     if (index == 0) {
@@ -605,6 +659,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    _bindActiveWorkoutPlans();
     // Android can report a zero-sized view before its first surface is ready.
     if (MediaQuery.sizeOf(context).isEmpty) return const SizedBox.shrink();
     final account = widget.user.email.trim().toLowerCase();
@@ -643,6 +698,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         },
       ),
       WorkoutsScreen(
+        key: _workoutsKey,
+        customWorkoutStorage: widget.customWorkoutStorage,
+        customPlans: _customPlans,
         checklist: _checklist,
         user: widget.user,
         api: widget.api,
@@ -659,8 +717,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         recommendations: meals,
         nutrition: _nutrition,
       ),
-      GroceryScreen(controller: _groceries),
+      GroceryScreen(controller: _groceries, user: widget.user),
       ProfilePage(
+        onCompactDetailChanged: (compact) {
+          if (mounted && _profileCompactDetail != compact) {
+            setState(() => _profileCompactDetail = compact);
+          }
+        },
         user: widget.user,
         avatarInitials: widget.avatarInitials,
         onLogout: _logout,
@@ -723,6 +786,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         nativeRegions != null && regions?.matches(viewport) == false;
     final showBottomNavigation =
         androidWindow == null && !reserveSide && !awaitingGeometry;
+    final profileDetail = selectedIndex == 4 && _profileCompactDetail;
     final page = KeyedSubtree(
       key: _pageKey,
       child: Theme(data: contentTheme, child: pages[selectedIndex]),
@@ -771,18 +835,21 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   bottom: false,
                   child: DuoLayout(
                     pose: regions?.matches(viewport) == true ? pose : null,
+                    navigationRegions: regions,
                     sideNavigation: landscapeLayout,
                     expandedLandscape:
                         expandedLandscape &&
                         (sideNavigation || keepProfileWorkspace),
-                    child: page,
+                    child: DuoHeaderInset(child: page),
                   ),
                 ),
-              if (pillFrame != null)
+              if (pillFrame != null && !profileDetail)
                 Positioned.fromRect(rect: pillFrame, child: navigation),
             ],
           ),
-          bottomNavigationBar: showBottomNavigation ? navigation : null,
+          bottomNavigationBar: showBottomNavigation && !profileDetail
+              ? navigation
+              : null,
         ),
       ),
     );

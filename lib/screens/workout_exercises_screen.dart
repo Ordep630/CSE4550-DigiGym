@@ -13,7 +13,7 @@ import '../widgets/digigym_atmospheric_background.dart';
 import '../widgets/workout_app_bar.dart';
 import '../widgets/workout_exercise_list.dart';
 import '../widgets/workout_assignment_heading.dart';
-import '../widgets/workout_session_controls.dart';
+import '../widgets/workout_completion_controls.dart';
 
 /// Ordered instructions with explicit completion for signed-in workouts.
 /// Navigation between steps does not mean an exercise has been completed.
@@ -54,53 +54,20 @@ class _WorkoutExercisesScreenState extends State<WorkoutExercisesScreen> {
       !widget.plan.isRecovery &&
       widget.plan.exercises.isNotEmpty;
 
-  Widget _completionControls() {
-    final session = widget.session!;
-    return ListenableBuilder(
-      listenable: session,
-      builder: (context, _) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const SizedBox(height: 16),
-          if (session.phase != null && !session.timed)
-            WorkoutGlassCard(child: WorkoutSessionControls(session: session)),
-          if (session.canStart &&
-              (session.phase != WorkoutSessionPhase.saved ||
-                  session.title != widget.plan.title))
-            FilledButton.icon(
-              key: const ValueKey('complete-workout-button'),
-              onPressed: () {
-                if (_canSave) session.markCompleted(widget.plan);
-              },
-              icon: const Icon(Icons.flag_outlined),
-              label: const Text('Mark Workout as Completed'),
-            ),
-          if (session.storageFailed && !session.ready)
-            TextButton(
-              onPressed: session.retryStorage,
-              child: const Text('Retry loading workout session'),
-            ),
-        ],
-      ),
-    );
-  }
-
-  void _openWalkthrough() {
-    Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        builder: (_) => WorkoutExercisesScreen(
-          plan: widget.plan,
-          walkthrough: true,
-          session: widget.session,
-          checklist: widget.checklist,
-          prescriptionChips: widget.prescriptionChips,
-          canRecord: widget.canRecord,
-          assignmentChanges: widget.assignmentChanges,
-          assignmentLabel: widget.assignmentLabel,
-        ),
-      ),
-    );
-  }
+  Widget _completionControls() => Padding(
+    padding: const EdgeInsets.only(top: 16),
+    child: WorkoutCompletionControls(
+      plan: widget.plan,
+      session: widget.session!,
+      checklist:
+          widget.prescriptionChips &&
+              Theme.of(context).platform == TargetPlatform.iOS
+          ? widget.checklist
+          : null,
+      date: widget.checklist?.today,
+      canRecord: () => _canSave,
+    ),
+  );
 
   @override
   Widget build(BuildContext context) => widget.assignmentChanges == null
@@ -134,11 +101,19 @@ class _WorkoutExercisesScreenState extends State<WorkoutExercisesScreen> {
             ),
             body: SafeArea(
               top: false,
+              // Reserve the bottom safe area inside scroll content. The list
+              // viewport reaches the edge and the final card can clear it.
+              bottom: false,
               child: ListView(
                 key: PageStorageKey(
                   widget.walkthrough ? 'walkthrough' : 'exercises',
                 ),
-                padding: const EdgeInsets.all(20),
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  20,
+                  20,
+                  20 + MediaQuery.paddingOf(context).bottom,
+                ),
                 children: [
                   if (widget.assignmentLabel != null) ...[
                     WorkoutAssignmentHeading(
@@ -155,16 +130,12 @@ class _WorkoutExercisesScreenState extends State<WorkoutExercisesScreen> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Estimated ${plan.durationMinutes} min • ${plan.exercises.length} exercises',
+                    'Estimated ${plan.durationMinutes} min • ${plan.exercises.length} ${plan.exercises.length == 1 ? 'exercise' : 'exercises'}',
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
-                  SizedBox(
-                    height: widget.offersWalkthrough && !widget.walkthrough
-                        ? 4
-                        : 20,
-                  ),
+                  const SizedBox(height: 12),
                   if (widget.walkthrough && plan.exercises.isNotEmpty) ...[
                     Text(
                       _canSave
@@ -235,32 +206,28 @@ class _WorkoutExercisesScreenState extends State<WorkoutExercisesScreen> {
                     if (_canSave && _step == plan.exercises.length - 1)
                       _completionControls(),
                   ] else ...[
-                    if (widget.offersWalkthrough &&
-                        plan.exercises.isNotEmpty) ...[
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: OutlinedButton.icon(
-                          key: const ValueKey('workout-start'),
-                          onPressed: _openWalkthrough,
-                          style: OutlinedButton.styleFrom(
-                            minimumSize: const Size(0, 38),
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
-                            tapTargetSize: MaterialTapTargetSize.padded,
-                          ),
-                          icon: const Icon(Icons.menu_book_outlined, size: 17),
-                          label: const Text('Guide'),
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                    ],
                     WorkoutExerciseList(
                       plan: plan,
                       checklist: _canRecord ? widget.checklist : null,
                       prescriptionChips: widget.prescriptionChips,
+                      concise: widget.prescriptionChips,
                       canRecord: widget.canRecord,
                       history: widget.session?.history,
                     ),
                     if (_canSave) _completionControls(),
+                    if (_canRecord &&
+                        plan.customPlanId != null &&
+                        widget.checklist != null &&
+                        !plan.isRecovery)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 16),
+                        child: LocalWorkoutCompletionControls(
+                          plan: plan,
+                          checklist: widget.checklist!,
+                          date: widget.checklist!.today,
+                          canComplete: () => _canRecord,
+                        ),
+                      ),
                   ],
                 ],
               ),

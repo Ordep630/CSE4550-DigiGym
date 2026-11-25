@@ -328,7 +328,7 @@ void main() {
   );
 
   testWidgets(
-    'legacy iOS and embedded details retain their existing composition',
+    'iOS details use two grouped lists with no duplicate embedded identity',
     (tester) async {
       for (final embedded in [false, true]) {
         final details = ProfileDetailsScreen(
@@ -344,11 +344,22 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        expect(find.byType(ProfileFitnessDashboard), findsNothing);
-        expect(key('profile-details-panel'), findsOneWidget);
+        expect(find.byType(ProfileFitnessDashboard), findsOneWidget);
+        expect(find.byType(ProfileGroupedList), findsNWidgets(2));
+        expect(find.byType(ProfileDashboardTile), findsNothing);
         expect(
-          tester.widget<ProfileAvatar>(find.byType(ProfileAvatar)).size,
-          100,
+          key('profile-details-avatar'),
+          embedded ? findsNothing : findsOneWidget,
+        );
+        expect(find.text('Age'), findsNothing);
+        expect(find.text('Personal Information'), findsNothing);
+        expect(
+          tester
+              .widget<ProfileFitnessDashboard>(
+                find.byType(ProfileFitnessDashboard),
+              )
+              .preferHorizontalHeader,
+          embedded,
         );
         expect(tester.takeException(), isNull);
       }

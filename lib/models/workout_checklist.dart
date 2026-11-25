@@ -12,6 +12,12 @@ String workoutChecklistPlanId(WorkoutPlan plan) => const Uuid().v5(
   Namespace.url.value,
   jsonEncode([
     'digigym.checklist.v1',
+    if (plan.customPlanId != null) ...[
+      'custom',
+      plan.customPlanId,
+      plan.customWeekday,
+      plan.customExerciseIds,
+    ],
     plan.title,
     plan.fitnessLevel,
     plan.fitnessGoal,
@@ -73,7 +79,7 @@ class WorkoutChecklistProgress {
     required this.total,
   });
 
-  bool appliesTo(String? owner, DateTime today) =>
+  bool appliesTo(String? owner, DateTime today, {bool allowEmpty = false}) =>
       accountId == owner &&
       date ==
           DateTime(
@@ -83,8 +89,8 @@ class WorkoutChecklistProgress {
           ) &&
       planId.isNotEmpty &&
       total > 0 &&
-      checked > 0 &&
+      (allowEmpty ? checked >= 0 : checked > 0) &&
       checked <= total;
-  double get fraction => total > 0 ? checked / total : 0;
+  double get fraction => total > 0 ? (checked / total).clamp(0.0, 1.0) : 0;
   String get label => '$checked / $total sets marked';
 }

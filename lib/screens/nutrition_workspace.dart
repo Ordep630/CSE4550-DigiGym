@@ -39,10 +39,13 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
   String _query = '';
   final _search = TextEditingController();
   String? _selectedMealId;
+  int? _selectedPlanId;
+  bool _plansEmbedded = false;
   NutritionController get data => widget.controller;
-  bool get _refinedAndroid =>
+  bool get _refinedPresentation =>
       !widget.user.isDemo &&
-      Theme.of(context).platform == TargetPlatform.android;
+      (Theme.of(context).platform == TargetPlatform.android ||
+          Theme.of(context).platform == TargetPlatform.iOS);
   @override
   void initState() {
     super.initState();
@@ -166,20 +169,28 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
     );
   }
 
-  Future<void> _openPlan(MealPlan plan) async =>
-      Navigator.of(context).push<void>(
-        MaterialPageRoute(
-          builder: (_) => MealsTheme(
-            child: MealPlanEditor(
-              controller: data,
-              plan: plan,
-              user: widget.user,
-              recommendations: widget.recommendations,
-            ),
+  Future<void> _openPlan(MealPlan plan) async {
+    setState(() => _selectedPlanId = plan.id);
+    if (_plansEmbedded) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => MealsTheme(
+          child: MealPlanEditor(
+            controller: data,
+            plan: plan,
+            user: widget.user,
+            recommendations: widget.recommendations,
           ),
         ),
-      );
+      ),
+    );
+  }
+
   Future<void> _planAction(MealPlan plan, String action) async {
+    if (action == 'active') {
+      await data.useMealPlan(plan.id!);
+      return;
+    }
     if (action == 'delete') {
       if (!await confirmNutritionDelete(context, 'Delete meal plan?') ||
           !mounted) {
@@ -278,7 +289,7 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
         ),
       ],
       const SizedBox(height: 18),
-      FilledButton.icon(
+      OutlinedButton.icon(
         key: const ValueKey('add-food'),
         onPressed: data.busy ? null : () => _add(),
         icon: const Icon(Icons.add),
@@ -334,13 +345,13 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
                           Text(
                             entry.name,
                             style: theme.textTheme.titleSmall?.copyWith(
-                              fontWeight: _refinedAndroid
+                              fontWeight: _refinedPresentation
                                   ? FontWeight.w600
                                   : FontWeight.w700,
                             ),
                           ),
                           const SizedBox(height: 5),
-                          if (_refinedAndroid)
+                          if (_refinedPresentation)
                             Text.rich(
                               TextSpan(
                                 children: [
@@ -379,12 +390,12 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
                           Text(
                             '${entry.calories} Cal',
                             style: theme.textTheme.titleSmall?.copyWith(
-                              color: _refinedAndroid
+                              color: _refinedPresentation
                                   ? HomeActivityColors.calories(
                                       theme.brightness,
                                     )
                                   : DailyCalorieProgressCard.orange,
-                              fontWeight: _refinedAndroid
+                              fontWeight: _refinedPresentation
                                   ? FontWeight.w600
                                   : null,
                             ),
@@ -410,7 +421,7 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
                                       '${value == null ? '?' : NutritionMath.format(value)} g',
                                   labelColor: color,
                                   labelWeight: NutritionMacroColors.labelWeight,
-                                  valueWeight: _refinedAndroid
+                                  valueWeight: _refinedPresentation
                                       ? FontWeight.w600
                                       : FontWeight.normal,
                                 ),
@@ -558,7 +569,7 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
                   key: ValueKey('meal-${widget.recommendations[i].id}'),
                   meal: widget.recommendations[i],
                   iconIndex: i,
-                  refinedPresentation: _refinedAndroid,
+                  refinedPresentation: _refinedPresentation,
                   selected: wide
                       ? _selectedMealId == widget.recommendations[i].id
                       : null,
@@ -662,19 +673,20 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
     ),
   );
 
-  Widget _plans() => ListView(
-    primary: false,
-    key: PageStorageKey('nutrition-plans-${data.accountId}'),
-    padding: EdgeInsets.fromLTRB(
-      20,
-      20,
-      20,
-      20 + MediaQuery.paddingOf(context).bottom,
-    ),
-    children: [
+  Widget _plans() {
+    final wide = DuoLayout.poseOf(context) == DuoPose.expandedLandscape;
+    final selected =
+        data.plans.where((p) => p.id == _selectedPlanId).firstOrNull ??
+        data.plans.where((p) => p.id == data.activeMealPlanId).firstOrNull ??
+        data.plans.firstOrNull;
+    // Do not pin the first list item before the persisted preference loads.
+    // An explicit user preview remains independent of the active preference.
+    if (data.mealPlanPreference.ready) _selectedPlanId = selected?.id;
+    final children = <Widget>[
       Text(
-        'Your week, your meals',
-        style: Theme.of(context).textTheme.titleLarge,
+        'My Meal Plans',
+        style: Theme.of(context).textTheme.titleLarge
+            ?.copyWith(fontWeight: FontWeight.w600),
       ),
       const SizedBox(height: 8),
       const Text(
@@ -692,6 +704,15 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
         icon: const Icon(Icons.add),
         label: const Text('Create Plan'),
       ),
+      if (data.mealPlanPreference.error != null) ...[
+        Text(data.mealPlanPreference.error!),
+        TextButton(
+          onPressed: data.mealPlanPreference.ready && selected != null
+              ? () => data.useMealPlan(selected.id!)
+              : data.mealPlanPreference.retry,
+          child: const Text('Retry active plan'),
+        ),
+      ],
       if (data.libraryLoading) const LinearProgressIndicator(),
       if (data.libraryError != null) ...[
         Text(data.libraryError!),
@@ -715,13 +736,27 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
                 Icons.calendar_month_outlined,
                 color: Theme.of(context).colorScheme.primary,
               ),
-              title: Text(plan.name),
-              subtitle: const Text('7-day meal plan'),
+              key: ValueKey('meal-plan-select-${plan.id}'),
+              selected: wide && selected?.id == plan.id,
+              title: Text(
+                plan.name,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              subtitle: Text(
+                data.activeMealPlanId == plan.id
+                    ? 'Active Plan · on this device'
+                    : '7-day meal plan',
+              ),
               onTap: () => _openPlan(plan),
               trailing: PopupMenuButton<String>(
                 enabled: !data.busy,
                 onSelected: (value) => _planAction(plan, value),
-                itemBuilder: (_) => const [
+                itemBuilder: (_) => [
+                  if (data.activeMealPlanId != plan.id)
+                    const PopupMenuItem(
+                      value: 'active',
+                      child: Text('Set as Active Plan'),
+                    ),
                   PopupMenuItem(value: 'rename', child: Text('Rename')),
                   PopupMenuItem(value: 'copy', child: Text('Duplicate')),
                   PopupMenuItem(value: 'delete', child: Text('Delete')),
@@ -730,8 +765,57 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
             ),
           ),
         ),
-    ],
-  );
+    ];
+    Widget list(bool columns) => ListView(
+      primary: false,
+      key: PageStorageKey('nutrition-plans-${data.accountId}'),
+      padding: EdgeInsets.fromLTRB(
+        columns ? 0 : 20,
+        20,
+        columns ? 0 : 20,
+        24 + MediaQuery.paddingOf(context).bottom,
+      ),
+      children: children,
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        _plansEmbedded =
+            wide &&
+            DuoLayout.fitsColumns(
+              context,
+              constraints.maxWidth - 40,
+              firstMin: 280,
+              secondMin: 320,
+            );
+        if (!_plansEmbedded) return list(false);
+        return Padding(
+          key: const ValueKey('duo-meal-plans'),
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: DuoColumns(
+            firstMin: 280,
+            secondMin: 320,
+            firstFraction: .4,
+            fillHeight: true,
+            first: list(true),
+            second: selected == null
+                ? const Center(
+                    child: Text(
+                      'Select a saved plan to view its weekly meals.',
+                    ),
+                  )
+                : MealPlanEditor(
+                    key: ValueKey('embedded-meal-plan-${selected.id}'),
+                    embedded: true,
+                    controller: data,
+                    plan: selected,
+                    user: widget.user,
+                    recommendations: widget.recommendations,
+                  ),
+          ),
+        );
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -751,12 +835,21 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
             context,
             TabBar(
               controller: _tabs,
+              labelPadding: Theme.of(context).platform == TargetPlatform.iOS
+                  ? const EdgeInsets.symmetric(horizontal: 6)
+                  : null,
               isScrollable: MediaQuery.textScalerOf(context).scale(14) > 21,
               tabAlignment: MediaQuery.textScalerOf(context).scale(14) > 21
                   ? TabAlignment.start
                   : TabAlignment.fill,
               tabs: [
-                for (final label in ['Food Diary', 'Discover', 'My Plans'])
+                for (final label in [
+                  'Food Diary',
+                  Theme.of(context).platform == TargetPlatform.iOS
+                      ? 'Recommended'
+                      : 'Discover',
+                  'My Plans',
+                ])
                   Tab(
                     height: MediaQuery.textScalerOf(context).scale(16) + 28,
                     text: label,

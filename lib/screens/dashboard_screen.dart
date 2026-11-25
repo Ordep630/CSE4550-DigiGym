@@ -16,7 +16,6 @@ import '../services/workout_schedule_controller.dart';
 import '../services/workout_session_controller.dart';
 import '../services/workout_checklist_controller.dart';
 import '../services/workout_start_preference.dart';
-import '../services/workout_scheduling.dart';
 import '../models/workout_schedule_day.dart';
 import '../theme/digigym_dashboard_theme.dart';
 import '../theme/digigym_dot_typography.dart';
@@ -32,6 +31,7 @@ import '../widgets/digigym_dialog.dart';
 import '../widgets/digigym_brand_logo.dart';
 import '../widgets/monthly_activity_calendar.dart';
 import '../widgets/stat_card.dart';
+import '../widgets/home_live_metric.dart';
 import '../widgets/soft_glow_icon.dart';
 import '../widgets/dashboard_greeting.dart';
 import '../widgets/daily_streak_indicator.dart';
@@ -148,7 +148,13 @@ class DashboardPage extends StatelessWidget {
           );
   }
 
-  Widget _dailyOverview() => ListenableBuilder(
+  Widget _dailyOverview({
+    bool stacked = false,
+    TextStyle? headingStyle,
+    bool alignLegendToBottom = false,
+    double ringSpace = 0,
+    double ringStrokeIncrease = 0,
+  }) => ListenableBuilder(
     listenable: Listenable.merge([
       ?session?.history,
       ?checklist,
@@ -172,16 +178,19 @@ class DashboardPage extends StatelessWidget {
           schedule != null &&
               schedule.accountId == user.accountId &&
               user.accountId != null &&
-              !schedule.loading &&
+              !schedule.assignmentLoading &&
               schedule.configured &&
-              schedule.error == null
-          ? WorkoutScheduling.week(
-              user: user,
-              workoutDays: schedule.workoutDays,
-              date: today,
-            ).firstWhere((day) => day.date == today)
+              (schedule.usingCustomPlan || schedule.error == null)
+          ? schedule
+                .week(user: user, date: today)
+                .firstWhere((day) => day.date == today)
           : null;
       return DailyOverviewCard(
+        stacked: stacked,
+        headingStyle: headingStyle,
+        alignLegendToBottom: alignLegendToBottom,
+        ringSpace: ringSpace,
+        ringStrokeIncrease: ringStrokeIncrease,
         data: DailyOverviewData.read(
           accountId: user.accountId,
           now: now,
@@ -192,8 +201,12 @@ class DashboardPage extends StatelessWidget {
           calories: ownsNutrition ? nutrition!.todayTotals?.calories : null,
           target: user.estimatedCalories,
           caloriesLoading: ownsNutrition && nutrition!.loading,
-          checklist: checklist?.progress,
+          checklist: assignment?.plan == null
+              ? checklist?.progress
+              : checklist?.progressFor(assignment!.plan!),
           assignment: assignment,
+          preferLocalSetProgress:
+              Theme.of(context).platform == TargetPlatform.iOS,
         ),
         onWorkout: onSelectTab == null ? null : () => onSelectTab!(1),
         onCalories: onSelectTab == null ? null : () => onSelectTab!(2),
@@ -209,6 +222,9 @@ class DashboardPage extends StatelessWidget {
     TextStyle? headingStyle,
     DashboardGlassVariant glassVariant = DashboardGlassVariant.standard,
     bool refineAndroid = false,
+    double dateRowScale = 1,
+    bool compactSixWeekMonths = false,
+    TextStyle? actionStyle,
   }) {
     final workout = session;
     MonthlyActivityCalendar calendar({
@@ -222,6 +238,9 @@ class DashboardPage extends StatelessWidget {
       headingStyle: headingStyle,
       glassVariant: glassVariant,
       refinedDateLabel: refineAndroid,
+      dateRowScale: dateRowScale,
+      compactSixWeekMonths: compactSixWeekMonths,
+      actionStyle: actionStyle,
       onViewHistory: refineAndroid && workout != null ? onViewActivity : null,
       // Food Diary has no historical target snapshots or established goal-hit
       // rule. Genesis/Yoni must supply verified outcomes before dates go here;
@@ -335,9 +354,14 @@ class DashboardPage extends StatelessWidget {
     // Dashboard-only typography; the sibling navigation bar retains its theme.
     final theme = DigiGymDashboardTheme.content(Theme.of(context));
     final surfaces = DigiGymSurfaces.of(context);
+    final nativeDuo =
+        theme.platform == TargetPlatform.iOS &&
+        DuoLayout.poseOf(context) != null;
     // Reuse the current content inside the approved Duo section arrangement.
     final useDailyOverview =
-        theme.platform == TargetPlatform.android && !user.isDemo;
+        !user.isDemo &&
+        (theme.platform == TargetPlatform.android ||
+            theme.platform == TargetPlatform.iOS);
     // A missing streak is neutral, never a fabricated workout count.
     final preview = DashboardHeaderPreview.enabled;
     final days = streakDays;
@@ -365,7 +389,13 @@ class DashboardPage extends StatelessWidget {
                     14 + navigationInset,
                   );
                   final constraints = viewport.deflate(scrollPadding).loosen();
-                  const activityGap = DuoLayout.columnGap;
+                  final fitLandscape =
+                      useDailyOverview &&
+                      DuoLayout.poseOf(context) == DuoPose.expandedLandscape &&
+                      MediaQuery.textScalerOf(context).scale(14) <= 15.4 &&
+                      constraints.maxHeight >=
+                          (theme.platform == TargetPlatform.iOS ? 550 : 580);
+                  final activityGap = fitLandscape ? 12.0 : DuoLayout.columnGap;
                   const minSectionWidth = 360.0;
                   const featuredMinWidth = 760.0;
                   const featuredMinHeight = 560.0;
@@ -398,11 +428,19 @@ class DashboardPage extends StatelessWidget {
                   );
                   final compactHomeHeading = theme.textTheme.titleMedium
                       ?.copyWith(
-                        fontSize: 15,
+                        fontSize: nativeDuo ? 14 : 15,
                         height: 1.25,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: nativeDuo
+                            ? FontWeight.w500
+                            : FontWeight.w600,
+                        color: nativeDuo
+                            ? theme.colorScheme.onSurfaceVariant
+                            : null,
                         letterSpacing: 0,
                       );
+                  final homeSecondaryAction = nativeDuo
+                      ? theme.textTheme.bodySmall?.copyWith(fontSize: 12)
+                      : null;
                   final contentWidth = constraints.constrainWidth(
                     DuoWindowGeometry.verticalSeparator(
                               MediaQuery.of(context),
@@ -417,8 +455,14 @@ class DashboardPage extends StatelessWidget {
                       ? DuoLayout.columns(
                           context,
                           contentWidth,
-                          firstMin: 320,
+                          firstMin: 280,
                           secondMin: 320,
+                          firstFraction:
+                              theme.platform == TargetPlatform.iOS &&
+                                  DuoLayout.poseOf(context) ==
+                                      DuoPose.expandedLandscape
+                              ? .4
+                              : .5,
                         )
                       : null;
                   final sectionWidth = sideBySide
@@ -427,7 +471,8 @@ class DashboardPage extends StatelessWidget {
                   final stacked = sectionWidth < 320 || largeText;
                   final portraitColumns = contentWidth >= 320 && !largeText;
                   final statisticFit =
-                      featured || (duoPortrait && portraitColumns)
+                      featured ||
+                          (duoPortrait && !useDailyOverview && portraitColumns)
                       ? StackFit.passthrough
                       : StackFit.loose;
                   final portraitColumnWidth = portraitColumns
@@ -579,7 +624,7 @@ class DashboardPage extends StatelessWidget {
                     );
                   });
                   Widget statisticSurface(StatCard card) =>
-                      featured || duoPortrait
+                      featured || (duoPortrait && !useDailyOverview)
                       ? DashboardGlassCard(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 14,
@@ -627,53 +672,95 @@ class DashboardPage extends StatelessWidget {
                         ),
                       ),
                     ),
-                    DashboardCardAction(
-                      key: const ValueKey('dashboard-weight-action'),
-                      fit: statisticFit,
-                      label:
-                          'Weight: ${MeasurementUnits.formatWeight(user.weight)}. View weight information',
-                      onTap: () => showDashboardWeightDialog(
-                        context,
-                        weight: user.weight,
-                        onEditWeight: onEditProfile,
-                      ),
-                      child: statisticSurface(
-                        StatCard(
-                          title: 'Weight',
-                          statisticTypography: true,
-                          iconGlowOnly: true,
-                          value: MeasurementUnits.formatWeight(user.weight),
-                          fitNumber: true,
-                          embedded: true,
-                          compactNumber: true,
-                          icon: Icons.scale_outlined,
-                          iconColor: surfaces.accent,
+                    if (nativeDuo)
+                      HomeLiveMetric(
+                        // Preserve the approved 87-point folded metric cards.
+                        // Their surrounding glass supplies four vertical points.
+                        minimumHeight:
+                            DuoLayout.poseOf(context) == DuoPose.closedPortrait
+                            ? 83
+                            : 0,
+                        surface: statisticSurface,
+                        protein: false,
+                        user: user,
+                        schedule: workoutSchedule,
+                        nutrition: nutrition,
+                        checklist: checklist,
+                        clock: clock,
+                        fit: statisticFit,
+                        onTap: onSelectTab == null
+                            ? null
+                            : () => onSelectTab!(1),
+                      )
+                    else
+                      DashboardCardAction(
+                        key: const ValueKey('dashboard-weight-action'),
+                        fit: statisticFit,
+                        label:
+                            'Weight: ${MeasurementUnits.formatWeight(user.weight)}. View weight information',
+                        onTap: () => showDashboardWeightDialog(
+                          context,
+                          weight: user.weight,
+                          onEditWeight: onEditProfile,
+                        ),
+                        child: statisticSurface(
+                          StatCard(
+                            title: 'Weight',
+                            statisticTypography: true,
+                            iconGlowOnly: true,
+                            value: MeasurementUnits.formatWeight(user.weight),
+                            fitNumber: true,
+                            embedded: true,
+                            compactNumber: true,
+                            icon: Icons.scale_outlined,
+                            iconColor: surfaces.accent,
+                          ),
                         ),
                       ),
-                    ),
-                    DashboardCardAction(
-                      key: const ValueKey('dashboard-bmi-action'),
-                      fit: statisticFit,
-                      label:
-                          'BMI: ${BmiCategory.fromValue(user.bmi) == null ? 'unavailable' : user.bmi.toStringAsFixed(1)}. View BMI information',
-                      onTap: () =>
-                          showDashboardBmiDialog(context, bmi: user.bmi),
-                      child: statisticSurface(
-                        StatCard(
-                          title: 'BMI',
-                          statisticTypography: true,
-                          iconGlowOnly: true,
-                          value: BmiCategory.fromValue(user.bmi) == null
-                              ? 'Unavailable'
-                              : user.bmi.toStringAsFixed(1),
-                          icon: Icons.monitor_weight_outlined,
-                          iconColor: surfaces.accent,
-                          embedded: true,
-                          compactNumber: true,
-                          fitNumber: true,
+                    if (nativeDuo)
+                      HomeLiveMetric(
+                        // Preserve the approved 87-point folded metric cards.
+                        // Their surrounding glass supplies four vertical points.
+                        minimumHeight:
+                            DuoLayout.poseOf(context) == DuoPose.closedPortrait
+                            ? 83
+                            : 0,
+                        surface: statisticSurface,
+                        protein: true,
+                        user: user,
+                        schedule: workoutSchedule,
+                        nutrition: nutrition,
+                        checklist: checklist,
+                        clock: clock,
+                        fit: statisticFit,
+                        onTap: onSelectTab == null
+                            ? null
+                            : () => onSelectTab!(2),
+                      )
+                    else
+                      DashboardCardAction(
+                        key: const ValueKey('dashboard-bmi-action'),
+                        fit: statisticFit,
+                        label:
+                            'BMI: ${BmiCategory.fromValue(user.bmi) == null ? 'unavailable' : user.bmi.toStringAsFixed(1)}. View BMI information',
+                        onTap: () =>
+                            showDashboardBmiDialog(context, bmi: user.bmi),
+                        child: statisticSurface(
+                          StatCard(
+                            title: 'BMI',
+                            statisticTypography: true,
+                            iconGlowOnly: true,
+                            value: BmiCategory.fromValue(user.bmi) == null
+                                ? 'Unavailable'
+                                : user.bmi.toStringAsFixed(1),
+                            icon: Icons.monitor_weight_outlined,
+                            iconColor: surfaces.accent,
+                            embedded: true,
+                            compactNumber: true,
+                            fitNumber: true,
+                          ),
                         ),
                       ),
-                    ),
                   ];
                   final statistics = DashboardGlassCard(
                     key: const ValueKey('dashboard-statistics-panel'),
@@ -777,37 +864,62 @@ class DashboardPage extends StatelessWidget {
                           ],
                         )
                       : IntrinsicHeight(child: metricCards);
-                  final overviewMetrics = Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _dailyOverview(),
-                      const SizedBox(height: 10),
-                      IntrinsicHeight(
-                        child: Row(
-                          key: const ValueKey('daily-overview-body-metrics'),
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          spacing: 12,
-                          children: [
-                            for (final card in statisticCards.skip(1))
-                              Expanded(
-                                child: DashboardGlassCard(
-                                  variant: DashboardGlassVariant.pearl,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 8,
-                                  ),
-                                  child: card,
-                                ),
+                  final bodyMetrics = IntrinsicHeight(
+                    child: Row(
+                      key: const ValueKey('daily-overview-body-metrics'),
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: 12,
+                      children: [
+                        for (final card in statisticCards.skip(1))
+                          Expanded(
+                            child: DashboardGlassCard(
+                              variant: DashboardGlassVariant.pearl,
+                              padding: EdgeInsets.symmetric(
+                                horizontal:
+                                    nativeDuo &&
+                                        DuoLayout.poseOf(context) ==
+                                            DuoPose.expandedLandscape
+                                    ? 22
+                                    : 12,
+                                vertical:
+                                    DuoLayout.poseOf(context) ==
+                                        DuoPose.closedPortrait
+                                    ? 2
+                                    : 8,
                               ),
-                          ],
-                        ),
-                      ),
-                    ],
+                              child: card,
+                            ),
+                          ),
+                      ],
+                    ),
                   );
+                  final overviewMetrics = fitLandscape
+                      ? _dailyOverview(
+                          stacked: true,
+                          headingStyle: nativeDuo ? compactHomeHeading : null,
+                          alignLegendToBottom: nativeDuo,
+                          ringSpace: nativeDuo ? 10 : 0,
+                          ringStrokeIncrease: nativeDuo ? 1.5 : 0,
+                        )
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _dailyOverview(
+                              stacked: sideBySide,
+                              headingStyle: nativeDuo
+                                  ? compactHomeHeading
+                                  : null,
+                            ),
+                            if (!sideBySide) ...[
+                              const SizedBox(height: 10),
+                              bodyMetrics,
+                            ],
+                          ],
+                        );
                   // Keep each section in the same subtree when the axis
                   // changes so the calendar retains its selected month.
                   final activity = Column(
-                    mainAxisSize: featured
+                    mainAxisSize: featured || fitLandscape
                         ? MainAxisSize.min
                         : MainAxisSize.max,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -823,14 +935,14 @@ class DashboardPage extends StatelessWidget {
                         clock: clock,
                         daysForWeek: workoutSchedule == null
                             ? null
-                            : (date) => WorkoutScheduling.week(
-                                user: user,
-                                workoutDays: workoutSchedule!.workoutDays,
-                                date: date,
-                              ).map((day) => day.presentation).toList(),
+                            : (date) => workoutSchedule!
+                                  .week(user: user, date: date)
+                                  .map((day) => day.presentation)
+                                  .toList(),
                         onDaySelected: onScheduleDay,
                         scheduledColor: surfaces.accent,
                         seeAllColor: surfaces.accent,
+                        actionStyle: homeSecondaryAction,
                         currentDayColor: surfaces.accent,
                         titleStyle: useDailyOverview
                             ? compactHomeHeading
@@ -852,6 +964,13 @@ class DashboardPage extends StatelessWidget {
                           expandCard: featured,
                           integratedHeader: useDailyOverview || duoPortrait,
                           refineAndroid: useDailyOverview,
+                          actionStyle: homeSecondaryAction,
+                          compactSixWeekMonths: nativeDuo && fitLandscape,
+                          dateRowScale:
+                              fitLandscape &&
+                                  theme.platform == TargetPlatform.iOS
+                              ? 1.14
+                              : 1,
                           glassVariant: useDailyOverview
                               ? DashboardGlassVariant.pearl
                               : DashboardGlassVariant.standard,
@@ -860,18 +979,27 @@ class DashboardPage extends StatelessWidget {
                               : featuredHeading,
                         ),
                       ),
+                      if (useDailyOverview && sideBySide) ...[
+                        SizedBox(height: activityGap),
+                        bodyMetrics,
+                      ],
                     ],
                   );
                   final dashboard = SizedBox(
                     width: contentWidth,
+                    height: fitLandscape ? constraints.maxHeight : null,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         LayoutBuilder(
                           builder: (context, headerConstraints) {
                             final branding = Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 18),
+                              padding: EdgeInsets.symmetric(
+                                vertical: fitLandscape ? 10 : 18,
+                              ),
                               child: _DashboardBranding(
+                                scale: nativeDuo && fitLandscape ? 1.04 : 1,
+                                reduceGlow: nativeDuo,
                                 style: theme.textTheme.titleLarge?.copyWith(
                                   fontSize: 26,
                                   height: 1.2,
@@ -889,10 +1017,16 @@ class DashboardPage extends StatelessWidget {
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Flexible(
-                                    child: DailyStreakIndicator(
-                                      days: days,
-                                      unavailable: streakUnavailable,
-                                      onTap: onViewStreak,
+                                    child: Transform.scale(
+                                      scale: nativeDuo && fitLandscape
+                                          ? 1.04
+                                          : 1,
+                                      alignment: Alignment.topRight,
+                                      child: DailyStreakIndicator(
+                                        days: days,
+                                        unavailable: streakUnavailable,
+                                        onTap: onViewStreak,
+                                      ),
                                     ),
                                   ),
                                   if (hasBell) const SizedBox(width: 6),
@@ -971,7 +1105,9 @@ class DashboardPage extends StatelessWidget {
                           DashboardGreeting(
                             clock: clock,
                             style: theme.textTheme.bodyMedium?.copyWith(
-                              fontSize: 15,
+                              fontSize: nativeDuo && fitLandscape
+                                  ? 15 * 1.04
+                                  : 15,
                               color: theme.colorScheme.onSurfaceVariant,
                             ),
                           ),
@@ -979,7 +1115,10 @@ class DashboardPage extends StatelessWidget {
                         const SizedBox(height: 4),
                         DuoLayout.safePanel(
                           context,
-                          _DashboardName(name: user.name),
+                          _DashboardName(
+                            name: user.name,
+                            scale: nativeDuo && fitLandscape ? 1.04 : 1,
+                          ),
                         ),
                         const SizedBox(height: 5),
                         DuoLayout.safePanel(
@@ -987,39 +1126,49 @@ class DashboardPage extends StatelessWidget {
                           Text(
                             motivationalMessage,
                             style: theme.textTheme.bodySmall?.copyWith(
-                              fontSize: 12,
+                              fontSize: nativeDuo && fitLandscape
+                                  ? 12 * 1.04
+                                  : 12,
                               color: theme.colorScheme.onSurfaceVariant,
                             ),
                           ),
                         ),
-                        const SizedBox(height: 16),
-                        _DashboardSections(
-                          featured: featured && !useDailyOverview,
-                          direction: sideBySide
-                              ? Axis.horizontal
-                              : Axis.vertical,
-                          gap:
-                              paneColumns?.gap ??
-                              (sideBySide ? activityGap : portraitGap),
-                          firstWidth:
-                              paneColumns?.first ??
-                              (featured ? featuredWidth : sectionWidth),
-                          secondWidth:
-                              paneColumns?.second ??
-                              (featured
-                                  ? contentWidth - featuredWidth - activityGap
-                                  : sectionWidth),
-                          first: useDailyOverview
-                              ? overviewMetrics
-                              : duoPortrait
-                              ? portraitMetrics
-                              : featured
-                              ? goal
-                              : metrics,
-                          activity: activity,
+                        // The measured card group uses spare height below the
+                        // fixed greeting, including this gap for six-row months.
+                        SizedBox(height: nativeDuo && fitLandscape ? 0 : 16),
+                        Flexible(
+                          flex: fitLandscape ? 1 : 0,
+                          fit: fitLandscape ? FlexFit.tight : FlexFit.loose,
+                          child: _DashboardSections(
+                            featured: featured && !useDailyOverview,
+                            followActivity: fitLandscape,
+                            alignToBottom: nativeDuo && fitLandscape,
+                            direction: sideBySide
+                                ? Axis.horizontal
+                                : Axis.vertical,
+                            gap:
+                                paneColumns?.gap ??
+                                (sideBySide ? activityGap : portraitGap),
+                            firstWidth:
+                                paneColumns?.first ??
+                                (featured ? featuredWidth : sectionWidth),
+                            secondWidth:
+                                paneColumns?.second ??
+                                (featured
+                                    ? contentWidth - featuredWidth - activityGap
+                                    : sectionWidth),
+                            first: useDailyOverview
+                                ? overviewMetrics
+                                : duoPortrait
+                                ? portraitMetrics
+                                : featured
+                                ? goal
+                                : metrics,
+                            activity: activity,
+                          ),
                         ),
                         if (featured && !useDailyOverview) ...[
-                          const SizedBox(height: activityGap),
+                          SizedBox(height: activityGap),
                           IntrinsicHeight(
                             child: Row(
                               key: const ValueKey(
@@ -1056,6 +1205,8 @@ class DashboardPage extends StatelessWidget {
 
 class _DashboardSections extends StatefulWidget {
   final bool featured;
+  final bool followActivity;
+  final bool alignToBottom;
   final Axis direction;
   final double gap;
   final double firstWidth;
@@ -1065,6 +1216,8 @@ class _DashboardSections extends StatefulWidget {
 
   const _DashboardSections({
     required this.featured,
+    this.followActivity = false,
+    this.alignToBottom = false,
     required this.direction,
     required this.gap,
     required this.firstWidth,
@@ -1088,8 +1241,10 @@ class _DashboardSectionsState extends State<_DashboardSections> {
       SizedBox(width: widget.firstWidth, child: widget.first),
       SizedBox(width: widget.secondWidth, child: activity),
     ];
-    if (widget.featured) {
+    if (widget.featured || widget.followActivity) {
       return _EqualHeightColumns(
+        followActivity: widget.followActivity,
+        alignToBottom: widget.alignToBottom,
         direction: Directionality.of(context),
         children: columns,
       );
@@ -1106,16 +1261,20 @@ class _DashboardSectionsState extends State<_DashboardSections> {
 
 class _EqualHeightColumns extends MultiChildRenderObjectWidget {
   final TextDirection direction;
+  final bool followActivity;
+  final bool alignToBottom;
 
   const _EqualHeightColumns({
     super.key,
     required this.direction,
+    this.followActivity = false,
+    this.alignToBottom = false,
     required super.children,
   });
 
   @override
   _RenderEqualHeightColumns createRenderObject(BuildContext context) =>
-      _RenderEqualHeightColumns(direction);
+      _RenderEqualHeightColumns(direction, followActivity, alignToBottom);
 
   @override
   void updateRenderObject(
@@ -1123,6 +1282,8 @@ class _EqualHeightColumns extends MultiChildRenderObjectWidget {
     _RenderEqualHeightColumns renderObject,
   ) {
     renderObject.direction = direction;
+    renderObject.followActivity = followActivity;
+    renderObject.alignToBottom = alignToBottom;
   }
 }
 
@@ -1193,7 +1354,25 @@ class _RenderEqualHeightColumns extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _EqualHeightColumnData>,
         RenderBoxContainerDefaultsMixin<RenderBox, _EqualHeightColumnData> {
-  _RenderEqualHeightColumns(this._direction);
+  _RenderEqualHeightColumns(
+    this._direction,
+    this._followActivity,
+    this._alignToBottom,
+  );
+
+  bool _alignToBottom;
+  set alignToBottom(bool value) {
+    if (_alignToBottom == value) return;
+    _alignToBottom = value;
+    markNeedsLayout();
+  }
+
+  bool _followActivity;
+  set followActivity(bool value) {
+    if (_followActivity == value) return;
+    _followActivity = value;
+    markNeedsLayout();
+  }
 
   TextDirection _direction;
   set direction(TextDirection value) {
@@ -1214,27 +1393,39 @@ class _RenderEqualHeightColumns extends RenderBox
     final leading = firstChild!;
     final trailing = lastChild!;
     final natural = BoxConstraints(maxWidth: constraints.maxWidth);
-    leading.layout(natural, parentUsesSize: true);
     trailing.layout(natural, parentUsesSize: true);
-    final height = math.max(leading.size.height, trailing.size.height);
-    final bounded = natural.copyWith(maxHeight: height);
-    // Give the shorter column room to fill while keeping size dependencies
-    // live when the calendar changes between five and six weeks.
-    if (leading.size.height < height) {
-      leading.layout(bounded, parentUsesSize: true);
+    if (!_followActivity) {
+      leading.layout(natural, parentUsesSize: true);
     }
-    if (trailing.size.height < height) {
-      trailing.layout(bounded, parentUsesSize: true);
+    final height = _followActivity
+        ? trailing.size.height
+        : math.max(leading.size.height, trailing.size.height);
+    if (_followActivity) {
+      leading.layout(
+        natural.copyWith(minHeight: height, maxHeight: height),
+        parentUsesSize: true,
+      );
+    } else {
+      final bounded = natural.copyWith(maxHeight: height);
+      if (leading.size.height < height) {
+        leading.layout(bounded, parentUsesSize: true);
+      }
+      if (trailing.size.height < height) {
+        trailing.layout(bounded, parentUsesSize: true);
+      }
     }
     size = constraints.constrain(Size(constraints.maxWidth, height));
     final ltr = _direction == TextDirection.ltr;
+    // Use the viewport's remaining height, keeping the approved header fixed.
+    // The scroll padding ends six points above the native rail's bottom edge.
+    final top = _alignToBottom ? math.max(0.0, size.height - height) : 0.0;
     (leading.parentData! as _EqualHeightColumnData).offset = Offset(
       ltr ? 0 : size.width - leading.size.width,
-      0,
+      top,
     );
     (trailing.parentData! as _EqualHeightColumnData).offset = Offset(
       ltr ? size.width - trailing.size.width : 0,
-      0,
+      top,
     );
   }
 
@@ -1250,13 +1441,14 @@ class _RenderEqualHeightColumns extends RenderBox
 class _DashboardName extends StatelessWidget {
   final String name;
 
-  const _DashboardName({required this.name});
+  final double scale;
+  const _DashboardName({required this.name, this.scale = 1});
 
   @override
   Widget build(BuildContext context) => Text(
     name,
     style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-      fontSize: 32,
+      fontSize: 32 * scale,
       height: 1.12,
       fontWeight: FontWeight.w700,
       letterSpacing: -0.9,
@@ -1267,7 +1459,13 @@ class _DashboardName extends StatelessWidget {
 class _DashboardBranding extends StatelessWidget {
   final TextStyle? style;
 
-  const _DashboardBranding({required this.style});
+  final double scale;
+  final bool reduceGlow;
+  const _DashboardBranding({
+    required this.style,
+    this.scale = 1,
+    this.reduceGlow = false,
+  });
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -1286,14 +1484,15 @@ class _DashboardBranding extends StatelessWidget {
       final height = title.height.clamp(48 * 331 / 796, double.infinity);
       title.dispose();
       return SizedBox(
-        height: height,
-        child: const Align(
+        height: height * scale,
+        child: Align(
           alignment: AlignmentDirectional.centerStart,
           child: DigiGymBrandLogo(
-            key: ValueKey('dashboard-brand-logo'),
+            key: const ValueKey('dashboard-brand-logo'),
+            lightContrast: !reduceGlow,
             layout: DigiGymLogoLayout.horizontal,
-            width: DigiGymBrandLogo.dashboardWidth,
-            height: DigiGymBrandLogo.dashboardHeight,
+            width: DigiGymBrandLogo.dashboardWidth * scale,
+            height: DigiGymBrandLogo.dashboardHeight * scale,
           ),
         ),
       );

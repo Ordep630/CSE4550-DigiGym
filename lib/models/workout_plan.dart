@@ -20,6 +20,10 @@ class WorkoutPlan {
   final List<Exercise> exercises;
   final ScheduledWorkoutType workoutType;
   final bool isRecovery;
+  // Local checklist scope only; never sent to workout completion endpoints.
+  final String? customPlanId;
+  final int? customWeekday;
+  final List<String>? customExerciseIds;
 
   WorkoutPlan._({
     required this.title,
@@ -32,6 +36,9 @@ class WorkoutPlan {
     required List<Exercise> exercises,
     this.workoutType = ScheduledWorkoutType.fullBody,
     this.isRecovery = false,
+    this.customPlanId,
+    this.customWeekday,
+    this.customExerciseIds,
   }) : exercises = List.unmodifiable(exercises);
 
   /// Calories burned by completing every exercise in this plan, scaled to the
@@ -73,6 +80,60 @@ class WorkoutPlan {
     );
   }
 
+  /// Adapts an existing custom prescription for shared schedule/preview widgets.
+  /// It does not make that routine eligible for backend workout recording.
+  factory WorkoutPlan.custom({
+    required UserProfile user,
+    required String name,
+    required List<Exercise> exercises,
+    String? planId,
+    int? weekday,
+    List<String>? exerciseIds,
+  }) {
+    final recoveryNames = _recoveryExercises().map((e) => e.name).toSet();
+    return WorkoutPlan._(
+      title: name,
+      fitnessLevel: user.fitnessLevel,
+      fitnessGoal: user.fitnessGoal,
+      bodyWeightKg: user.weight,
+      availableMinutes: user.workoutTime,
+      description: 'Local set tracking',
+      minimumMinutes: 0,
+      isRecovery:
+          exercises.isNotEmpty &&
+          exercises.every((e) => recoveryNames.contains(e.name)),
+      exercises: exercises,
+      customPlanId: planId,
+      customWeekday: weekday,
+      customExerciseIds: exerciseIds == null
+          ? null
+          : List.unmodifiable(exerciseIds),
+    );
+  }
+
+  // The same catalog defines recovery for custom routines, independently of
+  // whether this profile's preferred time budget can fit a recommendation.
+  static List<Exercise> _recoveryExercises() => [
+    Exercise(
+      name: 'Easy Walking',
+      sets: '5 minutes',
+      restSeconds: 20,
+      description: 'Walk at an easy conversational pace. Keep your posture upright and shoulders relaxed.',
+    ),
+    Exercise(
+      name: 'Standing Shoulder Circles',
+      sets: '1 x 30 seconds',
+      restSeconds: 20,
+      description: 'Stand tall with arms relaxed. Slowly roll your shoulders forward, then backward, without forcing the movement.',
+    ),
+    Exercise(
+      name: 'Gentle Standing March',
+      sets: '1 x 60 seconds',
+      restSeconds: 20,
+      description: 'March slowly in place with comfortable knee lifts. Use a stable support if needed and keep breathing evenly.',
+    ),
+  ];
+
   /// Curated variants of the same level-appropriate catalogue. The same fitter
   /// and original volume ceilings apply to all alternatives and scheduled days.
   static List<WorkoutPlan> alternativesForUser(UserProfile user) {
@@ -113,26 +174,7 @@ class WorkoutPlan {
           title: 'Recovery & Mobility',
           isRecovery: true,
           description: 'A lighter option between strength days. Move comfortably; no completions are recorded.',
-          templates: [
-            Exercise(
-              name: 'Easy Walking',
-              sets: '5 minutes',
-              restSeconds: 20,
-              description: 'Walk at an easy conversational pace. Keep your posture upright and shoulders relaxed.',
-            ),
-            Exercise(
-              name: 'Standing Shoulder Circles',
-              sets: '1 x 30 seconds',
-              restSeconds: 20,
-              description: 'Stand tall with arms relaxed. Slowly roll your shoulders forward, then backward, without forcing the movement.',
-            ),
-            Exercise(
-              name: 'Gentle Standing March',
-              sets: '1 x 60 seconds',
-              restSeconds: 20,
-              description: 'March slowly in place with comfortable knee lifts. Use a stable support if needed and keep breathing evenly.',
-            ),
-          ],
+          templates: _recoveryExercises(),
         ),
       ].where((plan) => plan.fitsTimeBudget),
     );

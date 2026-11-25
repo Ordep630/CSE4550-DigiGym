@@ -5,6 +5,9 @@ import 'package:flutter/foundation.dart';
 import 'digigym_api.dart';
 import 'digigym_data_source.dart';
 import 'serverpod_digigym_data_source.dart';
+import 'local_workout_plans.dart';
+import 'workout_scheduling.dart';
+import '../models/user_profile.dart';
 
 /// Authenticated, server-persisted weekday choices.
 /// Recommendations are derived separately.
@@ -23,6 +26,36 @@ class WorkoutScheduleController extends ChangeNotifier {
   bool _readFailed = false;
   bool _disposed = false;
   String? error;
+  LocalWorkoutPlans? _customPlans;
+  LocalWorkoutPlans? get customPlans => _customPlans;
+  bool get usingCustomPlan => _customPlans?.activePlan != null;
+  bool get assignmentLoading => !usingCustomPlan && loading;
+
+  /// One assignment interface for Home, Week and Workout. The recommendation
+  /// and its server-persisted weekdays are retained when a local plan is active.
+  List<AssignedWorkoutDay> week({
+    required UserProfile user,
+    required DateTime date,
+  }) {
+    final custom = _customPlans?.activePlan;
+    return custom == null
+        ? WorkoutScheduling.week(
+            user: user,
+            workoutDays: _workoutDays,
+            date: date,
+          )
+        : WorkoutScheduling.customWeek(user: user, custom: custom, date: date);
+  }
+
+  void bindCustomPlans(LocalWorkoutPlans? plans) {
+    if (plans != null && plans.accountId != accountId) {
+      throw ArgumentError('Custom plans must belong to the schedule account.');
+    }
+    if (identical(plans, _customPlans)) return;
+    _customPlans?.removeListener(_notify);
+    _customPlans = plans;
+    plans?.addListener(_notify);
+  }
 
   WorkoutScheduleController({
     required this.accountId,
@@ -37,10 +70,11 @@ class WorkoutScheduleController extends ChangeNotifier {
         r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
       ).hasMatch(accountId!);
 
-  bool get configured => _workoutDays != null;
+  bool get configured => usingCustomPlan || _workoutDays != null;
   bool get isSessionLocal => _data.isSessionLocal;
 
   bool get canEdit =>
+      !usingCustomPlan &&
       hasIdentity &&
       _data.canManageSchedule(accountId!) &&
       !loading &&
@@ -142,6 +176,7 @@ class WorkoutScheduleController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _customPlans?.removeListener(_notify);
     _disposed = true;
     _workoutDays = null;
     super.dispose();

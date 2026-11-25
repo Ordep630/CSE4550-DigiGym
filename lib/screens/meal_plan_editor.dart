@@ -12,7 +12,7 @@ import '../theme/meals_theme.dart';
 import '../widgets/daily_calorie_progress_card.dart';
 import '../theme/digigym_dashboard_theme.dart';
 import '../widgets/dashboard_glass_card.dart';
-import '../widgets/dashboard_number.dart';
+import '../widgets/plan_weekday_selector.dart';
 import '../widgets/digigym_atmospheric_background.dart';
 import '../widgets/digigym_dialog.dart';
 import '../widgets/workout_app_bar.dart';
@@ -89,12 +89,14 @@ class MealPlanEditor extends StatefulWidget {
   final MealPlan plan;
   final UserProfile user;
   final List<Meal> recommendations;
+  final bool embedded;
   const MealPlanEditor({
     super.key,
     required this.controller,
     required this.plan,
     required this.user,
     required this.recommendations,
+    this.embedded = false,
   });
   @override
   State<MealPlanEditor> createState() => _MealPlanEditorState();
@@ -195,17 +197,16 @@ class _MealPlanEditorState extends State<MealPlanEditor> {
   }
 
   @override
-  Widget build(BuildContext context) => DuoSafeRoute(
-    child: Theme(
+  Widget build(BuildContext context) {
+    final content = Theme(
       data: DigiGymDashboardTheme.content(Theme.of(context)),
-      child: DigiGymAtmosphericBackground(
+      child: _PlanBackground(
+        embedded: widget.embedded,
         child: Scaffold(
           backgroundColor: Colors.transparent,
-          appBar: workoutAppBar(
-            context,
-            title: widget.plan.name,
-            showBack: true,
-          ),
+          appBar: widget.embedded
+              ? null
+              : workoutAppBar(context, title: widget.plan.name, showBack: true),
           body: AnimatedBuilder(
             animation: widget.controller,
             builder: (context, _) {
@@ -216,31 +217,54 @@ class _MealPlanEditorState extends State<MealPlanEditor> {
               final totals = DailyNutrition.planned(rows);
               return SafeArea(
                 top: false,
+                bottom: false,
                 child: ListView(
                   keyboardDismissBehavior:
                       ScrollViewKeyboardDismissBehavior.onDrag,
-                  padding: const EdgeInsets.all(20),
+                  padding: EdgeInsets.fromLTRB(
+                    widget.embedded ? 0 : 20,
+                    20,
+                    widget.embedded ? 0 : 20,
+                    24 + MediaQuery.paddingOf(context).bottom,
+                  ),
                   children: [
-                    const Text(
-                      'Plan your week. Planned meals count only after you log them.',
+                    if (widget.embedded) ...[
+                      Text(
+                        widget.plan.name,
+                        style: Theme.of(context).textTheme.titleLarge
+                            ?.copyWith(fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            widget.controller.activeMealPlanId == widget.plan.id
+                                ? 'Active Plan · on this device'
+                                : 'Plan your week. Planned meals count only after you log them.',
+                          ),
+                        ),
+                        if (widget.controller.activeMealPlanId !=
+                            widget.plan.id)
+                          TextButton(
+                            key: const ValueKey('activate-meal-plan'),
+                            onPressed:
+                                widget.controller.mealPlanPreference.ready &&
+                                    !widget.controller.mealPlanPreference.busy
+                                ? () => widget.controller.useMealPlan(
+                                    widget.plan.id!,
+                                  )
+                                : null,
+                            child: const Text('Set as Active Plan'),
+                          ),
+                      ],
                     ),
                     const SizedBox(height: 14),
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: [
-                          for (var i = 1; i <= 7; i++)
-                            Padding(
-                              padding: const EdgeInsets.only(right: 8),
-                              child: ChoiceChip(
-                                key: ValueKey('plan-day-$i'),
-                                label: Text(days[i - 1]),
-                                selected: _day == i,
-                                onSelected: (_) => setState(() => _day = i),
-                              ),
-                            ),
-                        ],
-                      ),
+                    PlanWeekdaySelector(
+                      keyPrefix: 'plan-day',
+                      selected: _day - 1,
+                      onSelected: (i) => setState(() => _day = i + 1),
                     ),
                     const SizedBox(height: 18),
                     DashboardGlassCard(
@@ -249,13 +273,18 @@ class _MealPlanEditorState extends State<MealPlanEditor> {
                         children: [
                           Text(
                             '${days[_day - 1]} · planned nutrition',
-                            style: Theme.of(context).textTheme.titleMedium,
+                            style: Theme.of(context).textTheme.titleMedium
+                                ?.copyWith(fontWeight: FontWeight.w600),
                           ),
                           const SizedBox(height: 10),
-                          DashboardNumber(
-                            value: '${totals.calories} Cal',
-                            fontSize: 36,
-                            fitToWidth: true,
+                          Text(
+                            '${totals.calories} Cal',
+                            key: const ValueKey('planned-calories'),
+                            style: Theme.of(context).textTheme.headlineMedium
+                                ?.copyWith(
+                                  fontSize: 36,
+                                  fontWeight: FontWeight.w600,
+                                ),
                           ),
                           const SizedBox(height: 8),
                           Text(
@@ -266,7 +295,7 @@ class _MealPlanEditorState extends State<MealPlanEditor> {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    DailyMacroSummary(totals: totals),
+                    DailyMacroSummary(totals: totals, colorLabels: true),
                     const SizedBox(height: 18),
                     FilledButton.icon(
                       key: const ValueKey('add-planned-meal'),
@@ -290,7 +319,8 @@ class _MealPlanEditorState extends State<MealPlanEditor> {
                       const SizedBox(height: 22),
                       Text(
                         category,
-                        style: Theme.of(context).textTheme.titleMedium,
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w600),
                       ),
                       const SizedBox(height: 8),
                       if (!_loading &&
@@ -371,6 +401,16 @@ class _MealPlanEditorState extends State<MealPlanEditor> {
           ),
         ),
       ),
-    ),
-  );
+    );
+    return widget.embedded ? content : DuoSafeRoute(child: content);
+  }
+}
+
+class _PlanBackground extends StatelessWidget {
+  final bool embedded;
+  final Widget child;
+  const _PlanBackground({required this.embedded, required this.child});
+  @override
+  Widget build(BuildContext context) =>
+      embedded ? child : DigiGymAtmosphericBackground(child: child);
 }

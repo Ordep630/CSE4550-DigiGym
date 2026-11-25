@@ -25,6 +25,11 @@ class MonthlyActivityCalendar extends StatefulWidget {
   final VoidCallback? onViewHistory;
   final bool refinedDateLabel;
 
+  /// Home may give date rows extra room without changing its header or artwork.
+  final double dateRowScale;
+  final bool compactSixWeekMonths;
+  final TextStyle? actionStyle;
+
   /// Presentation of verified, account-scoped goal outcomes only. Intake alone
   /// or today's mutable target cannot establish a historical goal achievement.
   /// Home leaves this empty until its repository provides trustworthy facts.
@@ -44,6 +49,9 @@ class MonthlyActivityCalendar extends StatefulWidget {
     this.headingStyle,
     this.onViewHistory,
     this.refinedDateLabel = false,
+    this.dateRowScale = 1,
+    this.compactSixWeekMonths = false,
+    this.actionStyle,
     this.verifiedCalorieGoalDays = const {},
     this.calorieGoalColor,
   });
@@ -219,6 +227,7 @@ class _MonthlyActivityCalendarState extends State<MonthlyActivityCalendar>
                     foregroundColor:
                         widget.highlightColor ?? theme.colorScheme.primary,
                     padding: const EdgeInsets.symmetric(horizontal: 8),
+                    textStyle: widget.actionStyle,
                   ),
                   child: const Text('History'),
                 ),
@@ -334,10 +343,16 @@ class _MonthlyActivityCalendarState extends State<MonthlyActivityCalendar>
         if (!DateUtils.dateOnly(day.toLocal()).isAfter(_today))
           DateUtils.dateOnly(day.toLocal()),
     };
-    final cellHeight = math.max(
-      widget.expandCard ? 21.0 : 20.0,
-      MediaQuery.textScalerOf(context).scale(11) * 1.25 + 6,
-    );
+    final cellHeight =
+        math.max(
+          widget.expandCard ? 21.0 : 20.0,
+          MediaQuery.textScalerOf(context).scale(11) * 1.25 + 6,
+        ) *
+        // A sixth week uses the compact density so the landscape dashboard
+        // can retain its bottom alignment without introducing scrolling.
+        (widget.compactSixWeekMonths && dates.length == 42
+            ? math.min(widget.dateRowScale, 1.04)
+            : widget.dateRowScale);
     return Column(
       mainAxisSize: spreadRows ? MainAxisSize.max : MainAxisSize.min,
       mainAxisAlignment: spreadRows

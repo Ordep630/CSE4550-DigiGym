@@ -13,11 +13,13 @@ import 'workout_app_bar.dart';
 class ProfileDestinationScaffold extends StatelessWidget {
   final String? title;
   final Widget child;
+  final bool useBottomSafeArea;
 
   const ProfileDestinationScaffold({
     super.key,
     this.title,
     required this.child,
+    this.useBottomSafeArea = true,
   });
 
   @override
@@ -45,7 +47,7 @@ class ProfileDestinationScaffold extends StatelessWidget {
                     showBack: true,
                     theme: theme,
                   ),
-            body: SafeArea(top: false, child: child),
+            body: SafeArea(top: false, bottom: useBottomSafeArea, child: child),
           ),
         ),
       ),

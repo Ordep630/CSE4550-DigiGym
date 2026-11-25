@@ -737,9 +737,7 @@ void main() {
             );
             await tester.pumpAndSettle();
             for (final field in [
-              platform == TargetPlatform.android
-                  ? 'a.long.account.address@example.com'
-                  : 'Email',
+              'a.long.account.address@example.com',
               'Body Type',
             ]) {
               await tester.ensureVisible(find.text(field));

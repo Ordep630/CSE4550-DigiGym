@@ -50,6 +50,8 @@ class IntegrationFixture {
   final sessionStore = MemoryScheduleStorage();
   final checklistStore = MemoryScheduleStorage();
   final preferenceStore = MemoryScheduleStorage();
+  final customWorkoutStore = MemoryScheduleStorage();
+  final mealPlanPreferenceStore = MemoryScheduleStorage();
   IntegrationFixture() {
     api.restoredProfile = fit.account()
       ..fitnessGoal = 'Build Muscle'
@@ -83,13 +85,19 @@ Future<void> mount(
   IntegrationFixture fixture,
   Size size, {
   ThemeMode mode = ThemeMode.dark,
+  bool settle = true,
+  double textScale = 1,
+  TargetPlatform platform = TargetPlatform.android,
+  DeviceLayoutProfile deviceProfile = DeviceLayoutProfile.standard,
+  DuoNavigationRegions? regions,
+  EdgeInsets insets = const EdgeInsets.only(bottom: 24),
   List<ui.DisplayFeature> features = const [],
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
   addTearDown(tester.view.resetDevicePixelRatio);
   addTearDown(tester.view.resetPhysicalSize);
-  final base = ThemeData(platform: TargetPlatform.android);
+  final base = ThemeData(platform: platform);
   await tester.pumpWidget(
     MaterialApp(
       debugShowCheckedModeBanner: false,
@@ -99,11 +107,17 @@ Future<void> mount(
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context).copyWith(
           displayFeatures: features,
-          padding: const EdgeInsets.only(bottom: 24),
-          viewPadding: const EdgeInsets.only(bottom: 24),
+          textScaler: TextScaler.linear(textScale),
+          padding: insets,
+          viewPadding: insets,
           systemGestureInsets: const EdgeInsets.only(bottom: 24),
         ),
-        child: RepaintBoundary(key: boundaryKey, child: child!),
+        child: DuoPoseScope(
+          deviceProfile: deviceProfile,
+          navigationRegions: regions,
+          observeNativeRegions: false,
+          child: RepaintBoundary(key: boundaryKey, child: child!),
+        ),
       ),
       home: HomeScreen(
         user: fixture.api.restoredProfile!,
@@ -113,13 +127,21 @@ Future<void> mount(
         onUpdateProfile: (_) {},
         clock: () => today,
         observeNativeRegions: false,
+        deviceProfile: deviceProfile,
+        navigationRegions: regions,
         workoutSessionStorage: fixture.sessionStore,
         workoutPreferenceStorage: fixture.preferenceStore,
         workoutChecklistStorage: fixture.checklistStore,
+        customWorkoutStorage: fixture.customWorkoutStore,
+        mealPlanPreferenceStorage: fixture.mealPlanPreferenceStore,
       ),
     ),
   );
-  await tester.pumpAndSettle();
+  if (settle) {
+    await tester.pumpAndSettle();
+  } else {
+    await tester.pump(const Duration(milliseconds: 300));
+  }
 }
 
 Future<void> capture(WidgetTester tester, String name) async {

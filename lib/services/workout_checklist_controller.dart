@@ -2,6 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:digigym_backend_client/digigym_backend_client.dart'
+    show CompletedWorkout;
+
+import '../models/workout_record_details.dart';
+import '../models/daily_overview.dart';
+
 import 'package:serverpod_auth_idp_flutter/serverpod_auth_idp_flutter.dart'
     show FlutterSecureKeyValueStorage, KeyValueStorage;
 
@@ -28,6 +34,8 @@ class WorkoutChecklistController extends ChangeNotifier {
   String? _active;
   Map<String, Set<String>> _marks = {};
   Set<String> _started = {};
+  Map<String, String> _completions = {};
+  Map<String, int> _confirmed = {};
   Map<String, List<dynamic>> _archives = {};
 
   WorkoutChecklistController({
@@ -48,6 +56,20 @@ class WorkoutChecklistController extends ChangeNotifier {
 
   bool get ready => !_closed && !loading && !_readFailed && _date == today;
   Future<void> get idle => _tail;
+
+  /// Refresh permitted custom prescriptions without replacing persisted marks.
+  /// Removed/edited plans cannot be toggled; returning to an unchanged plan can
+  /// recover its marks. The caller owns active-plan/date authorization.
+  void registerCustomPlans(String owner, Iterable<WorkoutPlan> plans) {
+    if (owner != accountId) throw ArgumentError('Checklist account mismatch');
+    _plans.removeWhere((_, plan) => plan.customPlanId != null);
+    for (final plan in plans) {
+      if (plan.customPlanId != null) {
+        _plans[workoutChecklistPlanId(plan)] = plan;
+      }
+    }
+  }
+
   String _key(DateTime day) =>
       'digigym.workout.checklist.v1.$accountId.${day.toIso8601String().split('T').first}';
   void _notify() {
@@ -103,6 +125,8 @@ class WorkoutChecklistController extends ChangeNotifier {
       final marks = <String, Set<String>>{};
       final started = <String>{};
       final archives = <String, List<dynamic>>{};
+      final completions = <String, String>{};
+      final confirmed = <String, int>{};
       String? active;
       if (source != null) {
         final data = jsonDecode(source) as Map<String, dynamic>;
@@ -114,6 +138,21 @@ class WorkoutChecklistController extends ChangeNotifier {
         for (final entry in (data['marks'] as Map<String, dynamic>).entries) {
           marks[entry.key] = (entry.value as List).cast<String>().toSet();
         }
+        for (final e
+            in (data['completions'] as Map<String, dynamic>? ?? {}).entries) {
+          final timestamp = e.value as String;
+          if (DateTime.tryParse(timestamp) == null) {
+            throw const FormatException('Invalid local completion');
+          }
+          completions[e.key] = timestamp;
+        }
+        for (final e
+            in (data['confirmed'] as Map<String, dynamic>? ?? {}).entries) {
+          if (e.value is! int || (e.value as int) <= 0) {
+            throw const FormatException('Invalid confirmed receipt');
+          }
+          confirmed[e.key] = e.value as int;
+        }
         active = data['active'] as String?;
         started.addAll((data['started'] as List? ?? []).cast<String>());
         for (final e
@@ -124,6 +163,8 @@ class WorkoutChecklistController extends ChangeNotifier {
       if (_closed) return;
       _marks = marks;
       _started = started;
+      _completions = completions;
+      _confirmed = confirmed;
       _archives = archives;
       _active = _plans.containsKey(active) ? active : _recommended;
       _date = day;
@@ -190,8 +231,10 @@ class WorkoutChecklistController extends ChangeNotifier {
     String active,
     Map<String, Set<String>> marks,
     Set<String> started,
-    Map<String, List<dynamic>> archives,
-  ) => jsonEncode({
+    Map<String, List<dynamic>> archives, {
+    Map<String, String>? completions,
+    Map<String, int>? confirmed,
+  }) => jsonEncode({
     'version': 1,
     'account': accountId,
     'day': day.toIso8601String(),
@@ -199,7 +242,287 @@ class WorkoutChecklistController extends ChangeNotifier {
     'marks': {for (final e in marks.entries) e.key: e.value.toList()..sort()},
     'started': started.toList()..sort(),
     'archives': archives,
+    'completions': completions ?? _completions,
+    'confirmed': confirmed ?? _confirmed,
   });
+
+  bool isLocallyCompleted(WorkoutPlan plan) =>
+      ready &&
+      plan.customPlanId != null &&
+      !plan.isRecovery &&
+      _plans.containsKey(workoutChecklistPlanId(plan)) &&
+      _validLocalCompletion(workoutChecklistPlanId(plan));
+
+  bool _validLocalCompletion(String id) {
+    final timestamp = DateTime.tryParse(_completions[id] ?? '');
+    return timestamp != null && workoutLocalDate(timestamp) == today;
+  }
+
+  /// Reconcile a valid, exactly scoped 3.7 receipt without inventing a new
+  /// completion or timestamp. No other plan/date/account entry is touched.
+  Future<bool> reconcileCustomCompletion(
+    WorkoutPlan plan, {
+    required DateTime date,
+    required bool Function() canComplete,
+  }) => _serial(() async {
+    if (!isLocallyCompleted(plan)) return false;
+    return _completeAll(plan, date: date, canComplete: canComplete);
+  });
+
+  /// Explicit reopening archives the receipt before removing its active flag.
+  /// An optional set is unchecked in the same durable update.
+  Future<bool> reopenCustom(
+    WorkoutPlan plan, {
+    required DateTime date,
+    required bool Function() canComplete,
+    int? exercise,
+    int? set,
+  }) => _serial(() async {
+    if (_closed ||
+        date != today ||
+        !ready ||
+        !canComplete() ||
+        !isLocallyCompleted(plan)) {
+      return false;
+    }
+    final id = workoutChecklistPlanId(plan);
+    final nextMarks = {
+      for (final e in _marks.entries) e.key: {...e.value},
+    };
+    if (exercise != null || set != null) {
+      if (exercise == null ||
+          set == null ||
+          exercise < 0 ||
+          exercise >= plan.exercises.length ||
+          set < 0 ||
+          set >= checklistSetCount(plan, exercise)) {
+        return false;
+      }
+      nextMarks[id]?.remove(workoutChecklistSetId(id, exercise, set));
+    }
+    final nextCompletions = {..._completions}..remove(id);
+    final nextArchives = {
+      for (final e in _archives.entries) e.key: [...e.value],
+    };
+    nextArchives.putIfAbsent(id, () => []).add({
+      'completionTimestamp': _completions[id],
+      'markedSets': (_marks[id] ?? {}).toList()..sort(),
+      'archivedAt': clock().toUtc().toIso8601String(),
+      'reason': 'explicitly-reopened',
+    });
+    saving = true;
+    _notify();
+    try {
+      await _storage.set(
+        _key(date),
+        _document(
+          date,
+          id,
+          nextMarks,
+          _started,
+          nextArchives,
+          completions: nextCompletions,
+        ),
+      );
+      if (_closed) return false;
+      _marks = nextMarks;
+      _completions = nextCompletions;
+      _archives = nextArchives;
+      _active = id;
+      error = null;
+      return true;
+    } catch (_) {
+      if (!_closed) error = 'Could not reopen this workout. Please retry.';
+      return false;
+    } finally {
+      saving = false;
+      _notify();
+    }
+  });
+
+  /// Only a confirmed, authenticated legacy completion of this exact
+  /// prescription can authorize recommended checkmarks. No backend call here.
+  CompletedWorkout? confirmedReceiptFor(
+    WorkoutPlan plan,
+    Iterable<CompletedWorkout> rows, {
+    required DateTime date,
+  }) {
+    if (date != today ||
+        plan.customPlanId != null ||
+        plan.isRecovery ||
+        !_plans.containsKey(workoutChecklistPlanId(plan))) {
+      return null;
+    }
+    for (final row in rows) {
+      if ((row.id ?? 0) <= 0 ||
+          row.authUserId.toString() != accountId ||
+          workoutLocalDate(row.completedAt) != date ||
+          row.workoutName != plan.title ||
+          !DailyOverviewData.isLegacyLog(row)) {
+        continue;
+      }
+      final saved = WorkoutRecordDetails.decode(row.details);
+      if (saved.sessionId != null &&
+          saved.plannedSeconds == plan.estimatedSeconds &&
+          listEquals(saved.exercises, WorkoutRecordDetails.snapshot(plan))) {
+        return row;
+      }
+    }
+    return null;
+  }
+
+  bool isConfirmedCompleted(WorkoutPlan plan, CompletedWorkout receipt) =>
+      ready && _confirmed[workoutChecklistPlanId(plan)] == receipt.id;
+
+  Future<bool> completeCustom(
+    WorkoutPlan plan, {
+    required DateTime date,
+    required bool Function() canComplete,
+    bool markRemainingSets = true,
+  }) => markRemainingSets
+      ? _serial(() => _completeAll(plan, date: date, canComplete: canComplete))
+      : _completeCustomReceipt(plan, date: date, canComplete: canComplete);
+
+  // The existing non-iOS receipt-only flow remains available to its callers.
+  Future<bool> _completeCustomReceipt(
+    WorkoutPlan plan, {
+    required DateTime date,
+    required bool Function() canComplete,
+  }) => _serial(() async {
+    if (_closed || date != today) return false;
+    if (_date != today) await _load(today);
+    final id = workoutChecklistPlanId(plan);
+    if (!ready ||
+        !canComplete() ||
+        plan.customPlanId == null ||
+        plan.isRecovery ||
+        !_plans.containsKey(id) ||
+        _slots(plan).isEmpty) {
+      return false;
+    }
+    if (_completions.containsKey(id)) return true;
+    final day = today;
+    final next = {..._completions, id: clock().toUtc().toIso8601String()};
+    saving = true;
+    _notify();
+    try {
+      await _storage.set(
+        _key(day),
+        _document(day, id, _marks, _started, _archives, completions: next),
+      );
+      if (_closed) return false;
+      _completions = next;
+      error = null;
+      return true;
+    } catch (_) {
+      if (!_closed) error = 'Could not save local completion. Please retry.';
+      return false;
+    } finally {
+      saving = false;
+      _notify();
+    }
+  });
+
+  Future<bool> confirmRecommended(
+    WorkoutPlan plan, {
+    required DateTime date,
+    required CompletedWorkout receipt,
+    required bool Function() canComplete,
+  }) => _serial(
+    () => _completeAll(
+      plan,
+      date: date,
+      receipt: receipt,
+      canComplete: canComplete,
+    ),
+  );
+
+  /// One durable document update publishes all eligible marks and the receipt
+  /// together. Old custom receipts keep their original timestamp; merely loading
+  /// an old receipt never manufactures marks. Backend rejection never enters here.
+  Future<bool> _completeAll(
+    WorkoutPlan plan, {
+    required DateTime date,
+    required bool Function() canComplete,
+    CompletedWorkout? receipt,
+  }) async {
+    if (_closed || date != today) return false;
+    if (_date != today) await _load(today);
+    final id = workoutChecklistPlanId(plan);
+    final custom = plan.customPlanId != null;
+    final slots = _slots(plan);
+    if (!ready ||
+        !canComplete() ||
+        plan.isRecovery ||
+        !_plans.containsKey(id) ||
+        slots.isEmpty ||
+        (custom
+            ? receipt != null
+            : receipt == null ||
+                  confirmedReceiptFor(plan, [receipt], date: date) == null)) {
+      return false;
+    }
+    final already = custom
+        ? _validLocalCompletion(id)
+        : _confirmed[id] == receipt!.id;
+    if (already && slots.every((_marks[id] ?? {}).contains)) return true;
+    final nextMarks = {
+      for (final e in _marks.entries) e.key: {...e.value},
+      id: slots,
+    };
+    final completions = custom
+        ? {
+            ..._completions,
+            id: _validLocalCompletion(id)
+                ? _completions[id]!
+                : clock().toUtc().toIso8601String(),
+          }
+        : _completions;
+    final confirmed = custom ? _confirmed : {..._confirmed, id: receipt!.id!};
+    final archives = {
+      for (final e in _archives.entries) e.key: [...e.value],
+    };
+    if (custom && _completions.containsKey(id) && !_validLocalCompletion(id)) {
+      archives.putIfAbsent(id, () => []).add({
+        'completionTimestamp': _completions[id],
+        'markedSets': (_marks[id] ?? {}).toList()..sort(),
+        'archivedAt': clock().toUtc().toIso8601String(),
+        'reason': 'receipt-date-mismatch',
+      });
+    }
+    saving = true;
+    _notify();
+    try {
+      await _storage.set(
+        _key(date),
+        _document(
+          date,
+          id,
+          nextMarks,
+          _started,
+          archives,
+          completions: completions,
+          confirmed: confirmed,
+        ),
+      );
+      if (_closed) return false;
+      _marks = nextMarks;
+      _completions = completions;
+      _confirmed = confirmed;
+      _archives = archives;
+      _active = id;
+      error = null;
+      return true;
+    } catch (_) {
+      if (!_closed) {
+        error = 'Could not save completion checkmarks. Please retry.';
+      }
+      return false;
+    } finally {
+      saving = false;
+      _notify();
+    }
+  }
 
   /// After explicit Play confirmation, keep the first round's pre-timer marks.
   /// Later workouts get a fresh checklist; earlier marks remain in local storage

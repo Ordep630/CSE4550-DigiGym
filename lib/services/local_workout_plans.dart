@@ -1,0 +1,146 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:serverpod_auth_idp_flutter/serverpod_auth_idp_flutter.dart'
+    show FlutterSecureKeyValueStorage, KeyValueStorage;
+import 'package:uuid/uuid.dart';
+
+import '../models/custom_workout_plan.dart';
+
+/// One serialized, account-scoped local document. No backend or session access.
+class LocalWorkoutPlans extends ChangeNotifier {
+  final String accountId;
+  final KeyValueStorage _storage;
+  LocalWorkoutPlans({required this.accountId, KeyValueStorage? storage})
+    : assert(accountId.trim().isNotEmpty),
+      _storage = storage ?? FlutterSecureKeyValueStorage(null);
+  String get storageKey =>
+      'digigym.customWorkouts.v1.${const Uuid().v5(Namespace.url.value, accountId)}';
+  List<CustomWorkoutPlan> plans = const [];
+  String? _activePlanId;
+  CustomWorkoutPlan? get activePlan =>
+      plans.where((plan) => plan.id == _activePlanId).firstOrNull;
+  String? get activePlanId => activePlan?.id;
+  bool ready = false;
+  bool busy = false;
+  bool _closed = false;
+  String? error;
+  Future<void>? _loading;
+  Future<void> _writes = Future.value();
+  void _changed() {
+    if (!_closed) notifyListeners();
+  }
+
+  Future<void> initialize() => _loading ??= _load();
+  Future<void> retry() {
+    _loading = null;
+    return initialize();
+  }
+
+  Future<void> _load() async {
+    try {
+      final raw = await _storage.get(storageKey);
+      final next = <CustomWorkoutPlan>[];
+      String? activeId;
+      if (raw != null) {
+        if (raw.length > 1000000) {
+          throw const FormatException('Document too large');
+        }
+        final data = jsonDecode(raw);
+        if (data is! Map<String, dynamic> ||
+            data['version'] != 1 ||
+            data['plans'] is! List ||
+            (data['plans'] as List).length > 50) {
+          throw const FormatException('Invalid saved plans');
+        }
+        next.addAll((data['plans'] as List).map(CustomWorkoutPlan.fromJson));
+        // Old v1 documents have no selection. A stale/malformed selection
+        // falls back without discarding any valid saved routines.
+        if (data['activePlanId'] is String &&
+            next.any((plan) => plan.id == data['activePlanId'])) {
+          activeId = data['activePlanId'] as String;
+        }
+        if (next.map((p) => p.id).toSet().length != next.length) {
+          throw const FormatException('Duplicate plans');
+        }
+      }
+      if (_closed) return;
+      plans = List.unmodifiable(next);
+      _activePlanId = activeId;
+      ready = true;
+      error = null;
+    } catch (_) {
+      if (_closed) return;
+      ready = false;
+      error = 'Could not read saved workouts on this device. Your saved data has been kept. Please retry.';
+    }
+    _changed();
+  }
+
+  Future<bool> _write(
+    List<CustomWorkoutPlan> Function() update, {
+    bool select = false,
+    String? selectedId,
+  }) {
+    final result = _writes.then((_) async {
+      await initialize();
+      if (_closed || !ready) return false;
+      busy = true;
+      _changed();
+      try {
+        final next = update();
+        final requestedId = select ? selectedId : _activePlanId;
+        if (select &&
+            requestedId != null &&
+            !next.any((plan) => plan.id == requestedId)) {
+          throw const FormatException('Plan unavailable');
+        }
+        final nextActiveId = next.any((plan) => plan.id == requestedId)
+            ? requestedId
+            : null;
+        if (next.length > 50) throw const FormatException('Plan limit');
+        final raw = jsonEncode({
+          'version': 1,
+          'activePlanId': nextActiveId,
+          'plans': next.map((p) => p.toJson()).toList(),
+        });
+        if (raw.length > 1000000) throw const FormatException('Storage limit');
+        await _storage.set(storageKey, raw);
+        if (_closed) return false;
+        plans = List.unmodifiable(next);
+        _activePlanId = nextActiveId;
+        error = null;
+        return true;
+      } catch (_) {
+        error = 'Could not save workouts on this device. Your previous saved plans remain unchanged.';
+        return false;
+      } finally {
+        busy = false;
+        _changed();
+      }
+    });
+    _writes = result.then((_) {});
+    return result;
+  }
+
+  Future<bool> save(CustomWorkoutPlan plan) => _write(() {
+    final validated = CustomWorkoutPlan.fromJson(plan.toJson());
+    final index = plans.indexWhere((p) => p.id == validated.id);
+    final next = [...plans];
+    if (index < 0) {
+      next.add(validated);
+    } else {
+      next[index] = validated;
+    }
+    return next;
+  });
+  Future<bool> delete(String id) =>
+      _write(() => plans.where((p) => p.id != id).toList());
+  Future<bool> usePlan(String? id) =>
+      _write(() => [...plans], select: true, selectedId: id);
+  @override
+  void dispose() {
+    _closed = true;
+    super.dispose();
+  }
+}

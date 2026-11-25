@@ -10,12 +10,14 @@ class EditProfileScreen extends StatefulWidget {
   final UserProfile user;
   final DigiGymApi api;
   final ValueChanged<UserProfile>? onSaved;
+  final bool? embedded;
 
   const EditProfileScreen({
     super.key,
     required this.user,
     this.api = digiGymApi,
     this.onSaved,
+    this.embedded,
   });
 
   @override
@@ -338,8 +340,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         ),
       ],
     );
-    return widget.onSaved == null
-        ? DigiGymFormPage(title: 'Edit Profile', child: form)
-        : form;
+    return (widget.embedded ?? widget.onSaved != null)
+        ? form
+        : DigiGymFormPage(title: 'Edit Profile', child: form);
   }
 }

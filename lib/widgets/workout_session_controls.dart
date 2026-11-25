@@ -8,8 +8,13 @@ import 'workout_start_button.dart';
 
 class WorkoutSessionControls extends StatelessWidget {
   final WorkoutSessionController session;
+  final bool showTimingControls;
 
-  const WorkoutSessionControls({super.key, required this.session});
+  const WorkoutSessionControls({
+    super.key,
+    required this.session,
+    this.showTimingControls = true,
+  });
 
   // Both side actions reserve the wider label so the primary stays centered.
   Widget _sideLabel(String label) => Stack(
@@ -54,7 +59,7 @@ class WorkoutSessionControls extends StatelessWidget {
     final paused = phase == WorkoutSessionPhase.paused;
     final saved = phase == WorkoutSessionPhase.saved;
     final canFinish = running || paused;
-    final hasTimerControls = canFinish && session.timed;
+    final hasTimerControls = showTimingControls && canFinish && session.timed;
     final outerActions = hasTimerControls && DuoLayout.isOuterDisplay(context);
     final label = switch (phase) {
       WorkoutSessionPhase.running => 'Workout in progress',
