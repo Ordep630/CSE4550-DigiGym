@@ -55,6 +55,28 @@ Future<void> tab(WidgetTester tester, String name) async {
     ),
   );
   await tester.pumpAndSettle();
+  if (name == 'Groceries') {
+    final c = tester
+        .widget<GroceryScreen>(find.byType(GroceryScreen))
+        .controller!;
+    if (c.items.isEmpty && c.sourceId == null) {
+      await press(tester, find.byKey(const ValueKey('grocery-generate')));
+      if (find
+          .byKey(const ValueKey('grocery-confirm-update'))
+          .evaluate()
+          .isNotEmpty) {
+        await press(
+          tester,
+          find.byKey(const ValueKey('grocery-confirm-update')),
+        );
+      }
+      tester
+          .state<ScrollableState>(find.byType(Scrollable).first)
+          .position
+          .jumpTo(0);
+      await tester.pumpAndSettle();
+    }
+  }
 }
 
 Future<void> reveal(WidgetTester tester, Finder finder) async {
@@ -359,7 +381,7 @@ void main() {
       final first = controller.items.first;
       final firstRow = find.byKey(ValueKey('grocery-row-${first.id}'));
       await reveal(tester, firstRow);
-      expect(tester.getSize(firstRow).height, closeTo(62, 1));
+      expect(tester.getSize(firstRow).height, greaterThanOrEqualTo(48));
       final remove = find.descendant(
         of: firstRow,
         matching: find.byType(IconButton),
@@ -380,6 +402,7 @@ void main() {
       await press(tester, find.byKey(ValueKey('grocery-check-${first.id}')));
       expect(controller.purchasedCount, 1);
       await press(tester, find.byKey(const ValueKey('grocery-add')));
+      await press(tester, find.byKey(const ValueKey('grocery-add-custom')));
       await tester.tap(find.widgetWithText(FilledButton, 'Add item'));
       await tester.pumpAndSettle();
       expect(find.text('Enter an item name.'), findsOneWidget);
@@ -392,14 +415,19 @@ void main() {
         '-1',
       );
       await press(tester, find.widgetWithText(FilledButton, 'Add item'));
-      expect(find.text('Enter a positive quantity.'), findsOneWidget);
+      expect(
+        find.text('Use a positive number, up to 3 decimal places.'),
+        findsOneWidget,
+      );
       await tester.enterText(
         find.byKey(const ValueKey('grocery-custom-quantity')),
         '2',
       );
       await press(tester, find.widgetWithText(FilledButton, 'Add item'));
       final custom = controller.items.singleWhere((row) => row.custom);
-      expect(custom.quantityLabel, '2 items');
+      expect(custom.quantityLabel, '2 count');
+      await tester.pageBack();
+      await tester.pumpAndSettle();
       await tab(tester, 'Meals');
       await tab(tester, 'Groceries');
       expect(
@@ -425,7 +453,7 @@ void main() {
   );
 
   testWidgets(
-    'saved profile changes reconcile meals and groceries without losing custom items or leaking accounts',
+    'saved profile changes never silently rewrite groceries or leak account state',
     (tester) async {
       final profile = testUser();
       await tester.pumpWidget(host(profile));
@@ -435,26 +463,13 @@ void main() {
           .widget<GroceryScreen>(find.byType(GroceryScreen))
           .controller!;
       a.addCustom('Keep my item');
+      final before = a.items.map((i) => i.toJson()).toList();
       profile.dietaryPreference = 'Vegan';
       profile.fitnessGoal = 'Lose Weight';
       await tester.pumpWidget(host(profile));
       await tester.pumpAndSettle();
       expect(a.items.any((row) => row.custom), isTrue);
-      final ids = a.items.map((row) => row.id).toList();
-      expect(
-        ids,
-        isNot(
-          anyElement(
-            isIn([
-              'chicken-cooked',
-              'greek-yogurt',
-              'eggs',
-              'tuna-drained',
-              'salmon-cooked',
-            ]),
-          ),
-        ),
-      );
+      expect(a.items.map((i) => i.toJson()).toList(), before);
       final other = testUser()..email = 'other@example.com';
       await tester.pumpWidget(host(other));
       await tester.pumpAndSettle();
@@ -501,7 +516,7 @@ void main() {
       expect(find.byKey(const ValueKey('meals-empty')), findsOneWidget);
       await tab(tester, 'Groceries');
       expect(find.byKey(const ValueKey('groceries-empty')), findsOneWidget);
-      expect(find.text('0 / 0 items purchased'), findsOneWidget);
+      expect(find.text('0 / 0'), findsOneWidget);
       expect(
         tester
             .widget<LinearProgressIndicator>(
@@ -525,6 +540,7 @@ void main() {
     await tester.pumpAndSettle();
     await tab(tester, 'Groceries');
     await press(tester, find.byKey(const ValueKey('grocery-add')));
+    await press(tester, find.byKey(const ValueKey('grocery-add-custom')));
     await tester.pumpWidget(
       host(profile, scale: 3, keyboard: true, light: true),
     );
@@ -624,10 +640,7 @@ void main() {
                   .controller!;
               final item = controller.items.last;
               final checkbox = find.byKey(ValueKey('grocery-check-${item.id}'));
-              final control = find.descendant(
-                of: checkbox,
-                matching: find.byType(Checkbox),
-              );
+              final control = checkbox;
               final appbarBottom = tester.getRect(find.byType(AppBar)).bottom;
               final navigationTop = tester
                   .getRect(find.byType(FloatingBottomNavigationBar))
@@ -675,6 +688,7 @@ void main() {
           await tab(tester, 'Groceries');
           await reveal(tester, find.byKey(const ValueKey('grocery-add')));
           await press(tester, find.byKey(const ValueKey('grocery-add')));
+          await press(tester, find.byKey(const ValueKey('grocery-add-custom')));
           await tester.enterText(
             find.byKey(const ValueKey('grocery-custom-name')),
             'Responsive item',

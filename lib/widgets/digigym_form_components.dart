@@ -7,6 +7,7 @@ import '../theme/digigym_screen_theme.dart';
 import 'digigym_brand_logo.dart';
 import 'digigym_page_shell.dart';
 import 'duo_layout.dart';
+import 'profile_components.dart';
 
 /// Shared authentication/profile presentation. Login keeps its approved layout.
 class DigiGymFormPage extends StatelessWidget {
@@ -24,10 +25,15 @@ class DigiGymFormPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => DuoSafeRoute(
     child: DigiGymPageShell(
+      paintBackground: !ProfileDestinationViewport.inheritsBackground(context),
+      bottomSafeArea: !ProfileDestinationViewport.inheritsBackground(context),
       child: Builder(
         // The title scrolls with the form so 3x text plus an open keyboard
         // cannot consume the entire viewport with a fixed-height header.
         builder: (context) => SingleChildScrollView(
+          padding: EdgeInsets.only(
+            bottom: ProfileDestinationViewport.bottomClearance(context),
+          ),
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           child: Column(
             children: [

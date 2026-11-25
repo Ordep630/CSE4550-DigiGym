@@ -119,7 +119,7 @@ class _WorkoutPreferencesScreenState extends State<WorkoutPreferencesScreen> {
         : ProfileDestinationScaffold(
             title: 'Preferences',
             child: ListView(
-              padding: const EdgeInsets.all(20),
+              padding: ProfileDestinationViewport.scrollPadding(context),
               children: [controls],
             ),
           );

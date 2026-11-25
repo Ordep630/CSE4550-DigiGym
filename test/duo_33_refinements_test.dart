@@ -71,6 +71,8 @@ void main() {
         expect(identical(screen.checklist, marks), isTrue);
         expect(f.api.completionCalls, 0);
         await integration.destination(tester, 3);
+        await visibleTap(tester, key('grocery-generate'));
+        await visibleTap(tester, key('grocery-confirm-update'));
         expect(key('grocery-category-menu'), findsNothing);
         await visibleTap(tester, key('grocery-sidebar-produce'));
         await visibleTap(tester, key('grocery-filter-toBuy'));

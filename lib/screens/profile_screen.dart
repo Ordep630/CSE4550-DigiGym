@@ -81,11 +81,16 @@ class _ProfilePageState extends State<ProfilePage> {
   var _editRevision = 0;
   LocalProfilePersonalization? _personalization;
   bool _ownsPersonalization = false;
+  // Only an explicit menu/card action opens a compact destination. The wide
+  // default Details preview is presentation, not a navigation selection.
   bool _duoDetailOpen = false;
+  _ProfileDestination get _duoDestination =>
+      _duoDetailOpen ? _selected : _defaultDestination;
   bool? _duoWasWide;
   bool _duoEdited = false;
   final _duoContentKeys = <_ProfileDestination, GlobalKey>{};
   final _duoScrolls = <_ProfileDestination, ScrollController>{};
+  final _duoCompactScrolls = <_ProfileDestination, ScrollController>{};
   LocalHistoryEntry? _duoHistory;
   bool _removingDuoHistory = false;
   bool _duoPresentationScheduled = false;
@@ -189,7 +194,10 @@ class _ProfilePageState extends State<ProfilePage> {
   @override
   void dispose() {
     _removeDuoHistory();
-    for (final scroll in _duoScrolls.values) {
+    for (final scroll in [
+      ..._duoScrolls.values,
+      ..._duoCompactScrolls.values,
+    ]) {
       scroll.dispose();
     }
     _releasePersonalization();
@@ -650,10 +658,11 @@ class _ProfilePageState extends State<ProfilePage> {
       bottom:
           20 + math.max(media.padding.bottom, media.systemGestureInsets.bottom),
     );
+    final destination = _isDuo ? _duoDestination : _selected;
     final selected =
-        !_canChangePassword && _selected == _ProfileDestination.password
+        !_canChangePassword && destination == _ProfileDestination.password
         ? _ProfileDestination.edit
-        : _selected;
+        : destination;
     final isEditing = selected == _ProfileDestination.edit;
     Widget detail(_ProfileDestination destination) => SingleChildScrollView(
       key: PageStorageKey(('duo-profile-detail', _account, destination)),
@@ -748,7 +757,20 @@ class _ProfilePageState extends State<ProfilePage> {
       coordinated: true,
       contentKey: _duoContentKeys.putIfAbsent(destination, () => GlobalKey()),
     );
-    if (!wide) return content;
+    if (!wide) {
+      return ProfileDestinationViewport(
+        inheritBackground: DuoLayout.isOuterDisplay(context),
+        // A retained offstage Edit form must not attach to the visible page's
+        // primary controller. Keyboard scrolling targets just this destination.
+        child: PrimaryScrollController(
+          controller: _duoCompactScrolls.putIfAbsent(
+            destination,
+            () => ScrollController(),
+          ),
+          child: content,
+        ),
+      );
+    }
     final media = MediaQuery.of(context);
     final theme = Theme.of(context);
     return SingleChildScrollView(
@@ -792,9 +814,9 @@ class _ProfilePageState extends State<ProfilePage> {
 
   Widget _duoDetailStack({required bool wide}) {
     final selected =
-        !_canChangePassword && _selected == _ProfileDestination.password
+        !_canChangePassword && _duoDestination == _ProfileDestination.password
         ? _ProfileDestination.edit
-        : _selected;
+        : _duoDestination;
     final visible = wide || _duoDetailOpen;
     return Stack(
       key: const ValueKey('duo-profile-detail'),
@@ -831,10 +853,7 @@ class _ProfilePageState extends State<ProfilePage> {
                   allowLargeText: true,
                 ) !=
                 null;
-        if (_duoWasWide != wide) {
-          if (wide) _duoDetailOpen = true;
-          _duoWasWide = wide;
-        }
+        _duoWasWide = wide;
         final compactDetail = !wide && _duoDetailOpen;
         _syncDuoPresentation(compactDetail);
         return PopScope(

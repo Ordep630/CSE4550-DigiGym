@@ -16,11 +16,13 @@ class MealDetailsScreen extends StatelessWidget {
   final Meal meal;
   final VoidCallback? onLog;
   final VoidCallback? onAddToPlan;
+  final VoidCallback? onAddIngredients;
   const MealDetailsScreen({
     super.key,
     required this.meal,
     this.onLog,
     this.onAddToPlan,
+    this.onAddIngredients,
   });
   @override
   Widget build(BuildContext context) {
@@ -46,6 +48,7 @@ class MealDetailsScreen extends StatelessWidget {
                 meal: meal,
                 onLog: onLog,
                 onAddToPlan: onAddToPlan,
+                onAddIngredients: onAddIngredients,
               ),
             ),
           ),
@@ -62,6 +65,7 @@ class MealDetailsContent extends StatelessWidget {
   final EdgeInsets padding;
   final VoidCallback? onLog;
   final VoidCallback? onAddToPlan;
+  final VoidCallback? onAddIngredients;
 
   const MealDetailsContent({
     super.key,
@@ -70,6 +74,7 @@ class MealDetailsContent extends StatelessWidget {
     this.padding = const EdgeInsets.all(20),
     this.onLog,
     this.onAddToPlan,
+    this.onAddIngredients,
   });
 
   @override
@@ -131,6 +136,15 @@ class MealDetailsContent extends StatelessWidget {
                 label: const Text('Add to Plan'),
               ),
           ],
+        ),
+      ],
+      if (onAddIngredients != null) ...[
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          key: const ValueKey('recipe-add-groceries'),
+          onPressed: onAddIngredients,
+          icon: const Icon(Icons.shopping_basket_outlined),
+          label: const Text('Add Ingredients to Groceries'),
         ),
       ],
       const SizedBox(height: 24),

@@ -10,6 +10,41 @@ import '../theme/digigym_screen_theme.dart';
 import 'digigym_atmospheric_background.dart';
 import 'workout_app_bar.dart';
 
+/// A coordinated folded destination already sits on the tab's full-display
+/// backdrop. Its shell stays transparent and reserves bottom clearance inside
+/// scrolling content, rather than shortening the viewport at the safe edge.
+class ProfileDestinationViewport extends InheritedWidget {
+  const ProfileDestinationViewport({
+    super.key,
+    required this.inheritBackground,
+    required super.child,
+  });
+
+  final bool inheritBackground;
+
+  static bool inheritsBackground(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<ProfileDestinationViewport>()
+          ?.inheritBackground ==
+      true;
+
+  static double bottomClearance(BuildContext context) {
+    if (!inheritsBackground(context)) return 0;
+    final media = MediaQuery.of(context);
+    return math.max(
+      media.viewPadding.bottom,
+      math.max(media.padding.bottom, media.systemGestureInsets.bottom),
+    );
+  }
+
+  static EdgeInsets scrollPadding(BuildContext context) =>
+      EdgeInsets.fromLTRB(20, 20, 20, 20 + bottomClearance(context));
+
+  @override
+  bool updateShouldNotify(ProfileDestinationViewport oldWidget) =>
+      inheritBackground != oldWidget.inheritBackground;
+}
+
 class ProfileDestinationScaffold extends StatelessWidget {
   final String? title;
   final Widget child;
@@ -27,29 +62,32 @@ class ProfileDestinationScaffold extends StatelessWidget {
     final theme = DigiGymDashboardTheme.content(
       DigiGymDashboardTheme.resolve(Theme.of(context)),
     );
+    final sharedBackdrop = ProfileDestinationViewport.inheritsBackground(
+      context,
+    );
+    final scaffold = Scaffold(
+      backgroundColor: Colors.transparent,
+      appBar: title == null
+          ? AppBar(
+              leading: BackButton(
+                color: theme.brightness == Brightness.light
+                    ? DigiGymSurfaces.light.accent
+                    : DigiGymActionColors.of(context),
+              ),
+            )
+          : workoutAppBar(context, title: title!, showBack: true, theme: theme),
+      body: SafeArea(
+        top: false,
+        bottom: !sharedBackdrop && useBottomSafeArea,
+        child: child,
+      ),
+    );
     return DuoSafeRoute(
       child: Theme(
         data: theme,
-        child: DigiGymAtmosphericBackground(
-          child: Scaffold(
-            backgroundColor: Colors.transparent,
-            appBar: title == null
-                ? AppBar(
-                    leading: BackButton(
-                      color: theme.brightness == Brightness.light
-                          ? DigiGymSurfaces.light.accent
-                          : DigiGymActionColors.of(context),
-                    ),
-                  )
-                : workoutAppBar(
-                    context,
-                    title: title!,
-                    showBack: true,
-                    theme: theme,
-                  ),
-            body: SafeArea(top: false, bottom: useBottomSafeArea, child: child),
-          ),
-        ),
+        child: sharedBackdrop
+            ? scaffold
+            : DigiGymAtmosphericBackground(child: scaffold),
       ),
     );
   }

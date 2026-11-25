@@ -5,7 +5,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:serverpod_auth_idp_flutter/serverpod_auth_idp_flutter.dart'
-    show KeyValueStorage;
+    show KeyValueStorage, FlutterSecureKeyValueStorage;
 
 import '../models/user_profile.dart';
 import '../models/daily_overview.dart';
@@ -61,6 +61,7 @@ class HomeScreen extends StatefulWidget {
   final KeyValueStorage? workoutChecklistStorage;
   final KeyValueStorage? customWorkoutStorage;
   final KeyValueStorage? mealPlanPreferenceStorage;
+  final KeyValueStorage? groceryStorage;
   final Duration Function()? workoutMonotonicNow;
   final DeviceLayoutProfile deviceProfile;
   final DuoNavigationRegions? navigationRegions;
@@ -85,6 +86,7 @@ class HomeScreen extends StatefulWidget {
     this.workoutChecklistStorage,
     this.customWorkoutStorage,
     this.mealPlanPreferenceStorage,
+    this.groceryStorage,
     this.workoutMonotonicNow,
     this.deviceProfile = DeviceLayoutProfile.standard,
     this.navigationRegions,
@@ -662,15 +664,23 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _bindActiveWorkoutPlans();
     // Android can report a zero-sized view before its first surface is ready.
     if (MediaQuery.sizeOf(context).isEmpty) return const SizedBox.shrink();
-    final account = widget.user.email.trim().toLowerCase();
+    final account =
+        widget.user.accountId ??
+        'session:${widget.user.email.trim().toLowerCase()}';
     if (_groceries?.accountKey != account) {
       _groceries?.dispose();
-      _groceries = GroceryListController(accountKey: account);
+      _groceries = GroceryListController(
+        accountKey: account,
+        storage:
+            widget.groceryStorage ??
+            (widget.user.accountId == null || widget.user.isDemo
+                ? null
+                : FlutterSecureKeyValueStorage(null)),
+      );
+      unawaited(_groceries!.initialize());
     }
     final meals = const MealRecommendationService().recommend(widget.user);
-    // Parent rebuild already updates the active page. Never notify descendants
-    // while building; this controller survives replacement of the tab subtree.
-    _groceries!.reconcile(meals, notify: false);
+    // Grocery suggestions change only after an explicit Generate/Update action.
     final pages = [
       DashboardPage(
         checklist: _checklist,
@@ -716,8 +726,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         user: widget.user,
         recommendations: meals,
         nutrition: _nutrition,
+        groceries: _groceries,
       ),
-      GroceryScreen(controller: _groceries, user: widget.user),
+      GroceryScreen(
+        controller: _groceries,
+        user: widget.user,
+        nutrition: _nutrition,
+      ),
       ProfilePage(
         onCompactDetailChanged: (compact) {
           if (mounted && _profileCompactDetail != compact) {

@@ -101,7 +101,10 @@ class AppAppearanceScreen extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: children,
               )
-            : ListView(padding: const EdgeInsets.all(20), children: children);
+            : ListView(
+                padding: ProfileDestinationViewport.scrollPadding(context),
+                children: children,
+              );
       },
     );
     return embedded

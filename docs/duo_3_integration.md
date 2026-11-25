@@ -2251,3 +2251,279 @@ outside the proposed scope. No staging, commit, merge, reset or push occurred.
 The restoration review directory contains the full 19-point report, updated exact
 checkpoint list/message, service health, API and restart evidence, backup-restore
 verification and final source/protected-worktree/old-database preservation audit.
+
+## Duo 3.12 — Profile navigation, folded background and scroll corrections
+
+Implemented November 25, 2026, in the active iPhone Duo integration worktree.
+Branch remains `isaac/duo-3-integration`; HEAD remains the verified checkpoint
+`f2edb34645571121853ffa0a9752ec96f9b56814`. Changes are **uncommitted and unstaged**
+for visual approval. The previous report above is preserved verbatim.
+
+### Requested corrections and retained behavior
+
+1. **Default navigation root cause.** The 3.11 layout builder set
+   `_duoDetailOpen = true` whenever it entered the wide layout. This converted
+   the automatic Details preview into an intentional navigation selection.
+2. **Selection correction.** Only an explicit card/menu action now opens a
+   compact destination. `_duoDestination` resolves to the default preview when
+   that flag is false, including after Back. Posture changes only update the
+   presentation. The existing single local-history entry and keyed destination
+   state remain; no new Navigator routes, delays or forced rebuilds were added.
+3. **Explicit selection.** All seven destinations were opened explicitly and
+   unfolded/refolded on the actual simulator in **both themes**: Details, Edit,
+   Preferences, Notifications, Appearance, Password and Support. Each retained
+   the selected destination; one Back returned to the main menu. Default
+   wide-to-folded behavior was also verified repeatedly in Light and Dark.
+4. **Seam root cause.** Dedicated pages repainted the same viewport-relative
+   gradient inside the tab shell's narrower safe content area. Its right edge
+   met a differently sampled part of the existing full-display background.
+5. **Shared background correction.** A Profile-only folded destination scope
+   lets the existing full-display tab backdrop remain visible. The shared
+   destination and form shells become transparent within that scope. Cards,
+   text and controls retain their existing horizontal safe-area reservation.
+   Standalone routes and other form callers retain their background defaults.
+6. **Themes.** Native captures of all seven folded destinations in both themes
+   show continuous pearl/silver or graphite backgrounds through the status strip
+   and lower-right region. No palette, global theme or system-UI placement changed.
+7. **Bottom root causes.** Outer bottom SafeAreas shortened Settings scroll
+   viewports at the inset line. Native keyboard review additionally exposed a
+   retained offstage Edit form sharing a PrimaryScrollController with the visible
+   page, causing Page Down to assert that multiple positions were attached.
+8. **Scroll corrections.** Folded shells reserve the real bottom inset inside
+   scroll padding, keeping long viewports at the display edge. Each coordinated
+   compact destination now owns its primary controller; wide controllers remain
+   separate. The retained Edit draft no longer captures another page's keyboard
+   scroll position. No fixed-height spacer or nested form scroll was introduced.
+9. **Final content.** All seven pages were checked individually in both themes.
+   Native Support shows its final expanded card completely; Edit shows the full
+   Save button. Preferences, Appearance and Password fit naturally with all final
+   controls visible; Notifications artwork fits without forced scrolling.
+10. **Details preserved.** Its existing dashboard and bottom-clearance behavior
+    remain unchanged. Both native themes show all eight rows and the full final
+    Fitness Profile card, with the corrected background behind them.
+11. **Unfolded preserved.** The main heading, left identity/menu, default right
+    Body Stats/Fitness Profile, explicit destinations and floating rail retain
+    their existing layout. The default right pane has no redundant Details title.
+
+### Files, validation and native evidence
+
+12. **Source files modified:** `lib/screens/profile_screen.dart`,
+    `lib/widgets/profile_components.dart`,
+    `lib/widgets/digigym_page_shell.dart`,
+    `lib/widgets/digigym_form_components.dart`,
+    `lib/screens/app_appearance_screen.dart`,
+    `lib/screens/workout_preferences_screen.dart`, and
+    `lib/screens/getting_started_screen.dart`. This documentation is appended.
+13. **New tests:** `test/duo_312_profile_test.dart` adds eight cases, four per
+    theme, using the real Home/Profile implementation. Coverage includes repeated
+    default/explicit posture changes, route/Back behavior, full-display backdrop
+    and safe content bounds, final content, natural short-page height, keyboard
+    scrolling after retaining Edit, and an unsaved keyboard-open form across
+    posture changes. Existing 3.11 draft/password-state and wide-offset tests
+    remain unchanged and pass.
+14. **Focused results:** **101 tests passed across ten files** in the final run:
+    the new 3.12 file; 3.11, 3.10, 3.9 and 3.7 refinement files; Profile navigation,
+    dashboard and form tests; auth forms; and Android 2.4 refinements. This is a
+    targeted run, not a rerun of the previous complete 194-test selection.
+15. **Formatting/analysis:** eight touched Dart files formatted with zero changes
+    on the final check; focused Flutter analysis reports **No issues found**.
+    `git diff --check` passes. Two Hot Reloads used the existing Debug session;
+    no new Flutter launch, rebuild, Hot Restart or reinstall was performed.
+16. **Native evidence:** actual iOS 27.2 iPhone Duo screenshots and notes are in
+    `/Users/isaac/Desktop/DigiGym-Duo-3.12-review`, outside Git. `screenshots.json`
+    records dimensions and SHA-256 hashes. The default-fold bug was reproduced
+    before editing. A temporary `Test Userx` draft survived unfolding/refolding,
+    then was restored to `Test User` without Save. Native numeric keyboard focus
+    was reviewed; keyboard-open Save reachability and fake password retention
+    were asserted in widget tests. No real password was entered or submitted.
+
+    Device Hub's pointer automation returned `noWindowsAvailable`. Light Support
+    and Edit were reached with hardware scrolling; the user manually scrolled
+    Dark Support to its end and that actual result was inspected/captured.
+    Subsequent debug-log inspection exposed the shared-controller keyboard
+    assertion above. After isolation, a native Tab/Page Down check with a retained
+    Edit draft reached Support's end automatically, with no new exception.
+
+    | Evidence | Actual simulator capture |
+    | --- | --- |
+    | Default unfolded / resulting folded menu, Light | `01-default-unfolded-profile-light.png`, `02-default-folded-main-profile-light.png` |
+    | Folded Details, Light / Dark | `03-folded-profile-details-light.png`, `04-folded-profile-details-dark.png` |
+    | Support top / final expanded card, Light | `05-folded-support-top-light.png`, `06-folded-support-expanded-bottom-light.png` |
+    | Edit bottom controls, Light / Dark | `07-folded-edit-bottom-controls-light.png`, `20-folded-edit-bottom-controls-dark.png` |
+    | Appearance, Light / Dark | `09-folded-appearance-light.png`, `16-folded-appearance-dark.png` |
+    | Password bottom controls, Light / Dark | `10-folded-password-controls-light.png`, `22-folded-password-controls-dark.png` |
+    | Explicit Preferences wide / folded bottom, Light | `11-explicit-preferences-unfolded-light.png`, `12-folded-preferences-return-bottom-light.png` |
+    | Notifications retained / Dark | `13-folded-notifications-after-cycle-light.png`, `21-folded-notifications-dark.png` |
+    | Retained draft / native numeric keyboard | `14-folded-edit-draft-after-cycle-light.png`, `15-folded-edit-numeric-keyboard-light.png` |
+    | Default unfolded Dark / Preferences bottom Dark | `17-default-unfolded-profile-dark.png`, `18-folded-preferences-bottom-dark.png` |
+    | Final expanded Support card, Dark (user-assisted) | `19-folded-support-expanded-bottom-dark.png` |
+    | Native keyboard scroll after controller correction | `24-support-keyboard-scroll-after-controller-fix-light.png` |
+    | Final folded main Profile, Light | `25-final-profile-after-scroll-controller-fix-light.png` |
+
+17. **Known test limits:** the four previously documented legacy failures were
+    not repaired or rerun. An exploratory run additionally encountered six old
+    `ios_duo31_parity_test.dart` cases that still seek the former Discover tabs.
+    All six reproduce on an isolated export of the unchanged checkpoint, before
+    reaching the changed Profile presentation. The test file is unchanged;
+    `legacy-parity-comparison.json` and both logs record the comparison. No
+    full-suite pass is claimed. Final native logs after the controller correction
+    contain no new layout, keyboard-scroll or unhandled exceptions.
+18. **Git:** branch and HEAD are unchanged. Final intended inventory is eight
+    modified tracked files (seven source files plus this report), one new test,
+    and the two preserved untracked Swift `Package.resolved` files. Index is empty.
+19. **No publication:** no stage, commit, push, merge, fetch, reset, clean, stash
+    or rebase occurred. All work remains available for visual approval.
+20. **Preservation:** protected worktree branches/HEADs/statuses and all inventoried
+    tracked/nonignored files are unchanged. In the active tree all files outside
+    the nine listed source/test/documentation paths retain their starting hashes,
+    including Home, Workout, Meals, Groceries, backend/generated APIs, Android,
+    offline code, theme definitions, assets and dependency locks. No live plan,
+    profile, workout/profile preference, password or account data was submitted. Only the
+    appearance preference was switched for review and restored to its initial Light.
+21. **Environment:** final read-only checks confirm PostgreSQL accepts connections,
+    Serverpod and the existing Flutter VM return HTTP 200, the original Debug/screen
+    and Runner processes remain alive, and the same Duo simulator is booted. The
+    verified database dump and private credential metadata remain unchanged;
+    credential values were not opened. No backend source edit, SQL/migration,
+    service restart, authentication change, simulator reset or local-plan write
+    occurred. The app is left on **folded main Profile / Light Mode**, with software
+    keyboard and keyboard capture off.
+
+
+## Duo 3.13 — Complete Groceries Overhaul
+
+DigiGym Duo 3.13 — Groceries overhaul review
+November 25, 2026 (America/Los_Angeles)
+
+1. Architecture
+Extended the existing GroceryItem and GroceryListController rather than creating a competing list. One account-owned controller combines generated ingredient contributions, catalog items and custom entries. GroceryPlanSnapshot is the read-only bridge from existing meals/plans. Home owns the controller across tab changes; application recreation restores the same list from secure device storage. Recipe nutrition, Food Diary, workout completion and backend contracts remain independent.
+
+2. Modified and added files
+The exact Duo 3.13 paths are listed below. This list excludes the eight pre-existing Duo 3.12 modified files and its new test, except for the integration document to which this report is appended. Existing integration fixtures now inject isolated grocery storage. Existing grocery screen/filter/controller tests were updated only for the new explicit-generation, catalog, checkbox and progress contracts.
+
+3. Catalog item count
+90 unique, stable grocery catalog IDs; offline constants, without a new dependency or network API. Shopping defaults do not claim package sizes, allergy safety, dietary approval or nutrition.
+
+4. Catalog categories
+Produce: 22; Protein: 14; Dairy & Eggs: 11; Grains: 11; Pantry: 18; Frozen Foods: 6; Beverages: 8. Existing five category names and ordering are retained; the two new categories are appended.
+
+5. Search and quick-add
+Case-insensitive, multi-word name search updates locally on each change. Category and search intersect. A clear empty state offers custom entry. Each row has a separate compact plus for its default purchase amount; tapping its body opens the shared form for adjustment. Adds start unchecked. A short live confirmation appears in the catalog. The small recent list stores up to six entries and displays up to four when browsing all items.
+
+6. Manual/custom items
+Add Custom Item is available without any meal plan. Names, amounts, units and categories use the same form as catalog additions. Manual items join the existing shopping list and participate in filters, totals, checkoff, edit, removal and Undo. Recently added entries can be reused even after removal from the shopping list.
+
+7. Editable quantities
+Item-body taps open editing; a separate 48-point checkbox changes purchase state. Shared forms support name, positive quantity, unit and category. Plain decimals up to three fractional places are accepted, with a one-million-unit input ceiling; unsupported notation, nonpositive values and fractional count/whole inputs are rejected. Unit choices for an existing amount stay within its supported measurement family; a new custom item can choose its initial family. Examples include 3 to 6 whole bananas, count-based eggs, and lb/oz chicken amounts. Editing an item never changes entry count or its checkbox. Source quantity overrides are marked and preserved on matched future updates.
+
+8. Units and accuracy
+Central GroceryAmount/GroceryUnit logic supports g, kg, oz, lb; ml, L, US fl oz, US tbsp, US qt and US gal; plus count and whole. Quantities use integer millionths for stable decimal addition. Conversions are only within weight or within US volume. Count and whole are separate dimensions and are not automatically interconverted. No density, package yield, whole-produce weight equivalent or raw/cooked conversion was invented. Generated ingredients retain their original recipe quantities; display uses the existing rounded recipe labels until edited. Catalog purchase defaults are independent of recipe conversions. Thus a weighted avocado or shell-free egg ingredient remains a weight: there is no verified whole-item conversion in the current recipe data. Users can edit its purchase quantity in its supported family, or add a separate count/whole catalog item.
+
+9. Aggregation and duplicates
+Generated ingredients aggregate by trusted ingredient ID plus measurement dimension. A missing ID falls back only to trimmed, case-normalized exact names with collapsed whitespace. Compatible measures combine; incompatible dimensions remain separate entries. Raw/cooked products and distinct milk types remain distinct. Source references retain plan/day/item or recipe information and original ingredient quantities. Individual recipe contributions are idempotent by recipe ID. A catalog/manual re-add with a reliable exact match offers Increase amount, Add separately, or Cancel; increasing preserves the checkbox and updates the existing amount instead of silently duplicating it.
+
+10. Shopping progress
+Progress is purchasedCount / current items.length, with zero for an empty list. The lavender bar reflects every current list entry independent of quantity, source, status filter or category. Wording is “X / Y items checked off” and “Z left to buy.” Native review demonstrated 3 / 11 with 8 left to buy. Add, remove, check and uncheck all update the denominator/numerator appropriately; editing quantity leaves entry count unchanged. Workout progress is untouched.
+
+11. Folded control
+On the iPhone Duo outer display, the large summary Add Item is omitted and a 48 x 48 theme-green rounded-square plus sits immediately after the neutral category Filter control. All | To Buy | Purchased | Filter | plus fits on the native folded row. Readable text is retained; extreme text scaling can scroll the status chips instead of clipping them. The plus opens a dedicated safe-width, full-screen Add Groceries route, with the atmospheric background filling the display.
+
+12. Unfolded control
+The approved current two-column proportions remain .43/.57 with the same left summary/category navigation and right status/categorized list. The Add Item button stays in its original summary position and changes from 60 to 54 logical points (10% shorter), retaining more than the 48-point touch minimum. The catalog opens as a scrollable frosted landscape dialog, with a close action and no extra permanent tab. Modal/catalog and form overlays own their keyboard scroll controllers independently of the shopping list behind them.
+
+13. Persistence
+Production authenticated accounts use the already-installed FlutterSecureKeyValueStorage, with versioned JSON and serialized writes. Saved fields include all list entries, quantities/units/categories, checkboxes, source contributions/references, original recipe quantities, manual overrides, generated-item removal tombstones, ID sequence, source name/ID and small recent history. A failed/corrupt load blocks mutation and offers Retry rather than replacing saved data. Save errors remain visible with Retry saving. Queued writes are flushed in form flows and covered by reload/failure tests. No cross-device sync is claimed.
+
+14. Account scoping
+The storage key uses a UUID-v5 namespace of the stable current Serverpod account UUID, not email. The payload also validates the owner and version before applying it. No migration reads or attaches old account keys, old meal-plan selections, or old grocery data. Old local data is not deleted. Unidentified/demo compatibility controllers remain session-only and do not adopt an authenticated account’s store. The plan UI rejects a NutritionController belonging to a different account.
+
+15. Recommended-plan integration and current limitation
+The current Meals implementation does NOT persist a seven-day recommended plan or a recommended-plan activation flag. Recommendations are three recipe options. With no selected saved plan, Groceries honestly offers Use Recommended Meal Options, generating one serving of each actual current recommendation only after confirmation. It never calls these a weekly active plan, multiplies them by seven, invents meals, or changes active selection. A future Meals overhaul must expose an actual recommended weekly plan/active-source reference if that distinct feature is added.
+
+16. Active custom-plan integration
+When a saved custom plan is active, Groceries reads the existing account-scoped LocalMealPlanPreference/NutritionController selection, fetches all existing plan items, and resolves stored recipe sourceType/sourceId against the existing recipe catalog. Supported canonical serving quantities scale actual ingredients across all seven day labels. Empty days add nothing. Unknown/manual/online foods, unavailable recipe IDs, or unsupported serving bases are counted and skipped with a non-blocking explanation; names/calories alone never fabricate ingredient composition. The next Meals integration needs stable ingredient snapshots or trusted versioned recipe IDs plus serving bases for those unsupported entries. The current development account had no active saved meal plan; native review preserved that selection. Active custom-plan scenarios were verified with isolated integration fixtures, not by creating or activating real backend plans.
+
+17. Generate and Update
+Entering Groceries, rebuilding Home, changing profile preferences or changing the active plan does not regenerate or replace the list. Initial active custom plans offer Generate Shopping List; existing generated sources offer Update List. Every explicit preview gives source name and counts of new, updated and removed entries. Removal consequences and skipped meals are explained. Cancel applies nothing. Confirm applies the preview. Existing recommendation options remain available without forcing plan activation.
+
+18. Preserved user changes
+Plan updates replace only the active-plan contribution while retaining individual-recipe contributions and unrelated manual/catalog entries. Stable matched ingredients keep checkboxes. Overrides retain their edited name, amount and category on matched suggestions. Deliberately removed generated IDs remain tombstoned across updates, absent ingredients, plan switches and reloads. Repeated updates are idempotent. A changed requirement does not silently uncheck an item. The summary explicitly explains how matching state is retained and when obsolete suggestions are removed. Source labels reflect visible generated entries: a manual-only list does not retain a misleading old plan label, while generation metadata remains available for explicit updates.
+
+19. Individual meals
+The existing folded and embedded recipe details now optionally expose Add Ingredients to Groceries beside their existing flows. It previews actual recipe ingredients using the same aggregation/update logic and confirmation surface. It never invokes Log Meal or Add to Plan. Native review opened the Chicken Rice Bowl grocery preview (0 new, 4 compatible amount updates) and cancelled it; application of recipe contributions and idempotence were verified in isolated data tests. Diary logging remains independent.
+
+20. Backend audit
+Read-only inspection found no compatible grocery persistence API in the existing client/data-source/server endpoint layer. Existing meal-plan APIs store FoodPortion recipe references and nutrition, not arbitrary ingredient snapshots. No grocery endpoint was invented. No Serverpod schema, migration, production API, authentication, profile, workout History or streak implementation changed.
+
+21. Remaining backend work
+Server-owned grocery synchronization, cross-device conflict handling, ingredient snapshots/versioning for manual/online saved foods, and an actual recommended weekly-plan source remain future integration work. This phase provides account-scoped device persistence and existing recipe-backed plan generation. It does not claim cross-device synchronization or ingredient knowledge missing from Meals.
+
+22. Native verification and screenshots
+Used the existing Apple iPhone Duo (9374EE5D-0271-4C54-9CC3-9859BC02D31B), iOS 27.2, and digigym-duo-ios debug session. Five Hot Reloads and one Flutter Hot Restart; no simulator reset, reinstall, backend/database restart, or device reboot. Captured 25 unedited simulator PNGs outside Git; screenshots.json records paths, dimensions, sizes and SHA-256 values. Verified folded plus/catalog, live search, quick-add, custom creation, editing bananas to six whole, separate checkboxes, category browsing, All/To Buy/Purchased, real progress, explicit recommendation generation/update, manual-item survival, posture changes and the last catalog row (Coconut water) reachable by native keyboard scrolling. Native Hot Restart recreated Dart application state and reloaded the 12-entry list, three checkoffs, six-whole banana edit, custom item and source data from secure storage. Full OS process restart/device reboot was not performed, and is not described as natively tested. Model/widget tests cover fresh controller/application reconstruction. Native active-custom-plan application was not performed because no plan was active and real plan selection/data was preserved. Software-keyboard/large-text geometry was tested in widgets; native catalog input and scrolling used the hardware keyboard. No new native debug exceptions or overflow markers were found in the task’s log window.
+
+Native cleanup: removed only the three new shopping entries (Duo313 review item, Bananas, Eggs); restored Avocado and Broccoli to unchecked. The final list contains the same nine actual recommended ingredients as the initial session list, now explicitly generated and saved, all unchecked. Small Recent Items history remains as designed. Light Mode, All status, All Items category, folded Groceries and keyboard-capture-off are the final visible state. No Food Diary entries or backend meal plans were created for review.
+
+23. Tests
+Final combined run: 165 passed across 18 focused files (final-verified-tests.log), including all three new Groceries test files, existing grocery controller/filter/screen tests, prior Duo 3.3 sidebar coverage, meal mapping/recommendations, nutrition data/math/Home indicators, Duo 3.11 and 3.12 navigation, Profile forms, authentication forms and Android 2.4 refinements. An additional 49-test grocery-only run passed after overlay isolation; the final combined run also includes the manual-only source-label regression. Coverage includes account separation, storage recreation, checkoffs, overrides, tombstones, recents, failed loads/saves, compatible/incompatible units, canonical recipe portion scaling, no-active/active-custom plans, skipped ingredient data, explicit confirmation/cancel, duplicate-safe updates, manual preservation and no Diary/plan mutation.
+
+24. Formatting and analysis
+Dart formatting completed for changed source/tests; final no-change formatting check and focused analysis are recorded in format-check.log and analysis-final.log. Final focused analysis: no issues found. git diff --check passes. No broad “entire application passes” claim is made.
+
+25. Known legacy failures and scope
+The four previously documented Profile/integration legacy assertions and six old iOS parity assertions from Duo 3.12 were not rerun or repaired in this scope; see the previous Duo 3.12 report and checkpoint parity comparison. Those older assumptions include former default editors, Discover tabs, recipe Back and active-timer navigation. Existing tests still assuming implicit grocery generation or a direct Add Item dialog need the new explicit catalog/setup contract when run; they are not claimed to have passed, nor relabeled as baseline failures. All selected, updated focused tests passed; no new failure remains in the 165-test run.
+
+26. Git state
+Branch: isaac/duo-3-integration. HEAD: f2edb34645571121853ffa0a9752ec96f9b56814, unchanged. All work is unstaged and uncommitted; the index is empty. Full final status is in git-status.txt. It includes the pre-existing Duo 3.12 changes and two unchanged untracked Swift Package.resolved files, which remain excluded from this feature work.
+
+27. Duo 3.12 preservation
+The seven pre-existing Profile/Settings implementation files and the new Duo 3.12 test remain byte-identical to task start. The existing integration document was verified against its initial SHA-256 before appending this report; all prior content remains verbatim. The complete Duo 3.12 navigation tests pass in the final combined run.
+
+28. Protected worktrees
+Initial/final branch, HEAD, Git status and tracked/nonignored file hashes match in team-integration, duo-responsive and offline-demo. No protected worktree was modified. The working tree diff contains only Groceries/shared data wiring, the permitted minimal recipe action, relevant tests/fixtures and this appended report. No Android-specific implementation was changed.
+
+29. Services and recovery safety
+PostgreSQL 16.13 is accepting connections on the existing persistent service; Serverpod returns HTTP 200 and the same Flutter debug service returns HTTP 200. Serverpod, PostgreSQL, Runner and debug-session processes remain alive with their existing PIDs. The verified logical database dump hash, frozen recovery backup seals and private credentials-file metadata are unchanged. Credential contents were never opened. No database reset, migration, backend restart, account operation, intentional Food Diary/meal-plan/workout backend write, or recovery-backup modification was performed.
+
+30. Review boundary
+No stage, commit, push, fetch, merge, reset, clean, stash or rebase was performed. Changes are ready for visual review. The feature’s remaining limitations are the existing Meals ingredient/recommended-weekly-plan data gaps and local-only synchronization boundary described above.
+
+Exact Duo 3.13 modified/added implementation and test paths:
+- /Users/isaac/Desktop/CSE4550-DigiGym-duo-3-integration/lib/data/grocery_catalog.dart [new]
+- /Users/isaac/Desktop/CSE4550-DigiGym-duo-3-integration/lib/models/grocery_amount.dart [new]
+- /Users/isaac/Desktop/CSE4550-DigiGym-duo-3-integration/lib/models/grocery_item.dart
+- /Users/isaac/Desktop/CSE4550-DigiGym-duo-3-integration/lib/models/meal.dart
+- /Users/isaac/Desktop/CSE4550-DigiGym-duo-3-integration/lib/screens/add_groceries_screen.dart [new]
+- /Users/isaac/Desktop/CSE4550-DigiGym-duo-3-integration/lib/screens/grocery_item_editor.dart [new]
+- /Users/isaac/Desktop/CSE4550-DigiGym-duo-3-integration/lib/screens/grocery_screen.dart
+- /Users/isaac/Desktop/CSE4550-DigiGym-duo-3-integration/lib/screens/home_screen.dart
+- /Users/isaac/Desktop/CSE4550-DigiGym-duo-3-integration/lib/screens/meal_details_screen.dart
+- /Users/isaac/Desktop/CSE4550-DigiGym-duo-3-integration/lib/screens/meal_page.dart
+- /Users/isaac/Desktop/CSE4550-DigiGym-duo-3-integration/lib/screens/nutrition_workspace.dart
+- /Users/isaac/Desktop/CSE4550-DigiGym-duo-3-integration/lib/services/grocery_list_controller.dart
+- /Users/isaac/Desktop/CSE4550-DigiGym-duo-3-integration/lib/services/meal_plan_grocery_adapter.dart
+- /Users/isaac/Desktop/CSE4550-DigiGym-duo-3-integration/lib/widgets/grocery_dialog.dart [new]
+- /Users/isaac/Desktop/CSE4550-DigiGym-duo-3-integration/lib/widgets/grocery_plan_actions.dart [new]
+- /Users/isaac/Desktop/CSE4550-DigiGym-duo-3-integration/lib/widgets/grocery_shopping_card.dart
+- /Users/isaac/Desktop/CSE4550-DigiGym-duo-3-integration/test/duo_313_groceries_test.dart [new]
+- /Users/isaac/Desktop/CSE4550-DigiGym-duo-3-integration/test/duo_313_grocery_widgets_test.dart [new]
+- /Users/isaac/Desktop/CSE4550-DigiGym-duo-3-integration/test/duo_313_meal_grocery_integration_test.dart [new]
+- /Users/isaac/Desktop/CSE4550-DigiGym-duo-3-integration/test/duo_33_refinements_test.dart
+- /Users/isaac/Desktop/CSE4550-DigiGym-duo-3-integration/test/duo_3_integration_test.dart
+- /Users/isaac/Desktop/CSE4550-DigiGym-duo-3-integration/test/grocery_list_controller_test.dart
+- /Users/isaac/Desktop/CSE4550-DigiGym-duo-3-integration/test/grocery_shopping_filters_test.dart
+- /Users/isaac/Desktop/CSE4550-DigiGym-duo-3-integration/test/meals_groceries_screen_test.dart
+- /Users/isaac/Desktop/CSE4550-DigiGym-duo-3-integration/docs/duo_3_integration.md [append only]
+
+
+## Duo 3.13.1 — Groceries UX refinements (2026-11-25)
+
+The iPhone Duo summary now has one 48-point green square with a white plus in every supported pose and theme. The source text shares its top alignment; folded filters no longer include an extra plus. Generate Ingredients is offered only for usable suggestions; Update Ingredients requires both changed source requirements and a meaningful visible merge. Current sources and comparisons masked by shopping overrides/removals produce no no-op prompt. Existing version-1 contribution metadata remembers accepted comparisons without a storage migration.
+
+Unfolded landscape uses the existing Add Groceries catalog inline in the right pane. The left column, shopping filters and scroll state remain. The same catalog session carries search/category state between the folded route and the inline pane; existing quantity forms survive posture transitions. Catalog, recents, duplicates, editing, aggregation, explicit updates, checkoffs and account-owned persistence are reused. A native cleanup finding also led to a guarded Undo-notification timer and a rapid-removal regression.
+
+Validation: 185 focused tests passed across 19 files, including the previous 165-test selection and 20 new checks. Formatting verification: nine Dart files, zero changes. Focused analysis: no issues. Native iPhone Duo iOS 27.2 review covered Light/Dark folded/unfolded layouts, inline search and multiple additions, custom creation, quantities, filters, checkoffs, final-item reachability and persistence after Hot Restart. Source-change/update application used isolated fixtures to preserve actual meal selections. The original nine-item shopping list was restored after native review; small recent-item history remains as designed. The corrected Undo timing was verified in widgets and loaded by the final Hot Reload.
+
+Full 23-point report, 16 native screenshots, three clearly labeled fixture images, test/analysis logs, exact Git status and preservation/service audits:
+`/Users/isaac/Desktop/DigiGym-Duo-3.13.1-review/FINAL-REPORT.txt`
+
+Branch and HEAD remain `isaac/duo-3-integration` / `f2edb34645571121853ffa0a9752ec96f9b56814`. No staging, commit, push or branch synchronization. Prior Duo 3.12/3.13 content, the two Swift resolution files, all protected worktrees, persistent PostgreSQL, Serverpod, private credential metadata and backup seals remain protected. Existing unrelated legacy test failures and the Meals weekly-plan/local-only data limitations are documented in the full report.

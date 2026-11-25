@@ -1,3 +1,6 @@
+import '../services/grocery_list_controller.dart';
+import '../widgets/grocery_plan_actions.dart';
+
 import 'package:digigym_backend_client/digigym_backend_client.dart';
 import 'package:digigym_nutrition/digigym_nutrition.dart';
 import 'package:flutter/material.dart';
@@ -23,11 +26,13 @@ class NutritionWorkspace extends StatefulWidget {
   final UserProfile user;
   final NutritionController controller;
   final List<Meal> recommendations;
+  final GroceryListController? groceries;
   const NutritionWorkspace({
     super.key,
     required this.user,
     required this.controller,
     required this.recommendations,
+    this.groceries,
   });
   @override
   State<NutritionWorkspace> createState() => _NutritionWorkspaceState();
@@ -164,6 +169,9 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
           meal: meal,
           onLog: () => _editor(template: FoodTemplate.meal(meal)),
           onAddToPlan: () => _planFood(FoodTemplate.meal(meal)),
+          onAddIngredients: widget.groceries == null
+              ? null
+              : () => addRecipeGroceries(context, widget.groceries!, meal),
         ),
       ),
     );
@@ -636,6 +644,13 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
                       onLog: () =>
                           _editor(template: FoodTemplate.meal(selected)),
                       onAddToPlan: () => _planFood(FoodTemplate.meal(selected)),
+                      onAddIngredients: widget.groceries == null
+                          ? null
+                          : () => addRecipeGroceries(
+                              context,
+                              widget.groceries!,
+                              selected,
+                            ),
                     ),
                   ),
           ),

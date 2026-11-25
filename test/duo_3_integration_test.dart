@@ -52,6 +52,7 @@ class IntegrationFixture {
   final preferenceStore = MemoryScheduleStorage();
   final customWorkoutStore = MemoryScheduleStorage();
   final mealPlanPreferenceStore = MemoryScheduleStorage();
+  final groceryStore = MemoryScheduleStorage();
   IntegrationFixture() {
     api.restoredProfile = fit.account()
       ..fitnessGoal = 'Build Muscle'
@@ -134,6 +135,7 @@ Future<void> mount(
         workoutChecklistStorage: fixture.checklistStore,
         customWorkoutStorage: fixture.customWorkoutStore,
         mealPlanPreferenceStorage: fixture.mealPlanPreferenceStore,
+        groceryStorage: fixture.groceryStore,
       ),
     ),
   );

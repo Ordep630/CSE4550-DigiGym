@@ -1,4 +1,5 @@
 import 'meal.dart';
+import 'grocery_amount.dart';
 
 class GroceryItem {
   final String id;
@@ -7,6 +8,11 @@ class GroceryItem {
   final List<IngredientQuantity> quantities;
   final bool purchased;
   final bool custom;
+  final GroceryAmount? amount;
+  final String? ingredientId;
+  final String? catalogId;
+  final List<String> sourceRefs;
+  final bool overridden;
   GroceryItem({
     required this.id,
     required this.name,
@@ -14,10 +20,18 @@ class GroceryItem {
     List<IngredientQuantity> quantities = const [],
     this.purchased = false,
     this.custom = false,
+    this.amount,
+    this.ingredientId,
+    this.catalogId,
+    this.sourceRefs = const [],
+    this.overridden = false,
   }) : quantities = List.unmodifiable(quantities);
 
   String get quantityLabel =>
-      quantities.map((quantity) => quantity.label).join(' · ');
+      sourceRefs.isNotEmpty && !overridden && quantities.isNotEmpty
+      ? mergeIngredientQuantities(quantities).map((q) => q.label).join(' · ')
+      : amount?.label ??
+            quantities.map((quantity) => quantity.label).join(' · ');
   GroceryItem withPurchased(bool value) => GroceryItem(
     id: id,
     name: name,
@@ -25,6 +39,67 @@ class GroceryItem {
     quantities: quantities,
     purchased: value,
     custom: custom,
+    amount: amount,
+    ingredientId: ingredientId,
+    catalogId: catalogId,
+    sourceRefs: sourceRefs,
+    overridden: overridden,
+  );
+  GroceryItem copyWith({
+    String? name,
+    GroceryCategory? category,
+    GroceryAmount? amount,
+    bool? purchased,
+    bool? overridden,
+    List<String>? sourceRefs,
+  }) => GroceryItem(
+    id: id,
+    name: name ?? this.name,
+    category: category ?? this.category,
+    quantities: quantities,
+    custom: custom,
+    amount: amount ?? this.amount,
+    purchased: purchased ?? this.purchased,
+    ingredientId: ingredientId,
+    catalogId: catalogId,
+    sourceRefs: sourceRefs ?? this.sourceRefs,
+    overridden: overridden ?? this.overridden,
+  );
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'category': category.name,
+    'purchased': purchased,
+    'custom': custom,
+    'amount': amount?.toJson(),
+    'ingredientId': ingredientId,
+    'catalogId': catalogId,
+    'sourceRefs': sourceRefs,
+    'overridden': overridden,
+    'quantities': [
+      for (final q in quantities) {'amount': q.amount, 'unit': q.unit.name},
+    ],
+  };
+  factory GroceryItem.fromJson(Map<String, dynamic> j) => GroceryItem(
+    id: j['id'] as String,
+    name: j['name'] as String,
+    category: GroceryCategory.values.byName(j['category'] as String),
+    purchased: j['purchased'] as bool,
+    custom: j['custom'] as bool,
+    amount: j['amount'] == null
+        ? null
+        : GroceryAmount.fromJson(Map<String, dynamic>.from(j['amount'] as Map)),
+    ingredientId: j['ingredientId'] as String?,
+    catalogId: j['catalogId'] as String?,
+    sourceRefs: List<String>.from(j['sourceRefs'] as List),
+    overridden: j['overridden'] as bool,
+    quantities: [
+      for (final q in j['quantities'] as List)
+        IngredientQuantity(
+          (q['amount'] as num).toDouble(),
+          IngredientUnit.values.byName(q['unit'] as String),
+        ),
+    ],
   );
 }
 

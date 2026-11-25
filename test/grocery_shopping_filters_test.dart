@@ -86,9 +86,7 @@ void main() {
       expect(keyed('grocery-add'), findsOneWidget);
       expect(tester.widget(keyed('grocery-add')), isA<DigiGymPrimaryButton>());
       expect(
-        tester
-            .widget<CheckboxListTile>(keyed('grocery-check-custom:0'))
-            .activeColor,
+        tester.widget<Checkbox>(keyed('grocery-check-custom:0')).activeColor,
         light ? null : DigiGymDarkColors.loginGreen,
       );
       final status = tester.widget<ChoiceChip>(keyed('grocery-filter-all'));
@@ -105,7 +103,7 @@ void main() {
         tester.getRect(keyed('grocery-category-menu')).left,
         greaterThan(tester.getRect(keyed('grocery-filter-purchased')).right),
       );
-      expect(find.textContaining('session only'), findsOneWidget);
+      expect(find.textContaining('session only'), findsNothing);
       final image = tester.widget<Image>(keyed('grocery-basket-watermark'));
       expect(
         (image.image as AssetImage).assetName,
@@ -122,14 +120,14 @@ void main() {
       c.setPurchased(c.items.first.id, true);
       await tester.pumpAndSettle();
       expect(bar().value, .25);
-      expect(find.text('1 purchased'), findsOneWidget);
-      expect(find.text('3 remaining'), findsOneWidget);
+      expect(find.text('items checked off'), findsOneWidget);
+      expect(find.text('3 left to buy'), findsOneWidget);
       for (final item in c.items) {
         c.setPurchased(item.id, true);
       }
       await tester.pumpAndSettle();
       expect(bar().value, 1);
-      expect(find.text('0 remaining'), findsOneWidget);
+      expect(find.text('0 left to buy'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }
@@ -153,7 +151,7 @@ void main() {
     expect(c.items.map((i) => (i.id, i.purchased)).toList(), before);
     await tap(tester, 'grocery-check-custom:1');
     expect(find.text('No items left to buy in Produce.'), findsOneWidget);
-    expect(find.text('3 purchased'), findsOneWidget);
+    expect(find.text('items checked off'), findsOneWidget);
     await tap(tester, 'grocery-filter-purchased');
     expect(keyed('grocery-row-custom:0'), findsOneWidget);
     expect(keyed('grocery-row-custom:1'), findsOneWidget);
@@ -184,7 +182,7 @@ void main() {
     expect(find.text('Produce (0)'), findsOneWidget);
     await tap(tester, 'grocery-category-produce-filter');
     expect(find.text('No items in Produce.'), findsOneWidget);
-    expect(find.text('1 remaining'), findsOneWidget);
+    expect(find.text('1 left to buy'), findsOneWidget);
     await tester.tap(find.text('Undo'));
     await tester.pumpAndSettle();
     expect(keyed('grocery-row-custom:0'), findsOneWidget);
@@ -205,6 +203,7 @@ void main() {
     await category(tester, 'produce');
     await tap(tester, 'grocery-filter-purchased');
     await tap(tester, 'grocery-add');
+    await tap(tester, 'grocery-add-custom');
     await tester.tap(find.text('Add item'));
     await tester.pumpAndSettle();
     expect(find.text('Enter an item name.'), findsOneWidget);
@@ -212,6 +211,8 @@ void main() {
     await tester.tap(find.text('Add item'));
     await tester.pumpAndSettle();
     expect(c.items.length, 5);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
     expect(keyed('grocery-row-custom:4'), findsOneWidget);
     expect(
       tester.widget<ChoiceChip>(keyed('grocery-filter-all')).selected,
@@ -230,7 +231,7 @@ void main() {
           .selected,
       isTrue,
     );
-    expect(find.text('5 remaining'), findsOneWidget);
+    expect(find.text('5 left to buy'), findsOneWidget);
   });
 
   testWidgets('empty list is safe and changing accounts resets filter state', (

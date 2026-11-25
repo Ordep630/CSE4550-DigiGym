@@ -1,3 +1,6 @@
+import '../services/grocery_list_controller.dart';
+import '../widgets/grocery_plan_actions.dart';
+
 import 'package:flutter/material.dart';
 
 import '../models/user_profile.dart';
@@ -19,11 +22,13 @@ class MealPage extends StatefulWidget {
   final UserProfile user;
   final List<Meal>? recommendations;
   final NutritionController? nutrition;
+  final GroceryListController? groceries;
   const MealPage({
     super.key,
     required this.user,
     this.recommendations,
     this.nutrition,
+    this.groceries,
   });
 
   List<Meal> getMeals() =>
@@ -57,7 +62,14 @@ class _MealPageState extends State<MealPage> {
     }
     if (!expanded) {
       Navigator.of(context).push<void>(
-        MaterialPageRoute(builder: (_) => MealDetailsScreen(meal: meal)),
+        MaterialPageRoute(
+          builder: (_) => MealDetailsScreen(
+            meal: meal,
+            onAddIngredients: widget.groceries == null
+                ? null
+                : () => addRecipeGroceries(context, widget.groceries!, meal),
+          ),
+        ),
       );
     }
   }
@@ -80,6 +92,7 @@ class _MealPageState extends State<MealPage> {
           user: widget.user,
           controller: widget.nutrition!,
           recommendations: widget.getMeals(),
+          groceries: widget.groceries,
         ),
       );
     }
@@ -291,6 +304,13 @@ class _MealPageState extends State<MealPage> {
                         : MealDetailsContent(
                             key: ValueKey(selected.id),
                             meal: selected,
+                            onAddIngredients: widget.groceries == null
+                                ? null
+                                : () => addRecipeGroceries(
+                                    context,
+                                    widget.groceries!,
+                                    selected,
+                                  ),
                             embedded: true,
                             padding: EdgeInsets.only(
                               top: _gutter,

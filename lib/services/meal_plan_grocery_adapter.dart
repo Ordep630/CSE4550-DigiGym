@@ -1,11 +1,126 @@
 import 'package:digigym_backend_client/digigym_backend_client.dart';
 
+import '../data/meal_data.dart';
 import '../models/meal.dart';
+import '../models/grocery_amount.dart';
+import '../models/grocery_item.dart';
 
-/// Future opt-in bridge to the existing grocery aggregation/checklist.
-/// A provider must return trusted ingredient snapshots scaled to the plan's
-/// portion, or null when metadata is incomplete. Null must never become an
-/// invented Pantry item, and generated items must not replace a user's list.
+/// Retained adapter contract for future server recipe snapshots.
 abstract interface class MealPlanGroceryAdapter {
   Future<List<MealIngredient>?> ingredientsFor(MealPlanItem item);
 }
+
+class GroceryPlanSnapshot {
+  final String sourceId;
+  final String name;
+  final List<GroceryItem> ingredients;
+  final int skippedMeals;
+  const GroceryPlanSnapshot(
+    this.sourceId,
+    this.name,
+    this.ingredients, {
+    this.skippedMeals = 0,
+  });
+
+  /// Recommendations are meal options, not an invented seven-day plan.
+  factory GroceryPlanSnapshot.recommended(List<Meal> meals) =>
+      GroceryPlanSnapshot.recipes(
+        'recommended',
+        'Recommended meal options',
+        meals,
+      );
+  factory GroceryPlanSnapshot.recipes(
+    String id,
+    String name,
+    List<Meal> meals,
+  ) => GroceryPlanSnapshot(id, name, [
+    for (final (index, meal) in meals.indexed)
+      ..._ingredients(meal, 1, '$id:$index:${meal.id}'),
+  ], skippedMeals: meals.where((m) => m.ingredients.isEmpty).length);
+
+  factory GroceryPlanSnapshot.custom(
+    int id,
+    String name,
+    List<MealPlanItem> items, {
+    List<Meal>? catalog,
+  }) {
+    final ingredients = <GroceryItem>[];
+    var skipped = 0;
+    for (final item in items) {
+      final portion = item.portion;
+      final recipe = (catalog ?? mealCatalog)
+          .where((m) => m.id == portion.sourceId)
+          .firstOrNull;
+      // A known recipe id and serving basis are required. Names/nutrition alone
+      // cannot establish ingredient composition or raw/cooked conversions.
+      if (portion.sourceType != 'recipe' ||
+          recipe == null ||
+          recipe.ingredients.isEmpty ||
+          portion.unit != 'serving' ||
+          portion.referenceUnit != 'serving' ||
+          portion.referenceQuantity != 1 ||
+          !portion.quantity.isFinite ||
+          portion.quantity <= 0) {
+        skipped++;
+        continue;
+      }
+      ingredients.addAll(
+        _ingredients(
+          recipe,
+          portion.quantity,
+          'plan:$id:day:${item.dayOfWeek}:item:${item.id}',
+        ),
+      );
+    }
+    return GroceryPlanSnapshot(
+      'plan:$id',
+      name,
+      ingredients,
+      skippedMeals: skipped,
+    );
+  }
+  static List<GroceryItem> _ingredients(Meal meal, double scale, String ref) =>
+      [
+        for (final i in meal.ingredients)
+          GroceryItem(
+            id: i.ingredient.id,
+            ingredientId: i.ingredient.id,
+            name: i.ingredient.name,
+            category: i.ingredient.category,
+            quantities: [
+              IngredientQuantity(i.quantity.amount * scale, i.quantity.unit),
+            ],
+            amount: GroceryAmount.ingredient(
+              IngredientQuantity(i.quantity.amount * scale, i.quantity.unit),
+            ),
+            sourceRefs: [ref],
+          ),
+      ];
+}
+
+/// Stable recipe identity first; exact normalized name only when no id exists.
+/// Dimension is part of the key, so incompatible quantities stay separate.
+List<GroceryItem> aggregateGroceryIngredients(Iterable<GroceryItem> input) {
+  final result = <String, GroceryItem>{};
+  for (final item in input) {
+    final amount = item.amount;
+    if (amount == null) continue;
+    final identity =
+        item.ingredientId ?? 'name:${normalizeGroceryName(item.name)}';
+    final key = 'ingredient:$identity:${amount.unit.dimension}';
+    final previous = result[key];
+    result[key] = GroceryItem(
+      id: key,
+      ingredientId: item.ingredientId,
+      name: item.name,
+      category: item.category,
+      quantities: [...?previous?.quantities, ...item.quantities],
+      amount: previous == null ? amount : previous.amount!.plus(amount)!,
+      sourceRefs: {...?previous?.sourceRefs, ...item.sourceRefs}.toList(),
+    );
+  }
+  return result.values.toList();
+}
+
+String normalizeGroceryName(String name) =>
+    name.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');

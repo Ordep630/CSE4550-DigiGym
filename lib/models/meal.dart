@@ -5,7 +5,9 @@ enum GroceryCategory {
   protein('Protein'),
   dairyAndEggs('Dairy & Eggs'),
   grains('Grains'),
-  pantry('Pantry');
+  pantry('Pantry'),
+  frozen('Frozen Foods'),
+  beverages('Beverages');
 
   final String label;
   const GroceryCategory(this.label);

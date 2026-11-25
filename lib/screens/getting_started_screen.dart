@@ -47,7 +47,7 @@ class GettingStartedScreen extends StatelessWidget {
         : ProfileDestinationScaffold(
             title: 'Help & Support',
             child: ListView(
-              padding: const EdgeInsets.all(20),
+              padding: ProfileDestinationViewport.scrollPadding(context),
               children: children,
             ),
           );

@@ -1,3 +1,6 @@
+import 'package:serverpod_auth_idp_flutter/serverpod_auth_idp_flutter.dart'
+    show FlutterSecureKeyValueStorage;
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -7,19 +10,23 @@ import '../models/meal.dart';
 import '../models/session.dart';
 import '../models/user_profile.dart';
 import '../services/grocery_list_controller.dart';
-import '../services/meal_recommendation_service.dart';
+import '../services/nutrition_controller.dart';
+import '../widgets/grocery_plan_actions.dart';
+import '../widgets/digigym_atmospheric_background.dart';
+import 'add_groceries_screen.dart';
+import 'grocery_item_editor.dart';
 import '../theme/digigym_dashboard_theme.dart';
 import '../theme/digigym_screen_theme.dart';
 import '../widgets/dashboard_glass_card.dart';
 import '../widgets/grocery_shopping_card.dart';
-import '../widgets/digigym_dialog.dart';
 import '../widgets/workout_app_bar.dart';
 import '../widgets/duo_layout.dart';
 
 class GroceryScreen extends StatefulWidget {
   final GroceryListController? controller;
   final UserProfile? user;
-  const GroceryScreen({super.key, this.controller, this.user});
+  final NutritionController? nutrition;
+  const GroceryScreen({super.key, this.controller, this.user, this.nutrition});
   @override
   State<GroceryScreen> createState() => _GroceryScreenState();
 }
@@ -27,39 +34,136 @@ class GroceryScreen extends StatefulWidget {
 class _GroceryScreenState extends State<GroceryScreen> {
   GroceryListController? _owned;
   Timer? _snackBarTimer;
+  final _catalogSession = GroceryCatalogSession();
+  bool _catalogOpen = false, _catalogSyncScheduled = false;
+  Route<GroceryItem>? _catalogRoute;
+  bool get _duo =>
+      Theme.of(context).platform == TargetPlatform.iOS &&
+      DuoLayout.poseOf(context) != null &&
+      (widget.user ?? DigiGymSession.currentUser)?.isDemo != true;
+  bool get _inlineCatalog => _duo && DuoLayout.hasExpandedLandscape(context);
+
+  @override
+  void initState() {
+    super.initState();
+    _catalogSession.addListener(_scheduleCatalogPresentation);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _scheduleCatalogPresentation();
+  }
+
+  void _scheduleCatalogPresentation() {
+    if (_catalogSyncScheduled) return;
+    _catalogSyncScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _catalogSyncScheduled = false;
+      if (!mounted || !_catalogOpen) return;
+      final navigator = Navigator.of(context);
+      if (_inlineCatalog) {
+        final route = _catalogRoute;
+        if (route != null) {
+          // Remove only our catalog page, even if its quantity form is on top.
+          // The existing form route and shared catalog session stay alive.
+          _catalogRoute = null;
+          navigator.removeRoute(route);
+          setState(() {});
+        }
+      } else if (_catalogRoute == null && !_catalogSession.busy) {
+        final theme = DigiGymScreenTheme.route(context);
+        final route = MaterialPageRoute<GroceryItem>(
+          settings: const RouteSettings(name: '/groceries/add'),
+          builder: (_) => DuoSafeRoute(
+            child: Theme(
+              data: theme,
+              child: DigiGymAtmosphericBackground(
+                child: AddGroceriesScreen(
+                  controller: _controller(),
+                  session: _catalogSession,
+                ),
+              ),
+            ),
+          ),
+        );
+        _catalogRoute = route;
+        unawaited(
+          navigator.push(route).then((_) {
+            if (!mounted || _catalogRoute != route) return;
+            setState(() {
+              _catalogRoute = null;
+              _catalogOpen = false;
+            });
+          }),
+        );
+      }
+    });
+    WidgetsBinding.instance.scheduleFrame();
+  }
+
+  void _closeCatalog() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _catalogOpen = false);
+  }
+
   @override
   void dispose() {
     _snackBarTimer?.cancel();
     _owned?.dispose();
+    _catalogSession.removeListener(_scheduleCatalogPresentation);
+    _catalogSession.dispose();
     super.dispose();
   }
 
   GroceryListController _controller() {
     if (widget.controller case final controller?) return controller;
     final profile = widget.user ?? DigiGymSession.currentUser;
-    final account = profile?.email.trim().toLowerCase() ?? '';
+    final account =
+        profile?.accountId ??
+        'session:${profile?.email.trim().toLowerCase() ?? ''}';
     if (_owned?.accountKey != account) {
       _owned?.dispose();
-      _owned = GroceryListController(accountKey: account);
+      _owned = GroceryListController(
+        accountKey: account,
+        storage: profile?.accountId == null || profile?.isDemo == true
+            ? null
+            : FlutterSecureKeyValueStorage(null),
+      );
+      unawaited(_owned!.initialize());
     }
-    _owned!.reconcile(
-      profile == null
-          ? []
-          : const MealRecommendationService().recommend(profile),
-      notify: false,
-    );
     return _owned!;
   }
 
-  Future<GroceryItem?> _addItem(GroceryListController controller) =>
-      showDialog<GroceryItem>(
-        context: context,
-        builder: (_) => _CustomGroceryDialog(controller: controller),
-      );
+  Future<GroceryItem?> _addItem(GroceryListController controller) async {
+    if (_duo) {
+      if (!_catalogOpen) {
+        _catalogSession.search.clear();
+        _catalogSession.category = null;
+        _catalogSession.scrollOffset = 0;
+        _catalogSession.notice = null;
+        setState(() => _catalogOpen = true);
+      }
+      _scheduleCatalogPresentation();
+      return null;
+    }
+    final previous = {for (final item in controller.items) item.id: item};
+    final selected = await openAddGroceries(context, controller);
+    return selected ??
+        controller.items
+            .where((item) => !identical(previous[item.id], item))
+            .lastOrNull;
+  }
 
   void _removeItem(GroceryListController controller, GroceryItem item) {
     controller.remove(item.id);
-    final notice = ScaffoldMessenger.of(context).showSnackBar(
+    _snackBarTimer?.cancel();
+    final messenger = ScaffoldMessenger.of(context);
+    // The latest removal owns Undo. Do not leave an older queued notice whose
+    // controller could be closed after it has already left the messenger.
+    messenger.clearSnackBars();
+    messenger.removeCurrentSnackBar();
+    final notice = messenger.showSnackBar(
       SnackBar(
         duration: const Duration(seconds: 5),
         content: const Text('Grocery item removed'),
@@ -69,9 +173,10 @@ class _GroceryScreenState extends State<GroceryScreen> {
         ),
       ),
     );
-    _snackBarTimer?.cancel();
+    var open = true;
+    unawaited(notice.closed.then((_) => open = false));
     _snackBarTimer = Timer(const Duration(seconds: 5), () {
-      if (mounted) notice.close();
+      if (mounted && open) notice.close();
     });
   }
 
@@ -85,17 +190,20 @@ class _GroceryScreenState extends State<GroceryScreen> {
     return Row(
       key: ValueKey('grocery-row-${item.id}'),
       children: [
+        Checkbox(
+          key: ValueKey('grocery-check-${item.id}'),
+          value: item.purchased,
+          activeColor: selectionColor,
+          semanticLabel: 'Check off ${item.name}',
+          onChanged: (value) =>
+              controller.setPurchased(item.id, value ?? false),
+        ),
         Expanded(
-          child: CheckboxListTile(
-            key: ValueKey('grocery-check-${item.id}'),
-            dense: true,
-            visualDensity: const VisualDensity(vertical: -.5),
-            controlAffinity: ListTileControlAffinity.leading,
+          child: ListTile(
+            key: ValueKey('grocery-edit-${item.id}'),
             contentPadding: EdgeInsets.zero,
-            value: item.purchased,
-            activeColor: selectionColor,
-            onChanged: (value) =>
-                controller.setPurchased(item.id, value ?? false),
+            dense: true,
+            onTap: () => showGroceryItemEditor(context, controller, item: item),
             title: Text(
               item.name,
               style: theme.textTheme.bodyLarge?.copyWith(
@@ -106,7 +214,9 @@ class _GroceryScreenState extends State<GroceryScreen> {
               ),
             ),
             subtitle: Text(
-              item.quantityLabel.isEmpty ? 'Custom item' : item.quantityLabel,
+              item.quantityLabel.isEmpty
+                  ? 'Tap to set quantity'
+                  : item.quantityLabel,
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
@@ -131,6 +241,7 @@ class _GroceryScreenState extends State<GroceryScreen> {
     final controller = _controller();
     final theme = Theme.of(context);
     final expandedDuo = DuoLayout.hasExpandedLandscape(context);
+    _scheduleCatalogPresentation();
     final currentPresentation =
         theme.platform == TargetPlatform.android ||
         (theme.platform == TargetPlatform.iOS &&
@@ -160,6 +271,39 @@ class _GroceryScreenState extends State<GroceryScreen> {
         child: AnimatedBuilder(
           animation: controller,
           builder: (context, _) {
+            if (!controller.ready) {
+              return Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(controller.error ?? 'Loading your shopping list…'),
+                    if (controller.error != null)
+                      TextButton(
+                        onPressed: controller.retryLoad,
+                        child: const Text('Retry'),
+                      ),
+                  ],
+                ),
+              );
+            }
+            final sourceActions = Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                GroceryPlanActions(
+                  controller: controller,
+                  refined: _duo,
+                  nutrition: widget.nutrition,
+                  user: widget.user ?? DigiGymSession.currentUser,
+                ),
+                if (controller.error != null) ...[
+                  Text(controller.error!),
+                  TextButton(
+                    onPressed: controller.retrySave,
+                    child: const Text('Retry saving'),
+                  ),
+                ],
+              ],
+            );
             final items = controller.items;
             final purchased = controller.purchasedCount;
             if (expandedDuo && !currentPresentation) {
@@ -167,6 +311,7 @@ class _GroceryScreenState extends State<GroceryScreen> {
                 key: ValueKey(controller.accountKey),
                 items: items,
                 purchased: purchased,
+                sourceActions: sourceActions,
                 addItem: () => _addItem(controller),
                 itemRow: (item) => _itemRow(context, controller, item),
               );
@@ -174,8 +319,19 @@ class _GroceryScreenState extends State<GroceryScreen> {
             if (currentPresentation) {
               return _CurrentShoppingWorkspace(
                 key: ValueKey(controller.accountKey),
+                duo: _duo,
+                catalog: _catalogOpen && _inlineCatalog && _catalogRoute == null
+                    ? AddGroceriesScreen(
+                        key: const ValueKey('grocery-inline-catalog'),
+                        controller: controller,
+                        embedded: true,
+                        session: _catalogSession,
+                        onClose: _closeCatalog,
+                      )
+                    : null,
                 items: items,
                 purchased: purchased,
+                sourceActions: sourceActions,
                 addItem: () => _addItem(controller),
                 itemRow: (item) => _itemRow(
                   context,
@@ -209,14 +365,16 @@ class _GroceryScreenState extends State<GroceryScreen> {
                   _groceryProgress(context, purchased, items.length),
                   const SizedBox(height: 12),
                   Text(
-                    'Your shopping list is based on your recommended meals.',
+                    'Your Shopping List',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    _sessionNotice,
+                    controller.storage == null
+                        ? 'Local shopping list'
+                        : 'Saved on this device',
                     style: theme.textTheme.bodySmall?.copyWith(
                       fontSize: 11,
                       color: theme.colorScheme.onSurfaceVariant,
@@ -316,7 +474,7 @@ class _GroceryScreenState extends State<GroceryScreen> {
   }
 }
 
-const _sessionNotice = 'Changes are saved for this session only.';
+const _sessionNotice = 'Saved on this device';
 
 Widget _groceryProgress(BuildContext context, int purchased, int total) =>
     LinearProgressIndicator(
@@ -345,15 +503,21 @@ enum _PurchaseFilter {
 }
 
 class _CurrentShoppingWorkspace extends StatefulWidget {
+  final bool duo;
+  final Widget? catalog;
   final List<GroceryItem> items;
   final int purchased;
+  final Widget sourceActions;
   final Future<GroceryItem?> Function() addItem;
   final Widget Function(GroceryItem) itemRow;
 
   const _CurrentShoppingWorkspace({
     super.key,
+    this.duo = false,
+    this.catalog,
     required this.items,
     required this.purchased,
+    required this.sourceActions,
     required this.addItem,
     required this.itemRow,
   });
@@ -369,7 +533,7 @@ class _CurrentShoppingWorkspaceState extends State<_CurrentShoppingWorkspace> {
 
   Future<void> _addItem() async {
     final item = await widget.addItem();
-    if (!mounted || item == null) return;
+    if (!mounted || item == null || widget.duo) return;
     // Keep the newly added item visible without changing any purchase state.
     setState(() {
       if (_category != null) _category = item.category;
@@ -391,6 +555,9 @@ class _CurrentShoppingWorkspaceState extends State<_CurrentShoppingWorkspace> {
     return ChoiceChip(
       key: key,
       label: Text(label),
+      visualDensity: const VisualDensity(horizontal: -3, vertical: -1),
+      materialTapTargetSize: MaterialTapTargetSize.padded,
+      labelPadding: const EdgeInsets.symmetric(horizontal: 4),
       selected: selected,
       selectedColor: accent.withValues(alpha: .13),
       backgroundColor: colors.onSurface.withValues(alpha: .035),
@@ -476,7 +643,7 @@ class _CurrentShoppingWorkspaceState extends State<_CurrentShoppingWorkspace> {
       child: Row(
         children: [
           for (final status in _PurchaseFilter.values) ...[
-            if (status != _PurchaseFilter.all) const SizedBox(width: 8),
+            if (status != _PurchaseFilter.all) const SizedBox(width: 4),
             _chip(
               key: ValueKey('grocery-filter-${status.name}'),
               label: status.label,
@@ -535,6 +702,10 @@ class _CurrentShoppingWorkspaceState extends State<_CurrentShoppingWorkspace> {
       total: widget.items.length,
       onAddItem: _addItem,
       sessionNotice: _sessionNotice,
+      sourceActions: widget.sourceActions,
+      duoAdd: widget.duo,
+      showAdd: !DuoLayout.isOuterDisplay(context),
+      compactAdd: DuoLayout.hasExpandedLandscape(context),
     );
     final children = <Widget>[
       summary,
@@ -544,6 +715,27 @@ class _CurrentShoppingWorkspaceState extends State<_CurrentShoppingWorkspace> {
           Expanded(child: statusFilters),
           const SizedBox(width: 8),
           categoryMenu,
+          if (!widget.duo && DuoLayout.isOuterDisplay(context)) ...[
+            const SizedBox(width: 6),
+            SizedBox.square(
+              dimension: 48,
+              child: IconButton.filled(
+                key: const ValueKey('grocery-add'),
+                tooltip: 'Add Item',
+                style: IconButton.styleFrom(
+                  backgroundColor: accent,
+                  foregroundColor: theme.brightness == Brightness.dark
+                      ? Colors.black
+                      : Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                onPressed: _addItem,
+                icon: const Icon(Icons.add),
+              ),
+            ),
+          ],
         ],
       ),
       if (shown.isEmpty) ...[
@@ -581,6 +773,7 @@ class _CurrentShoppingWorkspaceState extends State<_CurrentShoppingWorkspace> {
           firstMin: 300,
           secondMin: 320,
           firstFraction: .43,
+          allowLargeText: widget.duo,
         );
         if (columns == null) {
           return ListView(
@@ -647,23 +840,29 @@ class _CurrentShoppingWorkspaceState extends State<_CurrentShoppingWorkspace> {
                   ),
               ],
             ),
-            second: ListView(
-              primary: false,
-              key: const PageStorageKey('duo-shopping-items'),
-              padding: EdgeInsets.only(
-                top: 20,
-                bottom: 20 + MediaQuery.paddingOf(context).bottom,
-              ),
+            second: IndexedStack(
+              index: widget.catalog == null ? 0 : 1,
               children: [
-                Text(
-                  'Shopping List',
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w600,
+                ListView(
+                  primary: false,
+                  key: const PageStorageKey('duo-shopping-items'),
+                  padding: EdgeInsets.only(
+                    top: 20,
+                    bottom: 20 + MediaQuery.paddingOf(context).bottom,
                   ),
+                  children: [
+                    Text(
+                      'Shopping List',
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    statusFilters,
+                    ...children.skip(3),
+                  ],
                 ),
-                const SizedBox(height: 12),
-                statusFilters,
-                ...children.skip(3),
+                widget.catalog ?? const SizedBox.shrink(),
               ],
             ),
           ),
@@ -678,12 +877,14 @@ class _DuoShoppingWorkspace extends StatefulWidget {
     super.key,
     required this.items,
     required this.purchased,
+    required this.sourceActions,
     required this.addItem,
     required this.itemRow,
   });
 
   final List<GroceryItem> items;
   final int purchased;
+  final Widget sourceActions;
   final Future<GroceryItem?> Function() addItem;
   final Widget Function(GroceryItem) itemRow;
 
@@ -944,121 +1145,4 @@ class _DuoShoppingWorkspaceState extends State<_DuoShoppingWorkspace> {
       ),
     );
   }
-}
-
-class _CustomGroceryDialog extends StatefulWidget {
-  final GroceryListController controller;
-  const _CustomGroceryDialog({required this.controller});
-  @override
-  State<_CustomGroceryDialog> createState() => _CustomGroceryDialogState();
-}
-
-class _CustomGroceryDialogState extends State<_CustomGroceryDialog> {
-  final _name = TextEditingController();
-  final _amount = TextEditingController();
-  final _form = GlobalKey<FormState>();
-  IngredientUnit _unit = IngredientUnit.item;
-  GroceryCategory _category = GroceryCategory.pantry;
-  @override
-  void dispose() {
-    _name.dispose();
-    _amount.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => DigiGymDialog(
-    title: 'Add grocery item',
-    translucentSurface: DigiGymScreenTheme.isLight(context),
-    content: Form(
-      key: _form,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TextFormField(
-            key: const ValueKey('grocery-custom-name'),
-            controller: _name,
-            autofocus: true,
-            maxLength: 80,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(labelText: 'Item name'),
-            validator: (value) =>
-                (value ?? '').trim().isEmpty ? 'Enter an item name.' : null,
-          ),
-          const SizedBox(height: 12),
-          TextFormField(
-            key: const ValueKey('grocery-custom-quantity'),
-            controller: _amount,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: const InputDecoration(labelText: 'Quantity (optional)'),
-            validator: (value) {
-              if ((value ?? '').trim().isEmpty) return null;
-              final parsed = double.tryParse(value!.trim());
-              return parsed == null ||
-                      !parsed.isFinite ||
-                      parsed <= 0 ||
-                      !IngredientQuantity(parsed, _unit).baseAmount.isFinite
-                  ? 'Enter a positive quantity.'
-                  : null;
-            },
-          ),
-          const SizedBox(height: 12),
-          DropdownButtonFormField<IngredientUnit>(
-            initialValue: _unit,
-            isExpanded: true,
-            itemHeight: null,
-            decoration: const InputDecoration(labelText: 'Unit'),
-            items: const [
-              DropdownMenuItem(
-                value: IngredientUnit.item,
-                child: Text('Items'),
-              ),
-              DropdownMenuItem(
-                value: IngredientUnit.ounce,
-                child: Text('Ounces (oz)'),
-              ),
-              DropdownMenuItem(
-                value: IngredientUnit.fluidOunce,
-                child: Text('Fluid ounces (fl oz)'),
-              ),
-            ],
-            onChanged: (value) => setState(() => _unit = value!),
-          ),
-          const SizedBox(height: 12),
-          DropdownButtonFormField<GroceryCategory>(
-            initialValue: _category,
-            isExpanded: true,
-            itemHeight: null,
-            decoration: const InputDecoration(labelText: 'Category'),
-            items: [
-              for (final value in GroceryCategory.values)
-                DropdownMenuItem(value: value, child: Text(value.label)),
-            ],
-            onChanged: (value) => setState(() => _category = value!),
-          ),
-        ],
-      ),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
-      ),
-      FilledButton(
-        onPressed: () {
-          if (!_form.currentState!.validate()) return;
-          final quantity = double.tryParse(_amount.text.trim());
-          final item = widget.controller.addCustom(
-            _name.text,
-            quantity: quantity == null
-                ? null
-                : IngredientQuantity(quantity, _unit),
-            category: _category,
-          );
-          Navigator.pop(context, item);
-        },
-        child: const Text('Add item'),
-      ),
-    ],
-  );
 }
