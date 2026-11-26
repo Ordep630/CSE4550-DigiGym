@@ -1,5 +1,15 @@
 import 'meal.dart';
 
+enum GroceryUnitGroup {
+  weight('Weight'),
+  volume('Volume'),
+  individual('Individual'),
+  packaging('Packaging');
+
+  const GroceryUnitGroup(this.label);
+  final String label;
+}
+
 /// Shopping measures only. Count, whole, weight and volume are distinct.
 enum GroceryUnit {
   gram('g', 'weight', 1),
@@ -13,12 +23,26 @@ enum GroceryUnit {
   quart('US qt', 'volume', 946.352946),
   gallon('US gal', 'volume', 3785.411784),
   count('count', 'count', 1),
-  whole('whole', 'whole', 1);
+  whole('whole', 'whole', 1),
+  teaspoon('tsp', 'volume', 4.92892159375),
+  cup('cups', 'volume', 236.5882365),
+  bag('bag', 'package:bag', 1),
+  box('box', 'package:box', 1),
+  can('can', 'package:can', 1),
+  bottle('bottle', 'package:bottle', 1),
+  bunch('bunch', 'package:bunch', 1),
+  pack('pack', 'package:pack', 1);
 
   const GroceryUnit(this.label, this.dimension, this.factor);
   final String label;
   final String dimension;
   final double factor;
+  GroceryUnitGroup get group => switch (dimension) {
+    'weight' => GroceryUnitGroup.weight,
+    'volume' => GroceryUnitGroup.volume,
+    'whole' || 'count' => GroceryUnitGroup.individual,
+    _ => GroceryUnitGroup.packaging,
+  };
   List<GroceryUnit> get compatible =>
       values.where((u) => u.dimension == dimension).toList();
 }
@@ -66,7 +90,8 @@ class GroceryAmount {
   double get baseValue => value * unit.factor;
   String get number =>
       value.toStringAsFixed(3).replaceFirst(RegExp(r'\.?0+$'), '');
-  String get label => '$number ${unit.label}';
+  String get label =>
+      '$number ${unit == GroceryUnit.cup && value == 1 ? 'cup' : unit.label}';
   GroceryAmount? converted(GroceryUnit target) =>
       unit.dimension != target.dimension
       ? null

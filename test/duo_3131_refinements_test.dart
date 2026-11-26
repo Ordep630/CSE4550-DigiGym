@@ -182,7 +182,8 @@ void main() {
         ),
       );
       await t.pumpAndSettle();
-      expect(find.text('Suggested from recommended meals'), findsOneWidget);
+      expect(find.text('Suggested from recommended meals'), findsNothing);
+      expect(c.visibleSourceName, isNotNull);
       expect(k('grocery-generate'), findsNothing);
       final i = c.items.first;
       c.setPurchased(i.id, true);
@@ -201,7 +202,8 @@ void main() {
         c.remove(i.id);
       }
       await t.pumpAndSettle();
-      expect(find.text('Your Shopping List'), findsOneWidget);
+      expect(k('grocery-source-label'), findsNothing);
+      expect(c.visibleSourceName, isNull);
       expect(find.text('Suggested from recommended meals'), findsNothing);
       expect(t.takeException(), isNull);
     },
@@ -210,7 +212,7 @@ void main() {
   for (final pose in DuoPose.values) {
     for (final dark in [false, true]) {
       testWidgets(
-        'one white plus inside summary, top aligned, ${pose.name} dark=$dark',
+        'one wide Add Item inside summary without source copy, ${pose.name} dark=$dark',
         (t) async {
           final c = GroceryListController(accountKey: 'a');
           addTearDown(c.dispose);
@@ -223,19 +225,14 @@ void main() {
             ),
             findsOneWidget,
           );
-          expect(t.getSize(k('grocery-add')), const Size(48, 48));
           expect(
-            t.getTopLeft(k('grocery-add')).dy,
-            t.getTopLeft(k('grocery-source-label')).dy,
+            t.getSize(k('grocery-add')).width,
+            closeTo(t.getSize(k('grocery-summary')).width - 36, .01),
           );
-          expect(
-            t.getRect(k('grocery-source-label')).right,
-            lessThan(t.getRect(k('grocery-add')).left),
-          );
-          expect(find.text('Add Item'), findsNothing);
-          expect(find.byTooltip('Add grocery item'), findsOneWidget);
-          final button = t.widget<IconButton>(k('grocery-add'));
-          expect(button.style!.foregroundColor!.resolve({}), Colors.white);
+          expect(t.getSize(k('grocery-add')).height, greaterThanOrEqualTo(48));
+          expect(k('grocery-source-label'), findsNothing);
+          expect(find.text('Add Item'), findsOneWidget);
+          expect(t.widget<FilledButton>(k('grocery-add')).onPressed, isNotNull);
           expect(t.takeException(), isNull);
         },
       );
@@ -257,7 +254,10 @@ void main() {
       await tap(t, k('grocery-sidebar-produce'));
       final summary = t.getRect(k('grocery-summary'));
       await tap(t, k('grocery-add'));
-      expect(t.getRect(k('grocery-summary')), summary);
+      expect(t.getRect(k('grocery-summary')).topLeft, summary.topLeft);
+      expect(t.getRect(k('grocery-summary')).width, summary.width);
+      expect(t.getRect(k('grocery-summary')).height, lessThan(summary.height));
+      expect(k('grocery-add'), findsNothing);
       expect(
         find.byWidgetPredicate((w) => w is ModalBarrier && w.color != null),
         findsNothing,
@@ -265,9 +265,10 @@ void main() {
       expect(k('grocery-inline-catalog'), findsOneWidget);
       await t.enterText(k('grocery-catalog-search'), 'milk');
       await t.pumpAndSettle();
-      await tap(t, k('grocery-catalog-category'));
-      await tap(t, find.text('Dairy & Eggs').last);
-      expect(find.text('3 common items'), findsOneWidget);
+      await tap(t, k('grocery-catalog-sidebar-dairyAndEggs'));
+      expect(find.text('Common Groceries'), findsOneWidget);
+      expect(k('grocery-catalog-whole-milk'), findsOneWidget);
+      expect(k('grocery-catalog-chicken-breast'), findsNothing);
       await tap(t, k('grocery-quick-whole-milk'));
       await tap(t, k('grocery-quick-low-fat-milk'));
       expect(k('grocery-inline-catalog'), findsOneWidget);
@@ -293,8 +294,7 @@ void main() {
       await tap(t, k('grocery-add'));
       await t.enterText(k('grocery-catalog-search'), 'milk');
       await t.pumpAndSettle();
-      await tap(t, k('grocery-catalog-category'));
-      await tap(t, find.text('Dairy & Eggs').last);
+      await tap(t, k('grocery-catalog-sidebar-dairyAndEggs'));
       await tap(t, k('grocery-add-custom'));
       await t.enterText(k('grocery-custom-name'), 'Unsaved posture item');
       await t.enterText(k('grocery-custom-quantity'), '7');
@@ -312,7 +312,9 @@ void main() {
         t.widget<TextField>(k('grocery-catalog-search')).controller!.text,
         'milk',
       );
-      expect(find.text('3 common items'), findsOneWidget);
+      expect(find.text('Common Groceries'), findsOneWidget);
+      expect(k('grocery-catalog-whole-milk'), findsOneWidget);
+      expect(k('grocery-catalog-chicken-breast'), findsNothing);
       t.view.physicalSize = const Size(956, 672);
       pose.value = DuoPose.expandedLandscape;
       await t.pumpAndSettle();
@@ -322,7 +324,9 @@ void main() {
         find.byWidgetPredicate((w) => w is ModalBarrier && w.color != null),
         findsNothing,
       );
-      expect(find.text('3 common items'), findsOneWidget);
+      expect(find.text('Common Groceries'), findsOneWidget);
+      expect(k('grocery-catalog-whole-milk'), findsOneWidget);
+      expect(k('grocery-catalog-chicken-breast'), findsNothing);
       await tap(t, k('grocery-add-custom'));
       await t.enterText(k('grocery-custom-name'), 'Second unsaved item');
       t.view.physicalSize = const Size(466, 778);
@@ -415,14 +419,18 @@ void main() {
         day: 1,
         category: 'Dinner',
         name: mealCatalog.first.name,
-        portion: FoodTemplate.meal(mealCatalog.first).portion,
+        // Change the required purchase size, not only recipe amounts within
+        // the same new catalog purchase-size bucket.
+        portion: FoodTemplate.meal(mealCatalog.first).portion
+            .copyWith(quantity: 4),
       );
       await data.loadItems(plan.id!);
       await t.pumpAndSettle();
       expect(find.text('Update Ingredients'), findsOneWidget);
+      expect(k('grocery-source-label'), findsNothing);
       expect(
-        t.getTopLeft(k('grocery-add')).dy,
-        t.getTopLeft(k('grocery-source-label')).dy,
+        t.getTopLeft(k('grocery-generate')).dy,
+        greaterThanOrEqualTo(t.getBottomLeft(k('grocery-summary')).dy),
       );
       await capture(t, 'fixture-14-meaningful-update');
       await tap(t, k('grocery-generate'));

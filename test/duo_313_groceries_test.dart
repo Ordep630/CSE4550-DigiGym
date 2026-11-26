@@ -361,7 +361,9 @@ void main() {
     final c = GroceryListController(accountKey: 'a');
     addTearDown(c.dispose);
     c.apply(c.preview(GroceryPlanSnapshot.recommended([mealCatalog.first])));
-    final original = c.items.first.amount!.value;
+    final original = mergeIngredientQuantities(c.items.first.quantities)
+        .single
+        .baseAmount;
     final recipe = GroceryPlanSnapshot.recipes(
       'recipe:${mealCatalog.first.id}',
       'Recipe',
@@ -369,10 +371,18 @@ void main() {
     );
     c.apply(c.preview(recipe, individual: true), individual: true);
     final length = c.items.length;
-    expect(c.items.first.amount!.value, closeTo(original * 2, .00001));
+    expect(
+      mergeIngredientQuantities(c.items.first.quantities).single.baseAmount,
+      closeTo(original * 2, .00001),
+    );
+    expect(c.items.first.amount!.baseValue, greaterThanOrEqualTo(original * 2));
     c.apply(c.preview(recipe, individual: true), individual: true);
     expect(c.items.length, length);
-    expect(c.items.first.amount!.value, closeTo(original * 2, .00001));
+    expect(
+      mergeIngredientQuantities(c.items.first.quantities).single.baseAmount,
+      closeTo(original * 2, .00001),
+    );
+    expect(c.items.first.amount!.baseValue, greaterThanOrEqualTo(original * 2));
     expect(c.sourceName, 'Recommended meal options');
   });
 }

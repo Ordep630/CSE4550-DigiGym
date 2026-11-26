@@ -55,7 +55,10 @@ Future<GroceryItem?> openAddGroceries(
 
 /// Presentation state shared when the same catalog moves between a route and
 /// the Duo detail pane. Shopping data remains in GroceryListController.
+enum GroceryCatalogTarget { shopping, personal }
+
 class GroceryCatalogSession extends ChangeNotifier {
+  GroceryCatalogTarget target = GroceryCatalogTarget.shopping;
   final search = TextEditingController();
   GroceryCategory? category;
   GroceryItem? last;
@@ -65,6 +68,13 @@ class GroceryCatalogSession extends ChangeNotifier {
   bool _disposed = false;
   void changed() {
     if (!_disposed) notifyListeners();
+  }
+
+  void selectCategory(GroceryCategory? value) {
+    if (category == value) return;
+    category = value;
+    scrollOffset = 0;
+    changed();
   }
 
   @override
@@ -96,12 +106,21 @@ class AddGroceriesScreen extends StatefulWidget {
 class _AddGroceriesScreenState extends State<AddGroceriesScreen> {
   late final GroceryCatalogSession _session;
   late final ScrollController _scroll;
+  GroceryCategory? _lastCategory;
   @override
   void initState() {
     super.initState();
     _session = widget.session ?? GroceryCatalogSession();
+    _lastCategory = _session.category;
+    _session.addListener(_categoryChanged);
     _scroll = ScrollController(initialScrollOffset: _session.scrollOffset)
       ..addListener(() => _session.scrollOffset = _scroll.offset);
+  }
+
+  void _categoryChanged() {
+    if (_lastCategory == _session.category) return;
+    _lastCategory = _session.category;
+    if (_scroll.hasClients) _scroll.jumpTo(0);
   }
 
   Future<void> _add(GroceryCatalogEntry entry, {bool edit = false}) async {
@@ -110,7 +129,37 @@ class _AddGroceriesScreenState extends State<AddGroceriesScreen> {
     _session.changed();
     final controller = widget.controller;
     try {
-      final item = edit
+      if (_session.target == GroceryCatalogTarget.personal) {
+        final saved = _savedCatalog(entry);
+        if (saved != null || edit) {
+          final result = await showGroceryItemEditor(
+            context,
+            controller,
+            personal: saved,
+            name: entry.name,
+            amount: entry.amount,
+            category: entry.category,
+            catalogId: entry.id,
+            saveToLibrary: true,
+          );
+          if (result == null) return;
+        } else {
+          controller.saveGrocery(
+            entry.name,
+            entry.amount,
+            entry.category,
+            catalogId: entry.id,
+          );
+        }
+        await controller.flush();
+        _session.notice =
+            '${entry.name} saved to My Groceries. My List is unchanged.';
+        return;
+      }
+      final existing = controller.catalogMember(entry);
+      final item = existing != null
+          ? await showGroceryItemEditor(context, controller, item: existing)
+          : edit
           ? await showGroceryItemEditor(
               context,
               widget.controller,
@@ -130,7 +179,9 @@ class _AddGroceriesScreenState extends State<AddGroceriesScreen> {
       await controller.flush();
       if (item != null) {
         _session.last = item;
-        _session.notice = '${item.name} added to your shopping list.';
+        _session.notice = existing == null
+            ? '${item.name} added to your shopping list.'
+            : '${item.name} updated on your shopping list.';
         _session.changed();
       }
     } catch (_) {
@@ -142,22 +193,44 @@ class _AddGroceriesScreenState extends State<AddGroceriesScreen> {
     }
   }
 
-  Future<void> _custom({GroceryItem? recent}) async {
+  Future<void> _custom({GroceryLibraryItem? saved, bool quick = false}) async {
     if (_session.busy) return;
     _session.busy = true;
     _session.changed();
+    final controller = widget.controller;
     try {
-      final item = await showGroceryItemEditor(
-        context,
-        widget.controller,
-        name: recent?.name,
-        amount: recent?.amount,
-        category: recent?.category,
-        catalogId: recent?.catalogId,
-      );
+      if (_session.target == GroceryCatalogTarget.personal) {
+        final result = await showGroceryItemEditor(
+          context,
+          controller,
+          personal: saved,
+          saveToLibrary: true,
+        );
+        await controller.flush();
+        if (result != null) {
+          _session.notice =
+              '${result.name} saved to My Groceries. My List is unchanged.';
+        }
+        return;
+      }
+      final existing = saved == null ? null : controller.personalMember(saved);
+      final item = existing != null
+          ? await showGroceryItemEditor(context, controller, item: existing)
+          : saved != null && quick
+          ? controller.addPersonal(saved)
+          : await showGroceryItemEditor(
+              context,
+              controller,
+              name: saved?.name,
+              amount: saved?.preferredAmount,
+              category: saved?.category,
+            );
+      await controller.flush();
       if (item != null) {
         _session.last = item;
-        _session.notice = '${item.name} added to your shopping list.';
+        _session.notice = existing == null
+            ? '${item.name} added to your shopping list.'
+            : '${item.name} updated on your shopping list.';
       }
     } finally {
       _session.busy = false;
@@ -165,8 +238,29 @@ class _AddGroceriesScreenState extends State<AddGroceriesScreen> {
     }
   }
 
+  GroceryLibraryItem? _savedCatalog(GroceryCatalogEntry entry) =>
+      widget.controller.libraryFor(
+        GroceryItem(
+          id: entry.id,
+          name: entry.name,
+          category: entry.category,
+          amount: entry.amount,
+          catalogId: entry.id,
+        ),
+      );
+
+  bool _catalogSelected(GroceryCatalogEntry entry) =>
+      _session.target == GroceryCatalogTarget.personal
+      ? _savedCatalog(entry) != null
+      : widget.controller.catalogMember(entry) != null;
+
+  bool _personalSelected(GroceryLibraryItem item) =>
+      _session.target == GroceryCatalogTarget.personal ||
+      widget.controller.personalMember(item) != null;
+
   @override
   void dispose() {
+    _session.removeListener(_categoryChanged);
     _scroll.dispose();
     if (widget.session == null) _session.dispose();
     super.dispose();
@@ -191,121 +285,105 @@ class _AddGroceriesScreenState extends State<AddGroceriesScreen> {
             _session.search,
           ]),
           builder: (context, _) {
+            final theme = Theme.of(context);
+            final accent = DigiGymSurfaces.of(context).accent;
             final entries = searchGroceries(
               _session.search.text,
               category: _session.category,
             );
-            final header = Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Add Groceries',
-                    style: Theme.of(context).textTheme.headlineSmall,
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Close Add Groceries',
-                  onPressed:
-                      widget.onClose ??
-                      () => Navigator.pop(context, _session.last),
-                  icon: const Icon(Icons.close),
-                ),
-              ],
+            final saved = widget.controller.searchPersonal(
+              _session.search.text,
+              category: _session.category,
+            );
+            final customAction = IconButton.filled(
+              key: const ValueKey('grocery-add-custom'),
+              tooltip: 'Add Custom Item',
+              style: IconButton.styleFrom(
+                backgroundColor: accent,
+                foregroundColor: Colors.white,
+                minimumSize: const Size(48, 48),
+                shape: const CircleBorder(),
+              ),
+              onPressed: _session.busy ? null : () => _custom(),
+              icon: const Icon(Icons.edit_square),
+            );
+            final search = TextField(
+              key: const ValueKey('grocery-catalog-search'),
+              controller: _session.search,
+              onChanged: (_) {
+                if (_scroll.hasClients) _scroll.jumpTo(0);
+                _session.changed();
+              },
+              decoration: InputDecoration(
+                labelText: 'Search groceries',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: _session.search.text.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Clear search',
+                        onPressed: () {
+                          _session.search.clear();
+                          if (_scroll.hasClients) _scroll.jumpTo(0);
+                          _session.changed();
+                        },
+                        icon: const Icon(Icons.clear),
+                      ),
+              ),
             );
             final controls = Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (widget.modal)
-                    Row(
+              key: const ValueKey('grocery-catalog-controls'),
+              padding: EdgeInsets.fromLTRB(
+                widget.embedded ? 0 : 20,
+                widget.embedded ? 0 : 12,
+                widget.embedded ? 0 : 20,
+                8,
+              ),
+              child: widget.embedded
+                  ? Row(
                       children: [
-                        Expanded(
-                          child: Text(
-                            'Add Groceries',
-                            style: Theme.of(context).textTheme.headlineSmall,
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: 'Close Add Groceries',
-                          onPressed:
-                              widget.onClose ??
-                              () => Navigator.pop(context, _session.last),
-                          icon: const Icon(Icons.close),
+                        Expanded(child: search),
+                        const SizedBox(width: 10),
+                        customAction,
+                      ],
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        search,
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: DropdownButtonFormField<GroceryCategory?>(
+                                key: const ValueKey('grocery-catalog-category'),
+                                initialValue: _session.category,
+                                isExpanded: true,
+                                itemHeight: null,
+                                decoration: const InputDecoration(
+                                  labelText: 'Category',
+                                ),
+                                items: [
+                                  const DropdownMenuItem<GroceryCategory?>(
+                                    value: null,
+                                    child: Text('All categories'),
+                                  ),
+                                  for (final c in GroceryCategory.values)
+                                    DropdownMenuItem(
+                                      value: c,
+                                      child: Text(c.label),
+                                    ),
+                                ],
+                                onChanged: _session.selectCategory,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            customAction,
+                          ],
                         ),
                       ],
                     ),
-                  TextField(
-                    key: const ValueKey('grocery-catalog-search'),
-                    controller: _session.search,
-                    onChanged: (_) {
-                      _scroll.jumpTo(0);
-                      _session.changed();
-                    },
-                    decoration: InputDecoration(
-                      labelText: 'Search groceries',
-                      prefixIcon: const Icon(Icons.search),
-                      suffixIcon: _session.search.text.isEmpty
-                          ? null
-                          : IconButton(
-                              tooltip: 'Clear search',
-                              onPressed: () {
-                                _session.search.clear();
-                                _session.changed();
-                              },
-                              icon: const Icon(Icons.clear),
-                            ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: DropdownButtonFormField<GroceryCategory?>(
-                          key: const ValueKey('grocery-catalog-category'),
-                          initialValue: _session.category,
-                          isExpanded: true,
-                          itemHeight: null,
-                          decoration: const InputDecoration(
-                            labelText: 'Category',
-                          ),
-                          items: [
-                            const DropdownMenuItem<GroceryCategory?>(
-                              value: null,
-                              child: Text('All categories'),
-                            ),
-                            for (final c in GroceryCategory.values)
-                              DropdownMenuItem(value: c, child: Text(c.label)),
-                          ],
-                          onChanged: (v) {
-                            _session.category = v;
-                            _scroll.jumpTo(0);
-                            _session.changed();
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      IconButton.filled(
-                        tooltip: 'Add Custom Item',
-                        style: IconButton.styleFrom(
-                          backgroundColor: DigiGymSurfaces.of(context).accent,
-                          foregroundColor: DigiGymSurfaces.of(context).onAccent,
-                        ),
-                        onPressed: _session.busy ? null : () => _custom(),
-                        icon: const Icon(Icons.edit_note),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
             );
             final rows = <Widget>[
-              TextButton.icon(
-                key: const ValueKey('grocery-add-custom'),
-                onPressed: _session.busy ? null : () => _custom(),
-                icon: const Icon(Icons.add),
-                label: const Text('Add Custom Item'),
-              ),
               if (_session.notice != null)
                 Semantics(
                   liveRegion: true,
@@ -316,33 +394,43 @@ class _AddGroceriesScreenState extends State<AddGroceriesScreen> {
                 ),
               if (widget.controller.error != null)
                 Text(widget.controller.error!),
-              if (_session.search.text.isEmpty &&
-                  _session.category == null &&
-                  widget.controller.recent.isNotEmpty) ...[
+              if (saved.isNotEmpty) ...[
                 Text(
-                  'Recently Added',
-                  style: Theme.of(context).textTheme.titleMedium,
+                  'Saved Groceries',
+                  key: const ValueKey('grocery-personal-library'),
+                  style: theme.textTheme.titleMedium,
                 ),
-                for (final item in widget.controller.recent.take(4))
+                for (final item in saved)
                   ListTile(
-                    dense: true,
+                    key: ValueKey('grocery-personal-${item.id}'),
+                    contentPadding: EdgeInsets.zero,
                     title: Text(item.name),
-                    subtitle: Text(item.quantityLabel),
+                    subtitle: Text(
+                      '${item.preferredAmount.label} · ${item.category.label}',
+                    ),
+                    onTap: _session.busy ? null : () => _custom(saved: item),
                     trailing: IconButton(
-                      tooltip: 'Add recent ${item.name}',
+                      key: ValueKey('grocery-personal-add-${item.id}'),
+                      tooltip: _session.target == GroceryCatalogTarget.personal
+                          ? 'Edit saved ${item.name}'
+                          : widget.controller.personalMember(item) == null
+                          ? 'Add saved ${item.name}'
+                          : 'Edit ${item.name} on My List',
                       onPressed: _session.busy
                           ? null
-                          : () => _custom(recent: item),
-                      icon: const Icon(Icons.add),
+                          : () => _custom(saved: item, quick: true),
+                      icon: Icon(
+                        !_personalSelected(item)
+                            ? Icons.add_circle_outline
+                            : Icons.check_circle,
+                        color: accent,
+                      ),
                     ),
                   ),
                 const Divider(),
               ],
-              Text(
-                '${entries.length} common ${entries.length == 1 ? 'item' : 'items'}',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              if (entries.isEmpty)
+              Text('Common Groceries', style: theme.textTheme.titleMedium),
+              if (entries.isEmpty && saved.isEmpty)
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 24),
                   child: Text(
@@ -360,45 +448,84 @@ class _AddGroceriesScreenState extends State<AddGroceriesScreen> {
                   onTap: _session.busy ? null : () => _add(entry, edit: true),
                   trailing: IconButton(
                     key: ValueKey('grocery-quick-${entry.id}'),
-                    tooltip: 'Add ${entry.name}',
+                    tooltip: _session.target == GroceryCatalogTarget.personal
+                        ? (_catalogSelected(entry)
+                              ? 'Edit saved ${entry.name}'
+                              : 'Save ${entry.name} to My Groceries')
+                        : widget.controller.catalogMember(entry) == null
+                        ? 'Add ${entry.name}'
+                        : 'Edit ${entry.name} on My List',
                     onPressed: _session.busy ? null : () => _add(entry),
-                    icon: const Icon(Icons.add_circle_outline),
+                    icon: Icon(
+                      !_catalogSelected(entry)
+                          ? Icons.add_circle_outline
+                          : Icons.check_circle,
+                      color: accent,
+                    ),
                   ),
                 ),
             ];
-            final list = ListView(
-              key: const ValueKey('grocery-catalog-list'),
-              primary: true,
-              padding: EdgeInsets.only(
-                bottom: 20 + MediaQuery.viewPaddingOf(context).bottom,
-              ),
+            return Column(
               children: [
-                if (widget.embedded) controls,
+                if (widget.embedded || widget.modal)
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      widget.embedded ? 0 : 20,
+                      20,
+                      widget.embedded ? 0 : 20,
+                      12,
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Add Groceries',
+                            style: theme.textTheme.titleLarge?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Close Add Groceries',
+                          onPressed:
+                              widget.onClose ??
+                              () => Navigator.pop(context, _session.last),
+                          icon: const Icon(Icons.close),
+                        ),
+                      ],
+                    ),
+                  ),
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: widget.embedded ? 0 : 20,
+                  ),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      _session.target == GroceryCatalogTarget.personal
+                          ? 'Saving to My Groceries'
+                          : 'Adding to My List',
+                      key: const ValueKey('grocery-catalog-target'),
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ),
+                ),
+                controls,
+                Expanded(
+                  child: ListView(
+                    key: const ValueKey('grocery-catalog-list'),
+                    primary: true,
+                    padding: EdgeInsets.fromLTRB(
+                      widget.embedded ? 0 : 20,
+                      8,
+                      widget.embedded ? 0 : 20,
+                      20 + MediaQuery.viewPaddingOf(context).bottom,
+                    ),
                     children: rows,
                   ),
                 ),
               ],
             );
-            return widget.embedded
-                ? Column(
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-                        child: header,
-                      ),
-                      Expanded(child: list),
-                    ],
-                  )
-                : Column(
-                    children: [
-                      controls,
-                      Expanded(child: list),
-                    ],
-                  );
           },
         ),
       ),

@@ -492,8 +492,8 @@ const groceryCatalog = <GroceryCatalogEntry>[
     'canned-tomatoes',
     'Canned tomatoes',
     GroceryCategory.pantry,
-    14.5,
-    GroceryUnit.ounce,
+    1,
+    GroceryUnit.can,
   ),
   GroceryCatalogEntry(
     'tomato-sauce',
@@ -650,6 +650,48 @@ const groceryCatalog = <GroceryCatalogEntry>[
     GroceryUnit.liter,
   ),
 ];
+
+/// Explicit product identities only. Preparation-specific foods deliberately
+/// stay separate (e.g. cooked chicken/rice never match their raw/dry versions).
+const groceryIngredientCatalogIds = <String, String>{
+  'avocado': 'avocados',
+  'banana': 'bananas',
+  'berries': 'mixed-berries',
+  'broccoli': 'broccoli',
+  'chicken-cooked': 'chicken-cooked',
+  'cucumber': 'cucumbers',
+  'oats-dry': 'oats',
+  'olive-oil': 'olive-oil',
+  'rice-cooked': 'rice-cooked',
+  'spinach': 'spinach',
+  'tomato': 'tomatoes',
+};
+
+GroceryCatalogEntry? groceryForIngredient(String? ingredientId) {
+  final id = groceryIngredientCatalogIds[ingredientId];
+  return id == null
+      ? null
+      : groceryCatalog.where((entry) => entry.id == id).firstOrNull;
+}
+
+/// A shopping-size suggestion, not an ingredient yield or density. Only an
+/// exact product identity and equal measurement dimensions permit this default.
+/// Round the aggregated requirement UP to a multiple of its catalog purchase
+/// size; never round each recipe separately or infer cooked/raw or count yields.
+GroceryAmount? suggestedGroceryPurchase(
+  String? ingredientId,
+  GroceryAmount requirement,
+) {
+  final entry = groceryForIngredient(ingredientId);
+  if (entry == null || entry.unit.dimension != requirement.unit.dimension) {
+    return null;
+  }
+  final multiples = (requirement.baseValue / entry.amount.baseValue).ceil();
+  final value = entry.quantity * multiples;
+  if (value > 1000000) return null;
+  return GroceryAmount(value, entry.unit);
+}
+
 List<GroceryCatalogEntry> searchGroceries(
   String query, {
   GroceryCategory? category,

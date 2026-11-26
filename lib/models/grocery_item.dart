@@ -1,6 +1,48 @@
 import 'meal.dart';
 import 'grocery_amount.dart';
 
+/// Reusable purchase preference. It has no checkbox or meal-source state.
+class GroceryLibraryItem {
+  final String id;
+  final String name;
+  final GroceryCategory category;
+  final GroceryAmount preferredAmount;
+  final String? catalogId;
+  final String? ingredientId;
+  final List<String> sourceRefs;
+  const GroceryLibraryItem({
+    required this.id,
+    required this.name,
+    required this.category,
+    required this.preferredAmount,
+    this.catalogId,
+    this.ingredientId,
+    this.sourceRefs = const [],
+  });
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'category': category.name,
+    'preferredAmount': preferredAmount.toJson(),
+    'catalogId': catalogId,
+    'ingredientId': ingredientId,
+    'sourceRefs': sourceRefs,
+  };
+  factory GroceryLibraryItem.fromJson(Map<String, dynamic> json) =>
+      GroceryLibraryItem(
+        id: json['id'] as String,
+        name: json['name'] as String,
+        category: GroceryCategory.values.byName(json['category'] as String),
+        preferredAmount: GroceryAmount.fromJson(
+          Map<String, dynamic>.from(json['preferredAmount'] as Map),
+        ),
+        catalogId: json['catalogId'] as String?,
+        ingredientId: json['ingredientId'] as String?,
+        sourceRefs: List<String>.from(json['sourceRefs'] as List? ?? const []),
+      );
+}
+
 class GroceryItem {
   final String id;
   final String name;
@@ -11,8 +53,10 @@ class GroceryItem {
   final GroceryAmount? amount;
   final String? ingredientId;
   final String? catalogId;
+  final String? libraryId;
   final List<String> sourceRefs;
   final bool overridden;
+  final bool shoppingDefault;
   GroceryItem({
     required this.id,
     required this.name,
@@ -23,12 +67,15 @@ class GroceryItem {
     this.amount,
     this.ingredientId,
     this.catalogId,
+    this.libraryId,
     this.sourceRefs = const [],
     this.overridden = false,
+    this.shoppingDefault = false,
   }) : quantities = List.unmodifiable(quantities);
 
-  String get quantityLabel =>
-      sourceRefs.isNotEmpty && !overridden && quantities.isNotEmpty
+  String get quantityLabel => shoppingDefault && !overridden && amount != null
+      ? '${amount!.label} · suggested purchase'
+      : sourceRefs.isNotEmpty && !overridden && quantities.isNotEmpty
       ? mergeIngredientQuantities(quantities).map((q) => q.label).join(' · ')
       : amount?.label ??
             quantities.map((quantity) => quantity.label).join(' · ');
@@ -42,8 +89,10 @@ class GroceryItem {
     amount: amount,
     ingredientId: ingredientId,
     catalogId: catalogId,
+    libraryId: libraryId,
     sourceRefs: sourceRefs,
     overridden: overridden,
+    shoppingDefault: shoppingDefault,
   );
   GroceryItem copyWith({
     String? name,
@@ -52,6 +101,8 @@ class GroceryItem {
     bool? purchased,
     bool? overridden,
     List<String>? sourceRefs,
+    bool? shoppingDefault,
+    String? libraryId,
   }) => GroceryItem(
     id: id,
     name: name ?? this.name,
@@ -62,8 +113,10 @@ class GroceryItem {
     purchased: purchased ?? this.purchased,
     ingredientId: ingredientId,
     catalogId: catalogId,
+    libraryId: libraryId ?? this.libraryId,
     sourceRefs: sourceRefs ?? this.sourceRefs,
     overridden: overridden ?? this.overridden,
+    shoppingDefault: shoppingDefault ?? this.shoppingDefault,
   );
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -74,8 +127,10 @@ class GroceryItem {
     'amount': amount?.toJson(),
     'ingredientId': ingredientId,
     'catalogId': catalogId,
+    if (libraryId != null) 'libraryId': libraryId,
     'sourceRefs': sourceRefs,
     'overridden': overridden,
+    'shoppingDefault': shoppingDefault,
     'quantities': [
       for (final q in quantities) {'amount': q.amount, 'unit': q.unit.name},
     ],
@@ -91,8 +146,10 @@ class GroceryItem {
         : GroceryAmount.fromJson(Map<String, dynamic>.from(j['amount'] as Map)),
     ingredientId: j['ingredientId'] as String?,
     catalogId: j['catalogId'] as String?,
+    libraryId: j['libraryId'] as String?,
     sourceRefs: List<String>.from(j['sourceRefs'] as List),
     overridden: j['overridden'] as bool,
+    shoppingDefault: j['shoppingDefault'] as bool? ?? false,
     quantities: [
       for (final q in j['quantities'] as List)
         IngredientQuantity(

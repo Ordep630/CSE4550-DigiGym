@@ -130,36 +130,23 @@ class GroceryShoppingCard extends StatelessWidget {
                     color: ink,
                   ),
                 ),
-                const SizedBox(height: 13),
-                Divider(height: 1, color: ink.withValues(alpha: .1)),
-                const SizedBox(height: 12),
-                if (duoAdd)
-                  Row(
-                    key: const ValueKey('grocery-source-and-add'),
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child:
-                            sourceActions ?? const Text('Your Shopping List'),
-                      ),
-                      const SizedBox(width: 12),
-                      SizedBox.square(
-                        dimension: 48,
-                        child: IconButton.filled(
-                          key: const ValueKey('grocery-add'),
-                          tooltip: 'Add grocery item',
-                          style: IconButton.styleFrom(
-                            backgroundColor: DigiGymSurfaces.of(context).accent,
-                            foregroundColor: Colors.white,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          onPressed: onAddItem,
-                          icon: const Icon(Icons.add),
-                        ),
-                      ),
-                    ],
+                if (!duoAdd || showAdd) ...[
+                  const SizedBox(height: 13),
+                  Divider(height: 1, color: ink.withValues(alpha: .1)),
+                  const SizedBox(height: 12),
+                ],
+                if (duoAdd && showAdd)
+                  FilledButton.icon(
+                    key: const ValueKey('grocery-add'),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: DigiGymSurfaces.of(context).accent,
+                      foregroundColor: DigiGymSurfaces.of(context).onAccent,
+                      minimumSize: const Size(48, 48),
+                      shape: const StadiumBorder(),
+                    ),
+                    onPressed: onAddItem,
+                    icon: const Icon(Icons.add_rounded),
+                    label: const Text('Add Item'),
                   ),
                 if (showAdd && !duoAdd) ...[
                   if (compactAdd)

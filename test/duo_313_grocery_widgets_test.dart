@@ -78,7 +78,11 @@ void main() {
         expect(key('grocery-add'), findsOneWidget);
         final add = t.getRect(key('grocery-add')),
             filter = t.getRect(key('grocery-category-menu'));
-        expect(add.size, const Size(48, 48));
+        expect(
+          add.width,
+          closeTo(t.getSize(key('grocery-summary')).width - 36, .01),
+        );
+        expect(add.height, greaterThanOrEqualTo(48));
         expect(
           find.descendant(
             of: key('grocery-summary'),
@@ -96,14 +100,15 @@ void main() {
         expect(find.byType(AddGroceriesScreen), findsOneWidget);
         await t.enterText(key('grocery-catalog-search'), 'BANANA');
         await t.pumpAndSettle();
-        expect(find.text('1 common item'), findsOneWidget);
+        expect(find.text('Common Groceries'), findsOneWidget);
         expect(find.text('Bananas'), findsOneWidget);
         await tap(t, key('grocery-quick-bananas'));
         expect(c.items.single.amount!.label, '3 whole');
         await tap(t, key('grocery-quick-bananas'));
-        expect(find.text('Already on your list'), findsOneWidget);
+        expect(find.text('Edit Grocery Item'), findsOneWidget);
         c.setPurchased(c.items.single.id, true);
-        await tap(t, find.text('Increase amount'));
+        await t.enterText(key('grocery-custom-quantity'), '6');
+        await tap(t, key('grocery-save-item'));
         expect(c.items.single.amount!.label, '6 whole');
         expect(c.items.single.purchased, isTrue);
         await t.enterText(key('grocery-catalog-search'), 'zzmissing');
@@ -113,7 +118,8 @@ void main() {
         await t.pumpAndSettle();
         await tap(t, key('grocery-catalog-category'));
         await tap(t, find.text('Frozen Foods').last);
-        expect(find.text('6 common items'), findsOneWidget);
+        expect(find.text('Common Groceries'), findsOneWidget);
+        expect(find.byType(ListTile), findsNWidgets(6));
         expect(find.text('Frozen broccoli'), findsOneWidget);
         expect(find.text('Bananas'), findsNothing);
         expect(t.takeException(), isNull);
@@ -174,7 +180,7 @@ void main() {
         c.addCatalog(groceryCatalog.first);
         await host(t, c, wide: true, dark: dark);
         expect(key('duo-shopping-workspace'), findsOneWidget);
-        expect(t.getSize(key('grocery-add')), const Size(48, 48));
+        expect(t.getSize(key('grocery-add')).width, greaterThan(48));
         await tap(t, key('grocery-add'));
         expect(find.byType(Dialog), findsNothing);
         expect(find.byType(AddGroceriesScreen), findsOneWidget);
@@ -249,7 +255,8 @@ void main() {
     c.apply(c.preview(GroceryPlanSnapshot.recommended([mealCatalog.first])));
     c.addCatalog(groceryCatalog.first);
     await host(t, c);
-    expect(find.text('Suggested from recommended meals'), findsOneWidget);
+    expect(find.text('Suggested from recommended meals'), findsNothing);
+    expect(c.visibleSourceName, isNotNull);
     for (final item in c.items.where((i) => !i.custom).toList()) {
       c.remove(item.id);
     }

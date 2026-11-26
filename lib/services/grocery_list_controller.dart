@@ -9,6 +9,7 @@ import '../data/grocery_catalog.dart';
 import '../models/grocery_amount.dart';
 import '../models/grocery_item.dart';
 import '../models/meal.dart';
+import '../models/saved_grocery_list.dart';
 import 'meal_plan_grocery_adapter.dart';
 
 class GroceryUpdate {
@@ -47,6 +48,8 @@ class GroceryListController extends ChangeNotifier {
   final Map<String, List<GroceryItem>> _contributions = {};
   final Set<String> _removed = {};
   final List<GroceryItem> _recent = [];
+  final Map<String, GroceryLibraryItem> _personal = {};
+  final Map<String, SavedGroceryList> _savedLists = {};
   int _nextCustom = 0;
   bool _disposed = false;
   bool ready;
@@ -97,6 +100,261 @@ class GroceryListController extends ChangeNotifier {
   }
 
   List<GroceryItem> get recent => List.unmodifiable(_recent);
+  List<GroceryLibraryItem> get personalLibrary {
+    final list = _personal.values.toList()
+      ..sort((a, b) => a.name.compareTo(b.name));
+    return List.unmodifiable(list);
+  }
+
+  List<GroceryLibraryItem> searchPersonal(
+    String query, {
+    GroceryCategory? category,
+  }) {
+    final words = normalizeGroceryName(query)
+        .split(' ')
+        .where((w) => w.isNotEmpty);
+    return personalLibrary
+        .where(
+          (item) =>
+              (category == null || item.category == category) &&
+              words.every(normalizeGroceryName(item.name).contains),
+        )
+        .toList();
+  }
+
+  String? _catalogIdentity(GroceryItem item) =>
+      item.catalogId ?? groceryForIngredient(item.ingredientId)?.id;
+
+  String _libraryKey(GroceryItem item) {
+    final catalog = _catalogIdentity(item);
+    final identity = catalog != null
+        ? 'catalog:$catalog'
+        : item.ingredientId != null
+        ? 'ingredient:${item.ingredientId}'
+        : '${normalizeGroceryName(item.name)}:${item.category.name}';
+    return 'personal:${const Uuid().v5(Namespace.url.value, '$accountKey:$identity')}';
+  }
+
+  bool _libraryMatches(GroceryLibraryItem saved, GroceryItem item) {
+    if (saved.id == item.libraryId || saved.id == _libraryKey(item)) {
+      return true;
+    }
+    final catalog = _catalogIdentity(item);
+    if (catalog != null && saved.catalogId == catalog) {
+      return true;
+    }
+    if (item.ingredientId != null && saved.ingredientId == item.ingredientId) {
+      return true;
+    }
+    final savedKnown = saved.catalogId != null || saved.ingredientId != null;
+    final itemKnown = catalog != null || item.ingredientId != null;
+    return (!savedKnown || !itemKnown) &&
+        saved.category == item.category &&
+        normalizeGroceryName(saved.name) == normalizeGroceryName(item.name);
+  }
+
+  GroceryLibraryItem? libraryFor(GroceryItem item) => _personal.values
+      .where((saved) => _libraryMatches(saved, item))
+      .firstOrNull;
+
+  GroceryLibraryItem _savePersonal(GroceryItem item) {
+    final existing = libraryFor(item);
+    if (existing != null) return existing;
+    final catalog = _catalogIdentity(item);
+    final id = _libraryKey(item);
+    final original = mergeIngredientQuantities(item.quantities);
+    return _personal.putIfAbsent(
+      id,
+      () => GroceryLibraryItem(
+        id: id,
+        name: item.name,
+        category: item.category,
+        preferredAmount:
+            item.amount ??
+            (original.length == 1
+                ? GroceryAmount.ingredient(original.single)
+                : GroceryAmount(1, GroceryUnit.count)),
+        catalogId: catalog,
+        ingredientId: item.ingredientId,
+        sourceRefs: List.unmodifiable(item.sourceRefs),
+      ),
+    );
+  }
+
+  GroceryLibraryItem saveGrocery(
+    String name,
+    GroceryAmount amount,
+    GroceryCategory category, {
+    String? catalogId,
+  }) {
+    _editable();
+    _validateName(name);
+    final saved = _savePersonal(
+      GroceryItem(
+        id: 'library',
+        name: name.trim(),
+        category: category,
+        amount: amount,
+        catalogId: catalogId,
+      ),
+    );
+    _changed();
+    return saved;
+  }
+
+  GroceryLibraryItem editPersonal(
+    String id, {
+    required String name,
+    required GroceryAmount amount,
+    required GroceryCategory category,
+  }) {
+    _editable();
+    _validateName(name);
+    final old = _personal[id];
+    if (old == null) throw ArgumentError('Saved grocery no longer exists.');
+    if (_personal.values.any(
+      (i) =>
+          i.id != id &&
+          normalizeGroceryName(i.name) == normalizeGroceryName(name) &&
+          i.category == category,
+    )) {
+      throw ArgumentError(
+        'A saved grocery with this name and category already exists.',
+      );
+    }
+    final updated = GroceryLibraryItem(
+      id: id,
+      name: name.trim(),
+      category: category,
+      preferredAmount: amount,
+      catalogId: old.catalogId,
+      ingredientId: old.ingredientId,
+      sourceRefs: old.sourceRefs,
+    );
+    _personal[id] = updated;
+    _changed();
+    return updated;
+  }
+
+  void removePersonal(String id) {
+    _editable();
+    if (_personal.remove(id) != null) _changed();
+  }
+
+  void _validateName(String name) {
+    if (name.trim().isEmpty || name.trim().length > 80) {
+      throw ArgumentError('Use a name of 1–80 characters.');
+    }
+  }
+
+  List<SavedGroceryList> get savedLists => List.unmodifiable(
+    _savedLists.values.toList()..sort((a, b) => a.name.compareTo(b.name)),
+  );
+  SavedGroceryList? savedListNamed(String name) => _savedLists.values
+      .where(
+        (list) => normalizeGroceryName(list.name) == normalizeGroceryName(name),
+      )
+      .firstOrNull;
+
+  SavedGroceryList saveCurrentList(String name, {String? overwriteId}) {
+    _editable();
+    _validateName(name);
+    if (items.isEmpty) throw StateError('Your shopping list is empty.');
+    final duplicate = savedListNamed(name);
+    if (duplicate != null && duplicate.id != overwriteId) {
+      throw StateError('Choose explicitly before replacing a saved list.');
+    }
+    if (overwriteId != null && duplicate?.id != overwriteId) {
+      throw StateError('Saved list changed. Retry saving.');
+    }
+    final now = DateTime.now().toUtc();
+    final saved = SavedGroceryList(
+      id: duplicate?.id ?? 'list:${const Uuid().v4()}',
+      name: name.trim(),
+      createdAt: duplicate?.createdAt ?? now,
+      updatedAt: now,
+      entries: items,
+    );
+    _savedLists[saved.id] = saved;
+    _changed();
+    return saved;
+  }
+
+  void renameSavedList(String id, String name) {
+    _editable();
+    _validateName(name);
+    final old = _savedLists[id];
+    if (old == null) throw ArgumentError('Saved list no longer exists.');
+    final duplicate = savedListNamed(name);
+    if (duplicate != null && duplicate.id != id) {
+      throw ArgumentError('That list name is already in use.');
+    }
+    _savedLists[id] = SavedGroceryList(
+      id: id,
+      name: name.trim(),
+      createdAt: old.createdAt,
+      updatedAt: DateTime.now().toUtc(),
+      entries: old.entries,
+    );
+    _changed();
+  }
+
+  void deleteSavedList(String id) {
+    _editable();
+    if (_savedLists.remove(id) != null) _changed();
+  }
+
+  bool _samePurchase(GroceryItem a, GroceryItem b) {
+    final catalog = _catalogIdentity(a);
+    if (catalog != null && catalog == _catalogIdentity(b)) return true;
+    if (a.ingredientId != null && a.ingredientId == b.ingredientId) return true;
+    if (a.libraryId != null &&
+        a.libraryId == b.libraryId &&
+        a.amount?.unit.dimension == b.amount?.unit.dimension) {
+      return true;
+    }
+    return a.ingredientId == null &&
+        b.ingredientId == null &&
+        a.catalogId == null &&
+        b.catalogId == null &&
+        normalizeGroceryName(a.name) == normalizeGroceryName(b.name) &&
+        a.category == b.category &&
+        a.amount?.unit.dimension == b.amount?.unit.dimension;
+  }
+
+  /// Loading never edits a permanent grocery or template. Merge keeps every
+  /// existing amount/check state; replacement is called only after UI approval.
+  void loadSavedList(String id, {required bool replace}) {
+    _editable();
+    final template = _savedLists[id];
+    if (template == null) throw ArgumentError('Saved list no longer exists.');
+    if (replace) {
+      _generated.clear();
+      _custom.clear();
+      _contributions.clear();
+      sourceId = null;
+      sourceName = null;
+    }
+    for (final entry in template.entries) {
+      if (!replace && items.any((item) => _samePurchase(item, entry))) continue;
+      final item = GroceryItem(
+        id: 'custom:${_nextCustom++}',
+        name: entry.name,
+        category: entry.category,
+        amount: entry.amount,
+        quantities: entry.quantities,
+        custom: true,
+        catalogId: entry.catalogId,
+        ingredientId: entry.ingredientId,
+        libraryId: entry.libraryId,
+        sourceRefs: entry.sourceRefs,
+        overridden: entry.overridden,
+        shoppingDefault: entry.shoppingDefault,
+      );
+      _custom[item.id] = item;
+    }
+    _changed();
+  }
 
   /// Retain the last generation metadata for updates, but label only sources
   /// represented by entries still visible in the shopping list.
@@ -125,6 +383,7 @@ class GroceryListController extends ChangeNotifier {
   Future<void> _load() async {
     if (storage == null) return;
     try {
+      var migrated = false;
       final raw = await storage!.get(storageKey);
       if (_disposed) return;
       if (raw != null && raw.isNotEmpty) {
@@ -147,6 +406,18 @@ class GroceryListController extends ChangeNotifier {
         final nextCustom = j['nextCustom'] as int;
         final savedSourceId = j['sourceId'] as String?;
         final savedSourceName = j['sourceName'] as String?;
+        final library = j['personalLibrary'] == null
+            ? <GroceryLibraryItem>[]
+            : [
+                for (final row in j['personalLibrary'] as List)
+                  GroceryLibraryItem.fromJson(
+                    Map<String, dynamic>.from(row as Map),
+                  ),
+              ];
+        final savedLists = [
+          for (final row in j['savedLists'] as List? ?? const [])
+            SavedGroceryList.fromJson(Map<String, dynamic>.from(row as Map)),
+        ];
         if (nextCustom < 0) throw const FormatException('Invalid sequence');
         // Decode everything before changing live state.
         _generated.addEntries(generated.map((i) => MapEntry(i.id, i)));
@@ -157,9 +428,29 @@ class GroceryListController extends ChangeNotifier {
         _nextCustom = nextCustom;
         sourceId = savedSourceId;
         sourceName = savedSourceName;
+        _personal.addEntries(library.map((item) => MapEntry(item.id, item)));
+        _savedLists.addEntries(
+          savedLists.map((item) => MapEntry(item.id, item)),
+        );
+        if (j['personalLibrary'] == null) {
+          // Old version-1 lists are read verbatim. Only reusable preferences
+          // are derived from existing manual items/history; no list is rebuilt.
+          for (final item in [...custom, ...recent]) {
+            _savePersonal(item);
+          }
+        }
+        if (j['personalLibraryVersion'] != 2 || j['personalLibrary'] == null) {
+          // One-time additive migration. Never replace a shopping row, its
+          // amount, checks, order, source contributions or manual overrides.
+          for (final item in items) {
+            _savePersonal(item);
+          }
+          migrated = true;
+        }
       }
       ready = true;
       error = null;
+      if (migrated) _save();
     } catch (_) {
       ready = false;
       error = 'Could not load this account’s shopping list. Retry to keep saved items safe.';
@@ -174,6 +465,9 @@ class GroceryListController extends ChangeNotifier {
     'custom': _custom.values.map((i) => i.toJson()).toList(),
     'removed': _removed.toList(),
     'recent': _recent.map((i) => i.toJson()).toList(),
+    'personalLibrary': _personal.values.map((i) => i.toJson()).toList(),
+    'personalLibraryVersion': 2,
+    'savedLists': _savedLists.values.map((i) => i.toJson()).toList(),
     'nextCustom': _nextCustom,
     'sourceId': sourceId,
     'sourceName': sourceName,
@@ -226,6 +520,24 @@ class GroceryListController extends ChangeNotifier {
   int get purchasedCount => items.where((i) => i.purchased).length;
   double get progress => items.isEmpty ? 0 : purchasedCount / items.length;
   int get remainingCount => items.length - purchasedCount;
+
+  /// Membership is independent of quantity/unit and purchased state. Stable
+  /// catalog/ingredient identities come first; manual rows use an exact name
+  /// and category, never fuzzy names or an inferred preparation conversion.
+  GroceryItem? catalogMember(GroceryCatalogEntry entry) => items
+      .where(
+        (item) =>
+            item.catalogId == entry.id ||
+            groceryForIngredient(item.ingredientId)?.id == entry.id ||
+            (item.ingredientId == null &&
+                item.category == entry.category &&
+                normalizeGroceryName(item.name) ==
+                    normalizeGroceryName(entry.name)),
+      )
+      .firstOrNull;
+
+  GroceryItem? personalMember(GroceryLibraryItem entry) =>
+      items.where((item) => _libraryMatches(entry, item)).firstOrNull;
   GroceryItem? duplicate(
     String name,
     GroceryAmount amount, {
@@ -259,7 +571,7 @@ class GroceryListController extends ChangeNotifier {
     if (clean.isEmpty || clean.length > 80) {
       throw ArgumentError('Use a grocery name of 1–80 characters.');
     }
-    final item = GroceryItem(
+    var item = GroceryItem(
       id: 'custom:${_nextCustom++}',
       name: clean,
       category: category,
@@ -267,6 +579,8 @@ class GroceryListController extends ChangeNotifier {
       custom: true,
       catalogId: catalogId,
     );
+    final saved = _savePersonal(item);
+    item = item.copyWith(libraryId: saved.id);
     _custom[item.id] = item;
     _remember(item);
     _changed();
@@ -275,6 +589,29 @@ class GroceryListController extends ChangeNotifier {
 
   GroceryItem addCatalog(GroceryCatalogEntry entry) =>
       addItem(entry.name, entry.amount, entry.category, catalogId: entry.id);
+  GroceryItem addPersonal(GroceryLibraryItem entry) {
+    _editable();
+    final existing = personalMember(entry);
+    if (existing != null) return existing;
+    final item = GroceryItem(
+      id: 'custom:${_nextCustom++}',
+      name: entry.name,
+      category: entry.category,
+      amount: entry.preferredAmount,
+      custom: true,
+      libraryId: entry.id,
+      ingredientId: entry.ingredientId,
+      catalogId: entry.catalogId,
+      sourceRefs: entry.sourceRefs,
+      overridden: true,
+    );
+    _custom[item.id] = item;
+    _savePersonal(item);
+    _remember(item);
+    _changed();
+    return item;
+  }
+
   // Compatibility for existing callers; the shared shopping form uses addItem.
   GroceryItem addCustom(
     String name, {
@@ -286,7 +623,7 @@ class GroceryListController extends ChangeNotifier {
     if (clean.isEmpty || clean.length > 80) {
       throw ArgumentError('Use a grocery name of 1–80 characters.');
     }
-    final item = GroceryItem(
+    var item = GroceryItem(
       id: 'custom:${_nextCustom++}',
       name: clean,
       category: category,
@@ -294,6 +631,8 @@ class GroceryListController extends ChangeNotifier {
       custom: true,
       amount: quantity == null ? null : GroceryAmount.ingredient(quantity),
     );
+    final saved = _savePersonal(item);
+    item = item.copyWith(libraryId: saved.id);
     _custom[item.id] = item;
     _remember(item);
     _changed();
@@ -319,6 +658,7 @@ class GroceryListController extends ChangeNotifier {
       amount: amount,
       category: category,
       overridden: true,
+      libraryId: old.libraryId ?? libraryFor(old)?.id,
     );
     map[id] = item;
     _remember(item);
@@ -356,6 +696,32 @@ class GroceryListController extends ChangeNotifier {
     _changed();
   }
 
+  bool resetCheckmarks() {
+    _editable();
+    final checked = items.where((item) => item.purchased).toList();
+    if (checked.isEmpty) return false;
+    for (final item in checked) {
+      final map = item.custom ? _custom : _generated;
+      map[item.id] = item.withPurchased(false);
+    }
+    _changed();
+    return true;
+  }
+
+  bool clearList() {
+    _editable();
+    if (items.isEmpty) return false;
+    _generated.clear();
+    _custom.clear();
+    _contributions.clear();
+    sourceId = null;
+    sourceName = null;
+    // Keep templates, history, ID sequence and prior intentional tombstones.
+    // Cleared visible entries can be generated again only by explicit action.
+    _changed();
+    return true;
+  }
+
   GroceryUpdate preview(
     GroceryPlanSnapshot snapshot, {
     bool individual = false,
@@ -363,9 +729,18 @@ class GroceryListController extends ChangeNotifier {
     final contributions = Map<String, List<GroceryItem>>.from(_contributions);
     contributions[individual ? snapshot.sourceId : 'active-plan'] =
         snapshot.ingredients;
-    final suggestions = aggregateGroceryIngredients(
+    final aggregated = aggregateGroceryIngredients(
       contributions.values.expand((v) => v),
     );
+    final suggestions = [
+      for (final item in aggregated)
+        // Existing legacy rows retain their original purchase representation.
+        // Loading/opening never migrates a user's chosen quantities.
+        if (_generated[item.id] case final old? when !old.shoppingDefault)
+          item
+        else
+          _shoppingSuggestion(item),
+    ];
     final next = {for (final i in suggestions) i.id: i};
     String signature(GroceryItem i) =>
         '${i.amount?.micros}|${i.amount?.unit.name}|${i.name}|${i.category.name}';
@@ -393,8 +768,18 @@ class GroceryListController extends ChangeNotifier {
     );
   }
 
+  GroceryItem _shoppingSuggestion(GroceryItem item) {
+    final amount = item.amount;
+    if (amount == null) return item;
+    final purchase = suggestedGroceryPurchase(item.ingredientId, amount);
+    return purchase == null
+        ? item
+        : item.copyWith(amount: purchase, shoppingDefault: true);
+  }
+
   void apply(GroceryUpdate update, {bool individual = false}) {
     _editable();
+    final previous = items.map((i) => i.id).toSet();
     _contributions
       ..clear()
       ..addAll(update.contributions);
@@ -403,11 +788,18 @@ class GroceryListController extends ChangeNotifier {
       final old = _generated[suggestion.id];
       next[suggestion.id] = old?.overridden == true
           ? old!.copyWith(sourceRefs: suggestion.sourceRefs)
-          : suggestion.copyWith(purchased: old?.purchased ?? false);
+          : suggestion.copyWith(
+              purchased: old?.purchased ?? false,
+              libraryId: old?.libraryId,
+            );
     }
     _generated
       ..clear()
       ..addAll(next);
+    for (final item in items.where((i) => !previous.contains(i.id))) {
+      final saved = _savePersonal(item);
+      _generated[item.id] = item.copyWith(libraryId: saved.id);
+    }
     // Tombstones intentionally survive plan switches and absent ingredients.
     if (!individual) {
       sourceId = update.sourceId;
@@ -426,11 +818,18 @@ class GroceryListController extends ChangeNotifier {
       final old = _generated[i.id];
       next[i.id] = old?.overridden == true
           ? old!
-          : i.withPurchased(old?.purchased ?? false);
+          : i.copyWith(
+              purchased: old?.purchased ?? false,
+              libraryId: old?.libraryId,
+            );
     }
     _generated
       ..clear()
       ..addAll(next);
+    for (final item in items.where((i) => !i.custom)) {
+      final saved = _savePersonal(item);
+      _generated[item.id] = item.copyWith(libraryId: saved.id);
+    }
     _save();
     if (notify) _notify();
   }

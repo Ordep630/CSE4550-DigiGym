@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../data/grocery_catalog.dart';
 import '../models/grocery_item.dart';
 import '../models/meal.dart';
 import '../models/session.dart';
@@ -12,15 +13,20 @@ import '../models/user_profile.dart';
 import '../services/grocery_list_controller.dart';
 import '../services/nutrition_controller.dart';
 import '../widgets/grocery_plan_actions.dart';
+import '../widgets/grocery_list_options.dart';
 import '../widgets/digigym_atmospheric_background.dart';
 import 'add_groceries_screen.dart';
 import 'grocery_item_editor.dart';
+import 'grocery_library_view.dart';
+import 'saved_grocery_lists_screen.dart';
 import '../theme/digigym_dashboard_theme.dart';
 import '../theme/digigym_screen_theme.dart';
 import '../widgets/dashboard_glass_card.dart';
 import '../widgets/grocery_shopping_card.dart';
 import '../widgets/workout_app_bar.dart';
 import '../widgets/duo_layout.dart';
+
+enum _GrocerySection { list, library, savedLists }
 
 class GroceryScreen extends StatefulWidget {
   final GroceryListController? controller;
@@ -37,6 +43,8 @@ class _GroceryScreenState extends State<GroceryScreen> {
   final _catalogSession = GroceryCatalogSession();
   bool _catalogOpen = false, _catalogSyncScheduled = false;
   Route<GroceryItem>? _catalogRoute;
+  Route<void>? _savedListsRoute;
+  _GrocerySection _section = _GrocerySection.list;
   bool get _duo =>
       Theme.of(context).platform == TargetPlatform.iOS &&
       DuoLayout.poseOf(context) != null &&
@@ -60,8 +68,41 @@ class _GroceryScreenState extends State<GroceryScreen> {
     _catalogSyncScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _catalogSyncScheduled = false;
-      if (!mounted || !_catalogOpen) return;
+      if (!mounted) return;
       final navigator = Navigator.of(context);
+      if (_savedListsRoute != null &&
+          (_inlineCatalog || _section != _GrocerySection.savedLists)) {
+        final route = _savedListsRoute!;
+        _savedListsRoute = null;
+        navigator.removeRoute(route);
+      }
+      if (_section == _GrocerySection.savedLists &&
+          !_inlineCatalog &&
+          _savedListsRoute == null) {
+        final route = MaterialPageRoute<void>(
+          settings: const RouteSettings(name: '/groceries/saved-lists'),
+          builder: (_) => DuoSafeRoute(
+            child: Theme(
+              data: DigiGymScreenTheme.route(context),
+              child: DigiGymAtmosphericBackground(
+                child: SavedGroceryListsScreen(
+                  controller: _controller(),
+                  onLoaded: () => _selectSection(_GrocerySection.list),
+                ),
+              ),
+            ),
+          ),
+        );
+        _savedListsRoute = route;
+        unawaited(
+          navigator.push(route).then((_) {
+            if (!mounted || _savedListsRoute != route) return;
+            _savedListsRoute = null;
+            _selectSection(_GrocerySection.list);
+          }),
+        );
+      }
+      if (!_catalogOpen) return;
       if (_inlineCatalog) {
         final route = _catalogRoute;
         if (route != null) {
@@ -107,6 +148,11 @@ class _GroceryScreenState extends State<GroceryScreen> {
     setState(() => _catalogOpen = false);
   }
 
+  void _selectSection(_GrocerySection section) {
+    setState(() => _section = section);
+    _scheduleCatalogPresentation();
+  }
+
   @override
   void dispose() {
     _snackBarTimer?.cancel();
@@ -142,6 +188,9 @@ class _GroceryScreenState extends State<GroceryScreen> {
         _catalogSession.category = null;
         _catalogSession.scrollOffset = 0;
         _catalogSession.notice = null;
+        _catalogSession.target = _section == _GrocerySection.library
+            ? GroceryCatalogTarget.personal
+            : GroceryCatalogTarget.shopping;
         setState(() => _catalogOpen = true);
       }
       _scheduleCatalogPresentation();
@@ -320,6 +369,10 @@ class _GroceryScreenState extends State<GroceryScreen> {
               return _CurrentShoppingWorkspace(
                 key: ValueKey(controller.accountKey),
                 duo: _duo,
+                section: _section,
+                onSection: _selectSection,
+                controller: controller,
+                catalogSession: _catalogSession,
                 catalog: _catalogOpen && _inlineCatalog && _catalogRoute == null
                     ? AddGroceriesScreen(
                         key: const ValueKey('grocery-inline-catalog'),
@@ -504,22 +557,30 @@ enum _PurchaseFilter {
 
 class _CurrentShoppingWorkspace extends StatefulWidget {
   final bool duo;
+  final GroceryListController controller;
   final Widget? catalog;
+  final GroceryCatalogSession catalogSession;
   final List<GroceryItem> items;
   final int purchased;
   final Widget sourceActions;
   final Future<GroceryItem?> Function() addItem;
   final Widget Function(GroceryItem) itemRow;
+  final _GrocerySection section;
+  final ValueChanged<_GrocerySection> onSection;
 
   const _CurrentShoppingWorkspace({
     super.key,
     this.duo = false,
+    required this.controller,
+    required this.catalogSession,
     this.catalog,
     required this.items,
     required this.purchased,
     required this.sourceActions,
     required this.addItem,
     required this.itemRow,
+    required this.section,
+    required this.onSection,
   });
 
   @override
@@ -527,9 +588,45 @@ class _CurrentShoppingWorkspace extends StatefulWidget {
       _CurrentShoppingWorkspaceState();
 }
 
-class _CurrentShoppingWorkspaceState extends State<_CurrentShoppingWorkspace> {
+class _CurrentShoppingWorkspaceState extends State<_CurrentShoppingWorkspace>
+    with SingleTickerProviderStateMixin {
   GroceryCategory? _category;
+  GroceryCategory? _personalCategory;
   _PurchaseFilter _filter = _PurchaseFilter.all;
+  static const _compactSections = [
+    _GrocerySection.list,
+    _GrocerySection.library,
+  ];
+  bool _syncingTabs = false;
+  late final TabController _tabs =
+      TabController(
+        length: _compactSections.length,
+        vsync: this,
+        initialIndex: _compactSections.indexOf(widget.section).clamp(0, 1),
+      )..addListener(() {
+        if (!_syncingTabs &&
+            widget.section != _GrocerySection.savedLists &&
+            _compactSections[_tabs.index] != widget.section) {
+          widget.onSection(_compactSections[_tabs.index]);
+        }
+      });
+
+  @override
+  void didUpdateWidget(_CurrentShoppingWorkspace oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.section != widget.section &&
+        _compactSections.contains(widget.section)) {
+      _syncingTabs = true;
+      _tabs.index = _compactSections.indexOf(widget.section);
+      _syncingTabs = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    _tabs.dispose();
+    super.dispose();
+  }
 
   Future<void> _addItem() async {
     final item = await widget.addItem();
@@ -576,12 +673,25 @@ class _CurrentShoppingWorkspaceState extends State<_CurrentShoppingWorkspace> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: widget.catalogSession,
+    builder: (context, _) => _workspace(context),
+  );
+
+  Widget _workspace(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final accent = theme.brightness == Brightness.dark
         ? DigiGymDarkColors.loginGreen
         : colors.primary;
+    final browsing =
+        widget.duo &&
+        widget.catalog != null &&
+        DuoLayout.hasExpandedLandscape(context);
+    final catalogCategories = <GroceryCategory>{
+      ...groceryCatalog.map((entry) => entry.category),
+      ...widget.controller.personalLibrary.map((entry) => entry.category),
+    };
     final groups = <GroceryCategory, List<GroceryItem>>{
       for (final category in GroceryCategory.values)
         if (category == _category ||
@@ -597,7 +707,7 @@ class _CurrentShoppingWorkspaceState extends State<_CurrentShoppingWorkspace> {
           entry.key: entry.value.where(_filter.includes).toList(),
     };
     final emptyText = widget.items.isEmpty
-        ? 'Your grocery list is empty. Add an item, or review your meal preferences.'
+        ? '0 items\nYour shopping list is empty. Use Add Item to add groceries.'
         : _filter == _PurchaseFilter.purchased
         ? 'No purchased items${_category == null ? ' yet' : ' in ${_category!.label}'}.'
         : _filter == _PurchaseFilter.toBuy
@@ -657,18 +767,20 @@ class _CurrentShoppingWorkspaceState extends State<_CurrentShoppingWorkspace> {
     final categoryMenu = Semantics(
       key: const ValueKey('grocery-category-filter-state'),
       selected: _category != null,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(12),
-          color: _category == null
-              ? colors.onSurface.withValues(alpha: .035)
-              : accent.withValues(alpha: .13),
-          border: Border.all(
-            color: _category == null
-                ? colors.onSurface.withValues(alpha: .12)
-                : accent.withValues(alpha: .45),
-          ),
-        ),
+      child: Container(
+        decoration: widget.duo
+            ? null
+            : BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                color: _category == null
+                    ? colors.onSurface.withValues(alpha: .035)
+                    : accent.withValues(alpha: .13),
+                border: Border.all(
+                  color: _category == null
+                      ? colors.onSurface.withValues(alpha: .12)
+                      : accent.withValues(alpha: .45),
+                ),
+              ),
         child: SizedBox.square(
           dimension: 48,
           child: PopupMenuButton<String>(
@@ -704,40 +816,10 @@ class _CurrentShoppingWorkspaceState extends State<_CurrentShoppingWorkspace> {
       sessionNotice: _sessionNotice,
       sourceActions: widget.sourceActions,
       duoAdd: widget.duo,
-      showAdd: !DuoLayout.isOuterDisplay(context),
+      showAdd: widget.duo ? !browsing : !DuoLayout.isOuterDisplay(context),
       compactAdd: DuoLayout.hasExpandedLandscape(context),
     );
-    final children = <Widget>[
-      summary,
-      const SizedBox(height: 12),
-      Row(
-        children: [
-          Expanded(child: statusFilters),
-          const SizedBox(width: 8),
-          categoryMenu,
-          if (!widget.duo && DuoLayout.isOuterDisplay(context)) ...[
-            const SizedBox(width: 6),
-            SizedBox.square(
-              dimension: 48,
-              child: IconButton.filled(
-                key: const ValueKey('grocery-add'),
-                tooltip: 'Add Item',
-                style: IconButton.styleFrom(
-                  backgroundColor: accent,
-                  foregroundColor: theme.brightness == Brightness.dark
-                      ? Colors.black
-                      : Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                onPressed: _addItem,
-                icon: const Icon(Icons.add),
-              ),
-            ),
-          ],
-        ],
-      ),
+    final itemCards = <Widget>[
       if (shown.isEmpty) ...[
         const SizedBox(height: 12),
         DashboardGlassCard(
@@ -765,6 +847,47 @@ class _CurrentShoppingWorkspaceState extends State<_CurrentShoppingWorkspace> {
         ),
       ],
     ];
+    final children = <Widget>[
+      summary,
+      if (widget.duo) widget.sourceActions,
+      const SizedBox(height: 12),
+      Row(
+        children: [
+          Expanded(child: statusFilters),
+          const SizedBox(width: 8),
+          categoryMenu,
+          if (widget.duo) ...[
+            const SizedBox(width: 4),
+            GroceryListOptions(
+              controller: widget.controller,
+              onSavedLists: () => widget.onSection(_GrocerySection.savedLists),
+            ),
+          ],
+          if (!widget.duo && DuoLayout.isOuterDisplay(context)) ...[
+            const SizedBox(width: 6),
+            SizedBox.square(
+              dimension: 48,
+              child: IconButton.filled(
+                key: const ValueKey('grocery-add'),
+                tooltip: 'Add Item',
+                style: IconButton.styleFrom(
+                  backgroundColor: accent,
+                  foregroundColor: theme.brightness == Brightness.dark
+                      ? Colors.black
+                      : Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                onPressed: _addItem,
+                icon: const Icon(Icons.add),
+              ),
+            ),
+          ],
+        ],
+      ),
+      ...itemCards,
+    ];
     return LayoutBuilder(
       builder: (context, constraints) {
         final columns = DuoLayout.columns(
@@ -776,7 +899,7 @@ class _CurrentShoppingWorkspaceState extends State<_CurrentShoppingWorkspace> {
           allowLargeText: widget.duo,
         );
         if (columns == null) {
-          return ListView(
+          final list = ListView(
             key: const PageStorageKey('android-shopping-list'),
             padding: EdgeInsets.fromLTRB(
               20,
@@ -785,6 +908,39 @@ class _CurrentShoppingWorkspaceState extends State<_CurrentShoppingWorkspace> {
               20 + MediaQuery.paddingOf(context).bottom,
             ),
             children: children,
+          );
+          if (!widget.duo) return list;
+          return Column(
+            children: [
+              DuoLayout.safePanel(
+                context,
+                TabBar(
+                  key: const ValueKey('groceries-tabs'),
+                  controller: _tabs,
+                  labelPadding: const EdgeInsets.symmetric(horizontal: 6),
+                  isScrollable: MediaQuery.textScalerOf(context).scale(14) > 21,
+                  tabAlignment: MediaQuery.textScalerOf(context).scale(14) > 21
+                      ? TabAlignment.start
+                      : TabAlignment.fill,
+                  tabs: [
+                    for (final section in _compactSections)
+                      Tab(
+                        key: ValueKey('grocery-tab-${section.name}'),
+                        height: MediaQuery.textScalerOf(context).scale(16) + 28,
+                        text: section == _GrocerySection.list
+                            ? 'My List'
+                            : 'My Groceries',
+                      ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: TabBarView(
+                  controller: _tabs,
+                  children: [list, _libraryView()],
+                ),
+              ),
+            ],
           );
         }
         return Padding(
@@ -802,46 +958,126 @@ class _CurrentShoppingWorkspaceState extends State<_CurrentShoppingWorkspace> {
               children: [
                 summary,
                 const SizedBox(height: 12),
-                if (DuoLayout.poseOf(context) == DuoPose.expandedLandscape)
-                  for (final entry in <MapEntry<GroceryCategory?, int>>[
-                    MapEntry(null, widget.items.length),
-                    for (final group in groups.entries)
-                      MapEntry(group.key, group.value.length),
+                if (widget.duo) widget.sourceActions,
+                if (browsing)
+                  for (final category in <GroceryCategory?>[
+                    null,
+                    ...GroceryCategory.values.where(catalogCategories.contains),
                   ])
                     Padding(
                       padding: const EdgeInsets.only(bottom: 6),
                       child: ListTile(
                         key: ValueKey(
-                          'grocery-sidebar-${entry.key?.name ?? 'all'}',
+                          'grocery-catalog-sidebar-${category?.name ?? 'all'}',
                         ),
                         minTileHeight: 44,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        selected: _category == entry.key,
+                        selected: widget.catalogSession.category == category,
                         selectedTileColor: accent.withValues(alpha: .1),
                         selectedColor: accent,
-                        title: Text(entry.key?.label ?? 'All Items'),
-                        trailing: Text('${entry.value}'),
-                        onTap: () => setState(() => _category = entry.key),
+                        title: Text(category?.label ?? 'All Categories'),
+                        onTap: () =>
+                            widget.catalogSession.selectCategory(category),
                       ),
                     )
-                else
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          _category?.label ?? 'All Items',
-                          style: theme.textTheme.titleMedium,
+                else ...[
+                  if (widget.duo)
+                    for (final section in _GrocerySection.values)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: ListTile(
+                          key: ValueKey('grocery-section-${section.name}'),
+                          minTileHeight: 44,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          selected: widget.section == section,
+                          selectedTileColor: accent.withValues(alpha: .1),
+                          selectedColor: accent,
+                          title: Text(switch (section) {
+                            _GrocerySection.list => 'My List',
+                            _GrocerySection.library => 'My Groceries',
+                            _GrocerySection.savedLists => 'Saved Lists',
+                          }),
+                          onTap: () => widget.onSection(section),
                         ),
                       ),
-                      categoryMenu,
-                    ],
-                  ),
+                  if (widget.duo && widget.section == _GrocerySection.library)
+                    for (final category in <GroceryCategory?>[
+                      null,
+                      ...GroceryCategory.values.where(
+                        (c) => widget.controller.personalLibrary.any(
+                          (i) => i.category == c,
+                        ),
+                      ),
+                    ])
+                      ListTile(
+                        key: ValueKey(
+                          'personal-sidebar-${category?.name ?? 'all'}',
+                        ),
+                        minTileHeight: 44,
+                        selected: _personalCategory == category,
+                        selectedTileColor: accent.withValues(alpha: .1),
+                        selectedColor: accent,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        title: Text(category?.label ?? 'All Categories'),
+                        onTap: () =>
+                            setState(() => _personalCategory = category),
+                      )
+                  else if ((!widget.duo ||
+                          widget.section == _GrocerySection.list) &&
+                      DuoLayout.poseOf(context) == DuoPose.expandedLandscape)
+                    for (final entry in <MapEntry<GroceryCategory?, int>>[
+                      MapEntry(null, widget.items.length),
+                      for (final group in groups.entries)
+                        MapEntry(group.key, group.value.length),
+                    ])
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: ListTile(
+                          key: ValueKey(
+                            'grocery-sidebar-${entry.key?.name ?? 'all'}',
+                          ),
+                          minTileHeight: 44,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          selected: _category == entry.key,
+                          selectedTileColor: accent.withValues(alpha: .1),
+                          selectedColor: accent,
+                          title: Text(entry.key?.label ?? 'All Items'),
+                          trailing: Text('${entry.value}'),
+                          onTap: () => setState(() => _category = entry.key),
+                        ),
+                      )
+                  else if (!widget.duo ||
+                      widget.section == _GrocerySection.list)
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _category?.label ?? 'All Items',
+                            style: theme.textTheme.titleMedium,
+                          ),
+                        ),
+                        categoryMenu,
+                      ],
+                    ),
+                ],
               ],
             ),
             second: IndexedStack(
-              index: widget.catalog == null ? 0 : 1,
+              index: widget.catalog != null
+                  ? 3
+                  : switch (widget.section) {
+                      _GrocerySection.list => 0,
+                      _GrocerySection.library => 1,
+                      _GrocerySection.savedLists => 2,
+                    },
               children: [
                 ListView(
                   primary: false,
@@ -851,16 +1087,34 @@ class _CurrentShoppingWorkspaceState extends State<_CurrentShoppingWorkspace> {
                     bottom: 20 + MediaQuery.paddingOf(context).bottom,
                   ),
                   children: [
-                    Text(
-                      'Shopping List',
-                      style: theme.textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Shopping List',
+                            style: theme.textTheme.titleLarge?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        if (widget.duo)
+                          GroceryListOptions(
+                            controller: widget.controller,
+                            onSavedLists: () =>
+                                widget.onSection(_GrocerySection.savedLists),
+                          ),
+                      ],
                     ),
                     const SizedBox(height: 12),
                     statusFilters,
-                    ...children.skip(3),
+                    ...itemCards,
                   ],
+                ),
+                _libraryView(embedded: true),
+                SavedGroceryListsScreen(
+                  controller: widget.controller,
+                  embedded: true,
+                  onLoaded: () => widget.onSection(_GrocerySection.list),
                 ),
                 widget.catalog ?? const SizedBox.shrink(),
               ],
@@ -870,6 +1124,17 @@ class _CurrentShoppingWorkspaceState extends State<_CurrentShoppingWorkspace> {
       },
     );
   }
+
+  Widget _libraryView({bool embedded = false}) => GroceryLibraryView(
+    controller: widget.controller,
+    category: _personalCategory,
+    onCategory: (category) => setState(() => _personalCategory = category),
+    embedded: embedded,
+    onAdd: () {
+      widget.onSection(_GrocerySection.library);
+      _addItem();
+    },
+  );
 }
 
 class _DuoShoppingWorkspace extends StatefulWidget {

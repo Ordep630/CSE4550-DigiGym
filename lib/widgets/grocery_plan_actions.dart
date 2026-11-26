@@ -450,12 +450,6 @@ class _IngredientSourceActionsState extends State<_IngredientSourceActions> {
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
-    final source = c.visibleSourceName;
-    final label = source == null
-        ? 'Your Shopping List'
-        : c.sourceId == 'recommended' && source == c.sourceName
-        ? 'Suggested from recommended meals'
-        : 'From: $source';
     final snapshot = _snapshot;
     final useful =
         snapshot != null &&
@@ -465,11 +459,6 @@ class _IngredientSourceActionsState extends State<_IngredientSourceActions> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          label,
-          key: const ValueKey('grocery-source-label'),
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
         if (useful)
           TextButton.icon(
             key: const ValueKey('grocery-generate'),
