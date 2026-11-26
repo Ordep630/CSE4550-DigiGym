@@ -10,16 +10,17 @@ import '../services/workout_session_controller.dart';
 import '../services/workout_start_preference.dart';
 import '../theme/digigym_dashboard_theme.dart';
 import '../theme/digigym_workout_theme.dart';
+import '../widgets/level_up_recommendation_card.dart';
 import '../widgets/workout_calorie_tracker.dart';
 import '../widgets/workout_overview.dart';
 import '../widgets/workout_week_view.dart';
-import '../widgets/workout_exercise_list.dart';
+import '../widgets/exercise_tutorial_list.dart';
 import '../widgets/workout_glass_card.dart';
 import '../widgets/workout_app_bar.dart';
 import 'workout_exercises_screen.dart';
 import 'workout_history_screen.dart';
 
-enum WorkoutView { myPlan, exercises, moreWorkouts }
+enum WorkoutView { myPlan, tutorials, moreWorkouts }
 
 class WorkoutsScreen extends StatefulWidget {
   final UserProfile user;
@@ -30,6 +31,12 @@ class WorkoutsScreen extends StatefulWidget {
   final DateTime Function()? clock;
   final bool focusSchedule;
   final VoidCallback? onScheduleShown;
+
+  /// Called with the saved profile when the level-up recommendation is accepted.
+  final ValueChanged<UserProfile>? onUpdateProfile;
+
+  /// Counts completed recommended workouts; null hides the level-up card.
+  final LevelProgressController? levelProgress;
   const WorkoutsScreen({
     super.key,
     required this.user,
@@ -40,6 +47,8 @@ class WorkoutsScreen extends StatefulWidget {
     this.clock,
     this.focusSchedule = false,
     this.onScheduleShown,
+    this.onUpdateProfile,
+    this.levelProgress,
   });
   @override
   State<WorkoutsScreen> createState() => _WorkoutsScreenState();
@@ -249,6 +258,13 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
                   WorkoutView.myPlan => Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      if (widget.levelProgress != null)
+                        LevelUpRecommendationCard(
+                          user: widget.user,
+                          api: widget.api,
+                          controller: widget.levelProgress!,
+                          onUpdateProfile: widget.onUpdateProfile,
+                        ),
                       if (_hasWorkoutAccount && widget.session != null) ...[
                         WorkoutCalorieTracker(
                           history: widget.session!.history,
@@ -270,27 +286,6 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
                         controller: _schedule,
                         clock: widget.clock,
                       ),
-                      if (plan.exercises.isNotEmpty) ...[
-                        const SizedBox(height: 20),
-                        Row(
-                          children: [
-                            Expanded(child: heading('Exercise preview')),
-                            Icon(
-                              Icons.fitness_center_outlined,
-                              size: 20,
-                              color: theme.colorScheme.primary,
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        WorkoutExerciseList(plan: plan, limit: 3),
-                        OutlinedButton.icon(
-                          key: const ValueKey('workout-preview-all'),
-                          onPressed: () => _openExercises(plan),
-                          icon: const Icon(Icons.arrow_forward, size: 18),
-                          label: const Text('View all exercises'),
-                        ),
-                      ],
                       const SizedBox(height: 12),
                       Text(
                         'Estimates include a 2-minute warm-up, 1-minute cool-down, set rests and transitions. Your pace may vary.',
@@ -301,24 +296,18 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
                       ),
                     ],
                   ),
-                  WorkoutView.exercises =>
-                    plan.exercises.isEmpty
-                        ? noTime()
-                        : Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              heading(plan.title),
-                              const SizedBox(height: 10),
-                              Text(
-                                '${plan.exercises.length} exercises · Estimated ${plan.durationMinutes} min',
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                              const SizedBox(height: 16),
-                              WorkoutExerciseList(plan: plan),
-                            ],
-                          ),
+                  WorkoutView.tutorials => Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      heading('Exercise tutorials'),
+                      const SizedBox(height: 8),
+                      const Text(
+                        'Tap an exercise to see how to perform it.',
+                      ),
+                      const SizedBox(height: 16),
+                      const ExerciseTutorialList(),
+                    ],
+                  ),
                   WorkoutView.moreWorkouts => Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -425,7 +414,7 @@ class _WorkoutSegments extends StatelessWidget {
             children: [
               for (final entry in const {
                 WorkoutView.myPlan: 'My Plan',
-                WorkoutView.exercises: 'Exercises',
+                WorkoutView.tutorials: 'Exercise Tutorials',
                 WorkoutView.moreWorkouts: 'More Workouts',
               }.entries)
                 Expanded(

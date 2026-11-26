@@ -129,7 +129,7 @@ Future<void> showWorkoutVisualState(WidgetTester tester, String state) async {
       break;
     case 'exercises':
     case 'expanded':
-      await actions.activate(tester, 'workout-view-exercises');
+      await actions.activate(tester, 'workout-view-tutorials');
       if (state == 'expanded') {
         await tester.tap(find.byType(ExpansionTile).first);
         await tester.pumpAndSettle();
@@ -201,7 +201,7 @@ void main() {
                 for (final key in [
                   'workout-featured',
                   'workout-view-myPlan',
-                  'workout-view-exercises',
+                  'workout-view-tutorials',
                   'workout-view-moreWorkouts',
                   'workout-walkthrough-step',
                 ])

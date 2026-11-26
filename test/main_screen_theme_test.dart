@@ -1,7 +1,7 @@
 import 'dart:ui' as ui;
 
+import 'package:digigym/models/exercise_tutorials.dart';
 import 'package:digigym/models/user_profile.dart';
-import 'package:digigym/models/workout_plan.dart';
 import 'package:digigym/screens/grocery_screen.dart';
 import 'package:digigym/widgets/dashboard_number.dart';
 import 'package:digigym/screens/edit_profile_screen.dart';
@@ -259,11 +259,14 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       await tester.pumpWidget(host());
       await selectTab(tester, 'Workout');
+      // My Plan no longer lists exercise cards; the tutorials tab does.
+      await tester.tap(find.byKey(const ValueKey('workout-view-tutorials')));
+      await tester.pumpAndSettle();
       final navigation = tester.getRect(
         find.byType(FloatingBottomNavigationBar),
       );
       final scroll = tester.state<ScrollableState>(find.byType(Scrollable));
-      final goal = find.byKey(const PageStorageKey('exercise-2'));
+      final goal = find.byKey(const PageStorageKey('exercise-tutorial-tile-2'));
       await tester.scrollUntilVisible(goal, 150);
       await tester.pumpAndSettle();
       final card = tester.getRect(goal);
@@ -351,9 +354,12 @@ void main() {
 
       await tester.pumpWidget(scene(navigation: false, workout: true));
       await tester.pumpAndSettle();
+      // My Plan no longer lists exercise cards; the tutorials tab does.
+      await tester.tap(find.byKey(const ValueKey('workout-view-tutorials')));
+      await tester.pumpAndSettle();
       final pill = tester.getRect(find.byType(BackdropFilter));
       final scroll = tester.state<ScrollableState>(find.byType(Scrollable));
-      final card = find.byKey(const PageStorageKey('exercise-2'));
+      final card = find.byKey(const PageStorageKey('exercise-tutorial-tile-2'));
       await tester.scrollUntilVisible(card, 100);
       await tester.pumpAndSettle();
       scroll.position.jumpTo(
@@ -436,18 +442,17 @@ void main() {
         tester.widget<Text>(find.text('Intermediate Plan')).style?.color,
         DigiGymFitnessLevelColors.intermediate,
       );
-      final firstExercise = WorkoutPlan.forUser(profile()).exercises.first;
+      final firstExercise = exerciseTutorials.first;
       await tester.ensureVisible(
-        find.byKey(const ValueKey('workout-view-exercises')),
+        find.byKey(const ValueKey('workout-view-tutorials')),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('workout-view-exercises')));
+      await tester.tap(find.byKey(const ValueKey('workout-view-tutorials')));
       await tester.pumpAndSettle();
       expect(find.text(firstExercise.description), findsNothing);
       await tester.tap(find.text(firstExercise.name));
       await tester.pumpAndSettle();
       expect(find.text(firstExercise.description), findsOneWidget);
-      expect(find.text(firstExercise.sets), findsWidgets);
       await tester.tap(find.text(firstExercise.name));
       await tester.pumpAndSettle();
       expect(find.text(firstExercise.description), findsNothing);

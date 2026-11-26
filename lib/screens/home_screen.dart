@@ -6,6 +6,7 @@ import 'package:serverpod_auth_idp_flutter/serverpod_auth_idp_flutter.dart'
     show KeyValueStorage;
 
 import '../models/user_profile.dart';
+import '../models/workout_plan.dart';
 import '../models/workout_record_details.dart';
 import '../theme/digigym_dashboard_theme.dart';
 import '../theme/digigym_screen_theme.dart';
@@ -20,6 +21,7 @@ import '../services/workout_session_controller.dart';
 import '../services/workout_start_preference.dart';
 import '../services/workout_scheduling.dart';
 import '../models/workout_schedule_day.dart';
+import '../widgets/level_up_recommendation_card.dart';
 import '../widgets/workout_schedule_details.dart';
 import '../widgets/workout_streak_dialog.dart';
 import 'dashboard_screen.dart';
@@ -40,6 +42,7 @@ class HomeScreen extends StatefulWidget {
   final WorkoutScheduleController? workoutSchedule;
   final KeyValueStorage? workoutSessionStorage;
   final KeyValueStorage? workoutPreferenceStorage;
+  final KeyValueStorage? levelProgressStorage;
   final Duration Function()? workoutMonotonicNow;
 
   const HomeScreen({
@@ -53,6 +56,7 @@ class HomeScreen extends StatefulWidget {
     this.workoutSchedule,
     this.workoutSessionStorage,
     this.workoutPreferenceStorage,
+    this.levelProgressStorage,
     this.workoutMonotonicNow,
   });
 
@@ -65,6 +69,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   GroceryListController? _groceries;
   late WorkoutScheduleController _schedule;
   WorkoutSessionController? _workoutSession;
+  LevelProgressController? _levelProgress;
   WorkoutStartPreference? _workoutStartPreference;
   bool _ownsSchedule = false;
   bool _focusSchedule = false;
@@ -190,18 +195,34 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _invalidateStreakPopup();
     _workoutSession?.dispose();
     _workoutSession = null;
+    _levelProgress?.dispose();
+    _levelProgress = null;
     final account = _streakAccount;
     if (account == null || widget.api.authenticatedAccountId != account) return;
+    final levelProgress = LevelProgressController(
+      accountKey: account,
+      storage: widget.levelProgressStorage,
+    );
+    _levelProgress = levelProgress;
+    unawaited(levelProgress.initialize(widget.user.fitnessLevel));
     final session = WorkoutSessionController(
       accountId: account,
       api: widget.api,
       storage: widget.workoutSessionStorage,
       monotonicNow: widget.workoutMonotonicNow,
       onStreakUpdated: () => unawaited(_loadStreak(afterCompletion: true)),
+      onWorkoutConfirmed: _countRecommendedWorkout,
     );
     _workoutSession = session;
     unawaited(session.initialize());
     unawaited(_fetchWorkoutHistory(session).catchError((Object _) {}));
+  }
+
+  /// Only the plan shown as "Recommended Workout" counts toward a level up;
+  /// the counter itself ignores a second completion on the same day.
+  void _countRecommendedWorkout(String workoutName, DateTime completedAt) {
+    if (workoutName != WorkoutPlan.forUser(widget.user).title) return;
+    unawaited(_levelProgress?.recordCompletion(completedAt));
   }
 
   Future<void> _fetchWorkoutHistory(WorkoutSessionController session) {
@@ -287,6 +308,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _streakUnavailable = false;
       unawaited(_loadStreak());
     }
+    if (!workoutSessionChanged &&
+        oldWidget.user.fitnessLevel != widget.user.fitnessLevel) {
+      // The level was changed in preferences: start a new count for it.
+      unawaited(_levelProgress?.syncLevel(widget.user.fitnessLevel));
+    }
     if (workoutSessionChanged ||
         oldWidget.workoutPreferenceStorage != widget.workoutPreferenceStorage) {
       _bindWorkoutStartPreference();
@@ -322,6 +348,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _invalidateStreakPopup();
     _groceries?.dispose();
     _workoutSession?.dispose();
+    _levelProgress?.dispose();
     _schedule.removeListener(_scheduleChanged);
     if (_ownsSchedule) _schedule.dispose();
     super.dispose();
@@ -382,6 +409,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         clock: widget.clock,
         focusSchedule: _focusSchedule,
         onScheduleShown: () => _focusSchedule = false,
+        onUpdateProfile: widget.onUpdateProfile,
+        levelProgress: _levelProgress,
       ),
       MealPage(user: widget.user, recommendations: meals),
       GroceryScreen(controller: _groceries),

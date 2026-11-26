@@ -8,7 +8,6 @@ import 'package:digigym/utils/workout_calories.dart';
 import 'package:digigym/widgets/workout_calorie_tracker.dart';
 import 'package:digigym_backend_client/digigym_backend_client.dart'
     show CompletedWorkout, UuidValue;
-import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

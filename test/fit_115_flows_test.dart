@@ -219,6 +219,11 @@ void main() {
       expect(api.recordedDays, [completionTime, completionTime]);
       expect(find.text('Workout saved'), findsOneWidget);
       expect(find.text('Retry streak update'), findsNothing);
+
+      // The saved banner dismisses itself after 5 seconds.
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+      expect(find.text('Workout saved'), findsNothing);
     },
   );
 

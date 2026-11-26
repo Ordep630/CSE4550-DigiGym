@@ -22,6 +22,13 @@ class WorkoutSessionController extends ChangeNotifier {
   final KeyValueStorage _storage;
   final Duration Function() _monotonicNow;
   final VoidCallback? onStreakUpdated;
+
+  /// Called once when the server confirms a completed workout was saved.
+  final void Function(String workoutName, DateTime completedAt)?
+  onWorkoutConfirmed;
+
+  /// How long the "Workout saved" banner stays before it dismisses itself.
+  final Duration savedBannerDuration;
   final ValueNotifier<List<CompletedWorkout>> _history = ValueNotifier(
     const [],
   );
@@ -33,6 +40,8 @@ class WorkoutSessionController extends ChangeNotifier {
     KeyValueStorage? storage,
     Duration Function()? monotonicNow,
     this.onStreakUpdated,
+    this.onWorkoutConfirmed,
+    this.savedBannerDuration = const Duration(seconds: 5),
   }) : _storage = storage ?? FlutterSecureKeyValueStorage(null),
        _monotonicNow = monotonicNow ?? _stopwatchClock();
 
@@ -53,6 +62,7 @@ class WorkoutSessionController extends ChangeNotifier {
   Future<void>? _initialization;
   Future<void> _writes = Future.value();
   Timer? _ticker;
+  Timer? _savedDismissTimer;
   int _historyRevision = 0;
 
   String? _id;
@@ -199,7 +209,25 @@ class WorkoutSessionController extends ChangeNotifier {
     if (!_closed) notifyListeners();
   }
 
+  /// Dismisses the "Workout saved" banner after [savedBannerDuration]. A
+  /// banner that still needs action (the streak retry) is left in place.
+  void _scheduleSavedDismiss() {
+    _savedDismissTimer?.cancel();
+    _savedDismissTimer = null;
+    if (_closed || _phase != WorkoutSessionPhase.saved || _streakPending) {
+      return;
+    }
+    _savedDismissTimer = Timer(savedBannerDuration, () {
+      _savedDismissTimer = null;
+      if (_phase == WorkoutSessionPhase.saved && !_streakPending && !_busy) {
+        unawaited(discard());
+      }
+    });
+  }
+
   void _prepare(WorkoutPlan plan, {required bool timed}) {
+    _savedDismissTimer?.cancel();
+    _savedDismissTimer = null;
     final random = Random.secure();
     _id = List.generate(
       16,
@@ -282,6 +310,8 @@ class WorkoutSessionController extends ChangeNotifier {
 
   Future<bool> discard() async {
     if (!canDiscard || !_authorized) return false;
+    _savedDismissTimer?.cancel();
+    _savedDismissTimer = null;
     _busy = true;
     _stopClock();
     final previous = _phase;
@@ -391,6 +421,7 @@ class WorkoutSessionController extends ChangeNotifier {
         ..sort((a, b) => b.completedAt.compareTo(a.completedAt)),
     );
     _changed();
+    onWorkoutConfirmed?.call(receipt.workoutName, receipt.completedAt);
     await _persist();
     await _writeStreak();
   }
@@ -416,6 +447,7 @@ class WorkoutSessionController extends ChangeNotifier {
     if (!_closed) {
       _busy = false;
       _changed();
+      _scheduleSavedDismiss();
     }
   }
 
@@ -472,6 +504,7 @@ class WorkoutSessionController extends ChangeNotifier {
       unawaited(_persist());
     }
     _ticker?.cancel();
+    _savedDismissTimer?.cancel();
     _history.dispose();
     super.dispose();
   }

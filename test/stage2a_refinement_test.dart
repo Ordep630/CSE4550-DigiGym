@@ -90,9 +90,14 @@ void main() {
     (tester) async {
       for (final light in [true, false]) {
         await visuals.pumpWorkoutTheme(tester, light: light, configured: false);
-        for (final view in ['myPlan', 'exercises', 'moreWorkouts']) {
+        for (final view in ['myPlan', 'tutorials', 'moreWorkouts']) {
           await actions.activate(tester, 'workout-view-$view');
-          if (view == 'exercises') await interaction.expandFirst(tester);
+          if (view == 'tutorials') {
+            await interaction.expandFirst(
+              tester,
+              key: 'exercise-tutorial-tile-0',
+            );
+          }
           expect(find.byType(WorkoutGlassCard), findsWidgets);
           for (final element in find.byType(DashboardGlassCard).evaluate()) {
             final card = element.widget as DashboardGlassCard;

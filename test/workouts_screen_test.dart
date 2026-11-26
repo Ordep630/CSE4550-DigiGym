@@ -3,6 +3,7 @@ import 'package:digigym/theme/digigym_dot_typography.dart';
 import 'dart:ui' as ui;
 
 import 'package:digigym/main.dart';
+import 'package:digigym/models/exercise_tutorials.dart';
 import 'package:digigym/models/session.dart';
 
 import 'package:digigym/models/user_profile.dart';
@@ -21,6 +22,7 @@ import 'package:digigym/theme/digigym_dashboard_theme.dart';
 import 'package:digigym/widgets/daily_streak_indicator.dart';
 import 'package:digigym/widgets/floating_bottom_navigation_bar.dart';
 import 'package:digigym/widgets/segmented_progress_ring.dart';
+import 'package:digigym/widgets/exercise_tutorial_list.dart';
 import 'package:digigym/widgets/workout_exercise_list.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -209,7 +211,7 @@ void main() {
             .isSelected,
         ui.Tristate.isTrue,
       );
-      for (final view in ['myPlan', 'exercises', 'moreWorkouts']) {
+      for (final view in ['myPlan', 'tutorials', 'moreWorkouts']) {
         expect(
           tester.getSize(find.byKey(ValueKey('workout-view-$view'))).height,
           greaterThanOrEqualTo(48),
@@ -302,10 +304,10 @@ void main() {
   );
 
   testWidgets(
-    'insufficient time is honest in My Plan, Exercises and More Workouts',
+    'insufficient time is honest in My Plan and More Workouts, and never affects Exercise Tutorials',
     (tester) async {
       await start(tester, user: profile(minutes: 1));
-      for (final view in ['myPlan', 'exercises', 'moreWorkouts']) {
+      for (final view in ['myPlan', 'moreWorkouts']) {
         await activate(tester, 'workout-view-$view');
         expect(
           find.byKey(const ValueKey('workout-time-empty')),
@@ -314,6 +316,10 @@ void main() {
         expect(find.byType(WorkoutExerciseList), findsNothing);
         expect(find.byKey(const ValueKey('workout-start')), findsNothing);
       }
+      await activate(tester, 'workout-view-tutorials');
+      expect(find.byKey(const ValueKey('workout-time-empty')), findsNothing);
+      expect(find.byType(ExerciseTutorialList), findsOneWidget);
+      expect(find.text(exerciseTutorials.first.name), findsOneWidget);
     },
   );
 
@@ -346,16 +352,13 @@ void main() {
   );
 
   testWidgets(
-    'Exercises tab preserves prescriptions and expands real timed instructions',
+    'Exercise Tutorials tab lists tutorials and expands each description',
     (tester) async {
-      final user = profile(goal: 'Lose Weight');
-      await start(tester, user: user);
-      await activate(tester, 'workout-view-exercises');
-      final plan = WorkoutPlan.forUser(user);
-      expect(find.byType(ExpansionTile), findsNWidgets(plan.exercises.length));
-      final first = plan.exercises.first;
-      expect(first.secondsPerSet, isNotNull);
-      expect(find.text(first.sets), findsOneWidget);
+      await start(tester, user: profile(goal: 'Lose Weight'));
+      await activate(tester, 'workout-view-tutorials');
+      expect(find.byType(ExerciseTutorialList), findsOneWidget);
+      final first = exerciseTutorials.first;
+      expect(find.text(first.name), findsOneWidget);
       expect(find.text(first.description), findsNothing);
       await tester.tap(find.text(first.name));
       await tester.pumpAndSettle();
@@ -369,12 +372,11 @@ void main() {
   );
 
   testWidgets(
-    'View Plan preview and browse-only alternatives open correct exercise details',
+    'View Plan and browse-only alternatives open correct exercise details',
     (tester) async {
       await start(tester);
       for (final action in [
         'workout-featured-exercises',
-        'workout-preview-all',
         'workout-library-exercises-0',
       ]) {
         if (action == 'workout-library-exercises-0') {
@@ -755,7 +757,7 @@ void main() {
         for (final scale in [1.0, 3.0]) {
           await start(tester, scale: scale, schedule: controller);
           expectTitleFits(tester, 'Workout');
-          for (final view in ['myPlan', 'exercises', 'moreWorkouts']) {
+          for (final view in ['myPlan', 'tutorials', 'moreWorkouts']) {
             await activate(tester, 'workout-view-$view');
             expect(
               tester.takeException(),
@@ -769,8 +771,8 @@ void main() {
             await tester.pumpAndSettle();
             final last = view == 'myPlan'
                 ? find.byKey(const ValueKey('workout-timing-notice'))
-                : view == 'exercises'
-                ? find.byType(WorkoutExerciseList)
+                : view == 'tutorials'
+                ? find.byType(ExerciseTutorialList)
                 : find.byKey(
                     ValueKey(
                       'workout-library-plan-${WorkoutPlan.alternativesForUser(profile()).length - 1}',
@@ -796,8 +798,23 @@ void main() {
           );
           await tester.tap(find.byKey(const ValueKey('schedule-cancel')));
           await tester.pumpAndSettle();
-          await activate(tester, 'workout-preview-all');
+          await activate(tester, 'workout-featured-exercises');
           expectTitleFits(tester, 'Exercises');
+          // This route opens with the "Guided walkthrough" button, which
+          // pushes the first exercise down; the list builds lazily, so
+          // scroll it into view before tapping.
+          await tester.scrollUntilVisible(
+            find.text('Push Ups'),
+            200,
+            scrollable: find.descendant(
+              of: find.byType(WorkoutExercisesScreen),
+              matching: find.byType(Scrollable),
+            ),
+          );
+          // scrollUntilVisible stops as soon as the title is built, which can
+          // be right at the screen edge; bring it fully into view to tap it.
+          await tester.ensureVisible(find.text('Push Ups'));
+          await tester.pumpAndSettle();
           await tester.tap(find.text('Push Ups'));
           await tester.pumpAndSettle();
           expect(

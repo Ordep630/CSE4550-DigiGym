@@ -1,3 +1,4 @@
+import 'package:digigym/models/exercise_tutorials.dart';
 import 'package:digigym/models/session.dart';
 import 'package:digigym/models/workout_plan.dart';
 import 'package:digigym/screens/grocery_screen.dart';
@@ -8,6 +9,7 @@ import 'package:digigym/theme/digigym_dashboard_theme.dart';
 import 'package:digigym/widgets/dashboard_glass_card.dart';
 import 'package:digigym/widgets/recommended_workout_glass_card.dart';
 import 'package:digigym/widgets/dot_matrix_text.dart';
+import 'package:digigym/widgets/exercise_tutorial_list.dart';
 import 'package:digigym/widgets/floating_bottom_navigation_bar.dart';
 import 'package:digigym/widgets/weekly_workout_schedule.dart';
 import 'package:digigym/widgets/workout_exercise_list.dart';
@@ -33,8 +35,11 @@ void expectLightSurface(WidgetTester tester, Finder finder) {
   expect(theme.colorScheme.onSurface, const Color(0xFF121418));
 }
 
-Future<void> expandFirst(WidgetTester tester) async {
-  final tile = find.byKey(const PageStorageKey<String>('exercise-0'));
+Future<void> expandFirst(
+  WidgetTester tester, {
+  String key = 'exercise-0',
+}) async {
+  final tile = find.byKey(PageStorageKey<String>(key));
   if (tile.evaluate().isEmpty) {
     tester
         .state<ScrollableState>(find.byType(Scrollable).first)
@@ -140,8 +145,7 @@ void main() {
     tester,
   ) async {
     await visuals.pumpWorkoutTheme(tester, light: true);
-    final plan = WorkoutPlan.forUser(actions.profile());
-    for (final view in ['myPlan', 'exercises', 'moreWorkouts']) {
+    for (final view in ['myPlan', 'tutorials', 'moreWorkouts']) {
       await actions.activate(tester, 'workout-view-$view');
       final card = find.byType(DashboardGlassCard).first;
       expectLightSurface(tester, card);
@@ -151,9 +155,9 @@ void main() {
             ? RecommendedWorkoutGlassCard.fill
             : DigiGymSurfaces.light.glass,
       );
-      if (view != 'moreWorkouts') {
-        await expandFirst(tester);
-        expect(find.text(plan.exercises.first.description), findsOneWidget);
+      if (view == 'tutorials') {
+        await expandFirst(tester, key: 'exercise-tutorial-tile-0');
+        expect(find.text(exerciseTutorials.first.description), findsOneWidget);
         expect(
           themeAt(
             tester,
@@ -161,9 +165,9 @@ void main() {
           ).expansionTileTheme.textColor,
           DigiGymSurfaces.light.accent,
         );
-        await expandFirst(tester);
-        expect(find.text(plan.exercises.first.description), findsNothing);
-      } else {
+        await expandFirst(tester, key: 'exercise-tutorial-tile-0');
+        expect(find.text(exerciseTutorials.first.description), findsNothing);
+      } else if (view == 'moreWorkouts') {
         expect(
           find.text(
             WorkoutPlan.alternativesForUser(actions.profile()).first.title,
@@ -277,12 +281,12 @@ void main() {
       await appearance.select(ThemeMode.light);
       await tester.pumpAndSettle();
       await app.tapTab(tester, 'Workout');
-      await actions.activate(tester, 'workout-view-exercises');
-      expectLightSurface(tester, find.byType(WorkoutExerciseList));
+      await actions.activate(tester, 'workout-view-tutorials');
+      expectLightSurface(tester, find.byType(ExerciseTutorialList));
       await appearance.select(ThemeMode.dark);
       await tester.pumpAndSettle();
       expect(
-        themeAt(tester, find.byType(WorkoutExerciseList)).brightness,
+        themeAt(tester, find.byType(ExerciseTutorialList)).brightness,
         Brightness.dark,
       );
       expect(find.byKey(const ValueKey('workout-featured')), findsNothing);
@@ -290,11 +294,11 @@ void main() {
       addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
       await appearance.select(ThemeMode.system);
       await tester.pumpAndSettle();
-      expectLightSurface(tester, find.byType(WorkoutExerciseList));
+      expectLightSurface(tester, find.byType(ExerciseTutorialList));
       tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
       await tester.pumpAndSettle();
       expect(
-        themeAt(tester, find.byType(WorkoutExerciseList)).brightness,
+        themeAt(tester, find.byType(ExerciseTutorialList)).brightness,
         Brightness.dark,
       );
       tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
@@ -320,7 +324,7 @@ void main() {
       light: true,
       user: actions.profile(minutes: 0),
     );
-    for (final view in ['myPlan', 'exercises', 'moreWorkouts']) {
+    for (final view in ['myPlan', 'moreWorkouts']) {
       await actions.activate(tester, 'workout-view-$view');
       expectLightSurface(
         tester,
@@ -329,6 +333,9 @@ void main() {
       expect(find.byKey(const ValueKey('workout-start')), findsNothing);
       expect(tester.takeException(), isNull);
     }
+    await actions.activate(tester, 'workout-view-tutorials');
+    expect(find.byKey(const ValueKey('workout-time-empty')), findsNothing);
+    expect(find.byType(ExerciseTutorialList), findsOneWidget);
   });
 
   testWidgets(
@@ -352,9 +359,11 @@ void main() {
               scale: scale,
             );
             actions.expectTitleFits(tester, 'Workout');
-            for (final view in ['myPlan', 'exercises', 'moreWorkouts']) {
+            for (final view in ['myPlan', 'tutorials', 'moreWorkouts']) {
               await actions.activate(tester, 'workout-view-$view');
-              if (view == 'exercises') await expandFirst(tester);
+              if (view == 'tutorials') {
+                await expandFirst(tester, key: 'exercise-tutorial-tile-0');
+              }
               expect(
                 tester.takeException(),
                 isNull,
@@ -367,8 +376,8 @@ void main() {
               await tester.pumpAndSettle();
               final last = view == 'myPlan'
                   ? find.byKey(const ValueKey('workout-timing-notice'))
-                  : view == 'exercises'
-                  ? find.byType(WorkoutExerciseList)
+                  : view == 'tutorials'
+                  ? find.byType(ExerciseTutorialList)
                   : find.byKey(
                       ValueKey(
                         'workout-library-plan-${WorkoutPlan.alternativesForUser(actions.profile()).length - 1}',
@@ -391,7 +400,7 @@ void main() {
             expect(tester.takeException(), isNull);
             await tester.tap(find.byKey(const ValueKey('schedule-cancel')));
             await tester.pumpAndSettle();
-            await actions.activate(tester, 'workout-preview-all');
+            await actions.activate(tester, 'workout-featured-exercises');
             actions.expectTitleFits(tester, 'Exercises');
             await expandFirst(tester);
             expectLightSurface(tester, find.byType(WorkoutExerciseList));
