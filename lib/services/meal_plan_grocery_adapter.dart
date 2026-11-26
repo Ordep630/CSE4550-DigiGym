@@ -4,6 +4,7 @@ import '../data/meal_data.dart';
 import '../models/meal.dart';
 import '../models/grocery_amount.dart';
 import '../models/grocery_item.dart';
+import '../models/meal_recipe.dart';
 
 /// Retained adapter contract for future server recipe snapshots.
 abstract interface class MealPlanGroceryAdapter {
@@ -15,11 +16,13 @@ class GroceryPlanSnapshot {
   final String name;
   final List<GroceryItem> ingredients;
   final int skippedMeals;
+  final Map<String, List<GroceryItem>>? sourceContributions;
   const GroceryPlanSnapshot(
     this.sourceId,
     this.name,
     this.ingredients, {
     this.skippedMeals = 0,
+    this.sourceContributions,
   });
 
   /// Recommendations are meal options, not an invented seven-day plan.
@@ -43,11 +46,42 @@ class GroceryPlanSnapshot {
     String name,
     List<MealPlanItem> items, {
     List<Meal>? catalog,
+    List<CustomMealRecipe> customRecipes = const [],
   }) {
     final ingredients = <GroceryItem>[];
+    final parts = <String, List<GroceryItem>>{};
     var skipped = 0;
     for (final item in items) {
       final portion = item.portion;
+      final custom = customRecipes
+          .where((r) => r.id == portion.sourceId)
+          .firstOrNull;
+      if (portion.sourceType == 'custom-recipe' &&
+          custom != null &&
+          custom.ingredients.isNotEmpty &&
+          portion.unit == 'serving' &&
+          portion.referenceUnit == 'serving' &&
+          portion.referenceQuantity > 0 &&
+          portion.quantity > 0) {
+        final scale = portion.quantity / portion.referenceQuantity;
+        final part = [
+          for (final i in custom.ingredients)
+            GroceryItem(
+              id: i.ingredientId ?? i.catalogId ?? normalizeGroceryName(i.name),
+              ingredientId:
+                  i.ingredientId ??
+                  (i.catalogId == null ? null : 'catalog:${i.catalogId}'),
+              catalogId: i.catalogId,
+              name: i.name,
+              category: i.category,
+              amount: GroceryAmount(i.amount.value * scale, i.amount.unit),
+              sourceRefs: ['plan:$id:day:${item.dayOfWeek}:item:${item.id}'],
+            ),
+        ];
+        ingredients.addAll(part);
+        parts['scheduled-plan:$id:item:${item.id}'] = part;
+        continue;
+      }
       final recipe = (catalog ?? mealCatalog)
           .where((m) => m.id == portion.sourceId)
           .firstOrNull;
@@ -64,19 +98,20 @@ class GroceryPlanSnapshot {
         skipped++;
         continue;
       }
-      ingredients.addAll(
-        _ingredients(
-          recipe,
-          portion.quantity,
-          'plan:$id:day:${item.dayOfWeek}:item:${item.id}',
-        ),
+      final part = _ingredients(
+        recipe,
+        portion.quantity,
+        'plan:$id:day:${item.dayOfWeek}:item:${item.id}',
       );
+      ingredients.addAll(part);
+      parts['scheduled-plan:$id:item:${item.id}'] = part;
     }
     return GroceryPlanSnapshot(
       'plan:$id',
       name,
       ingredients,
       skippedMeals: skipped,
+      sourceContributions: parts,
     );
   }
   static List<GroceryItem> _ingredients(Meal meal, double scale, String ref) =>
@@ -106,12 +141,16 @@ List<GroceryItem> aggregateGroceryIngredients(Iterable<GroceryItem> input) {
     final amount = item.amount;
     if (amount == null) continue;
     final identity =
-        item.ingredientId ?? 'name:${normalizeGroceryName(item.name)}';
+        item.ingredientId ??
+        (item.catalogId != null
+            ? 'catalog:${item.catalogId}'
+            : 'name:${normalizeGroceryName(item.name)}');
     final key = 'ingredient:$identity:${amount.unit.dimension}';
     final previous = result[key];
     result[key] = GroceryItem(
       id: key,
       ingredientId: item.ingredientId,
+      catalogId: item.catalogId,
       name: item.name,
       category: item.category,
       quantities: [...?previous?.quantities, ...item.quantities],

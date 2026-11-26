@@ -105,6 +105,8 @@ void main() {
       expect(tester.widget(key('add-food')), isA<OutlinedButton>());
       await visibleTap(tester, find.widgetWithText(Tab, 'My Plans'));
       expect(key('duo-meal-plans'), findsOneWidget);
+      expect(key('recommended-meal-plan'), findsOneWidget);
+      await visibleTap(tester, key('meal-plan-select-${p.id}'));
       expect(
         tester.widget<MealPlanEditor>(find.byType(MealPlanEditor)).embedded,
         isTrue,
@@ -248,6 +250,15 @@ void main() {
       expect(tester.takeException(), isNull);
       await integration.destination(tester, 2);
       await visibleTap(tester, find.widgetWithText(Tab, 'My Plans'));
+      await tester.scrollUntilVisible(
+        find.text('Accessible plan'),
+        250,
+        scrollable: find
+            .byWidgetPredicate(
+              (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+            )
+            .last,
+      );
       await visibleTap(tester, find.text('Accessible plan'));
       expect(
         tester.widget<MealPlanEditor>(find.byType(MealPlanEditor)).embedded,

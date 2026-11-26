@@ -2,6 +2,7 @@ import 'package:digigym_backend_client/digigym_backend_client.dart';
 import 'package:digigym_nutrition/digigym_nutrition.dart';
 
 import 'meal.dart';
+import 'meal_recipe.dart';
 
 PortionTotals portionTotals(FoodPortion portion) => NutritionMath.scale(
   quantity: portion.quantity,
@@ -67,10 +68,22 @@ class MacroTotal {
 
 class DailyNutrition {
   final int calories;
+  final int unknownCalories;
+  String get plannedCalorieLabel => unknownCalories == 0
+      ? '$calories planned Cal'
+      : calories == 0
+      ? 'Planned calories unknown'
+      : '$calories planned Cal + unknown';
   final MacroTotal protein;
   final MacroTotal carbs;
   final MacroTotal fat;
-  const DailyNutrition(this.calories, this.protein, this.carbs, this.fat);
+  const DailyNutrition(
+    this.calories,
+    this.protein,
+    this.carbs,
+    this.fat, {
+    this.unknownCalories = 0,
+  });
 
   factory DailyNutrition.entries(Iterable<FoodEntry> entries) {
     final rows = entries.toList();
@@ -87,16 +100,22 @@ class DailyNutrition {
   }
 
   factory DailyNutrition.planned(Iterable<MealPlanItem> items) {
-    final values = items.map((item) => portionTotals(item.portion)).toList();
+    final rows = items.toList();
+    final values = rows.map((item) => portionTotals(item.portion)).toList();
     MacroTotal sum(double? Function(PortionTotals) pick) => MacroTotal(
       values.fold(0, (n, item) => n + (pick(item) ?? 0)),
       values.where((item) => pick(item) == null).length,
     );
     return DailyNutrition(
-      values.fold(0, (n, item) => n + item.calories),
+      rows
+          .where((i) => hasKnownMealCalories(i.portion))
+          .fold(0, (n, item) => n + portionTotals(item.portion).calories),
       sum((v) => v.protein),
       sum((v) => v.carbs),
       sum((v) => v.fat),
+      unknownCalories: rows
+          .where((i) => !hasKnownMealCalories(i.portion))
+          .length,
     );
   }
 }

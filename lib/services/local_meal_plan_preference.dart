@@ -33,7 +33,8 @@ class LocalMealPlanPreference extends ChangeNotifier {
     try {
       final raw = await _storage.get(storageKey);
       final id = raw == null || raw.isEmpty ? null : int.tryParse(raw);
-      if (raw != null && raw.isNotEmpty && (id == null || id <= 0)) {
+      // Zero is the built-in DigiGym schedule; positive IDs remain backend plans.
+      if (raw != null && raw.isNotEmpty && (id == null || id < 0)) {
         throw const FormatException('Invalid plan preference');
       }
       if (_closed) return;
@@ -51,7 +52,7 @@ class LocalMealPlanPreference extends ChangeNotifier {
   Future<bool> select(int? id) {
     final result = _writes.then((_) async {
       await initialize();
-      if (_closed || !ready || (id != null && id <= 0)) return false;
+      if (_closed || !ready || (id != null && id < 0)) return false;
       busy = true;
       _notify();
       try {

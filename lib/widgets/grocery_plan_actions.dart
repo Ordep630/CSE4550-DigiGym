@@ -1,5 +1,8 @@
 import 'dart:async';
 
+import 'package:digigym_backend_client/digigym_backend_client.dart'
+    show MealPlan;
+
 import 'package:flutter/material.dart';
 
 import '../models/meal.dart';
@@ -9,6 +12,121 @@ import '../services/meal_plan_grocery_adapter.dart';
 import '../services/meal_recommendation_service.dart';
 import '../services/nutrition_controller.dart';
 import 'grocery_dialog.dart';
+
+Future<void> addMealPlanGroceries(
+  BuildContext context,
+  GroceryListController groceries,
+  NutritionController nutrition,
+  MealPlan plan,
+  int day,
+) async {
+  if (!groceries.ready || groceries.accountKey != nutrition.accountId) return;
+  final scope = await showDialog<String>(
+    context: context,
+    builder: (context) => GroceryDialog(
+      title: 'Add Ingredients to Groceries',
+      content: Text(plan.name),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        OutlinedButton(
+          key: const ValueKey('ingredients-selected-day'),
+          onPressed: () => Navigator.pop(context, 'day'),
+          child: Text(
+            [
+              'Monday',
+              'Tuesday',
+              'Wednesday',
+              'Thursday',
+              'Friday',
+              'Saturday',
+              'Sunday',
+            ][day - 1],
+          ),
+        ),
+        FilledButton(
+          key: const ValueKey('ingredients-full-week'),
+          onPressed: () => Navigator.pop(context, 'week'),
+          child: const Text('Full week'),
+        ),
+      ],
+    ),
+  );
+  if (scope == null || !context.mounted) return;
+  try {
+    await nutrition.loadItems(plan.id!);
+    if (!context.mounted || !nutrition.current) return;
+    final rows = nutrition
+        .itemsFor(plan.id!)
+        .where((i) => scope == 'week' || i.dayOfWeek == day)
+        .toList();
+    final snapshot = GroceryPlanSnapshot.custom(
+      plan.id!,
+      '${plan.name} · ${scope == 'week' ? 'Full week' : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][day - 1]}',
+      rows,
+      customRecipes: nutrition.mealRecipes.recipes,
+    );
+    final update = groceries.preview(
+      snapshot,
+      individual: true,
+      protectExistingPurchases: true,
+    );
+    if (!update.changesList) {
+      if (update.protectedPurchases.isNotEmpty) {
+        await showProtectedIngredientPurchases(context, update);
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            snapshot.skippedMeals > 0
+                ? '${snapshot.skippedMeals} meals have no supported ingredients. No shopping changes.'
+                : 'These ingredients are already on your list.',
+          ),
+        ),
+      );
+      return;
+    }
+    if (await confirmGroceryUpdate(context, update) && context.mounted) {
+      groceries.apply(update, individual: true);
+      await groceries.flush();
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(groceries.error ?? 'Ingredients added to Groceries.'),
+          ),
+        );
+      }
+    }
+  } catch (_) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not load ingredients. Your list is unchanged.'),
+        ),
+      );
+    }
+  }
+}
+
+Future<void> showProtectedIngredientPurchases(
+  BuildContext context,
+  GroceryUpdate update,
+) => showDialog<void>(
+  context: context,
+  builder: (context) => GroceryDialog(
+    title: 'Existing purchases kept',
+    content: Text(update.protectedPurchases.join('\n\n')),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Done'),
+      ),
+    ],
+  ),
+);
 
 Future<bool> confirmGroceryUpdate(
   BuildContext context,
@@ -31,6 +149,7 @@ Future<bool> confirmGroceryUpdate(
                   : 'From: ${update.sourceName}\n\n${update.added} new · ${update.changed} updated · ${update.removed} removed'
                         '\n\n${update.removed > 0 ? 'This removes ${update.removed} suggestions no longer needed. ' : ''}'
                         'Manual items are kept. Matching ingredients keep their checked state and edited amounts. Previously removed suggestions stay removed.'
+                        '${update.protectedPurchases.isEmpty ? '' : '\n\n${update.protectedPurchases.join('\n')}'}'
                         '${update.skipped > 0 ? '\n\n${update.skipped} planned meals have no supported recipe ingredients and will be skipped.' : ''}',
             ),
             actions: [
@@ -70,8 +189,13 @@ Future<void> addRecipeGroceries(
   final update = controller.preview(
     GroceryPlanSnapshot.recipes('recipe:${meal.id}', meal.name, [meal]),
     individual: true,
+    protectExistingPurchases: true,
   );
   if (!update.changesList) {
+    if (update.protectedPurchases.isNotEmpty) {
+      await showProtectedIngredientPurchases(context, update);
+      return;
+    }
     controller.apply(update, individual: true);
     await controller.flush();
     if (context.mounted) {
@@ -127,7 +251,7 @@ class _GroceryPlanActionsState extends State<GroceryPlanActions> {
       GroceryPlanSnapshot snapshot;
       final id = nutrition?.activeMealPlanId;
       if (id != null && nutrition != null) {
-        final plan = nutrition.plans.singleWhere((p) => p.id == id);
+        final plan = nutrition.availablePlans.singleWhere((p) => p.id == id);
         await nutrition.loadItems(id);
         if (!mounted ||
             !nutrition.current ||
@@ -138,6 +262,7 @@ class _GroceryPlanActionsState extends State<GroceryPlanActions> {
           id,
           plan.name,
           nutrition.itemsFor(id),
+          customRecipes: nutrition.mealRecipes.recipes,
         );
       } else {
         final user = widget.user;
@@ -186,7 +311,7 @@ class _GroceryPlanActionsState extends State<GroceryPlanActions> {
         final pending =
             data != null &&
             (data.libraryLoading || !data.mealPlanPreference.ready);
-        final plan = data?.plans
+        final plan = data?.availablePlans
             .where((p) => p.id == data.activeMealPlanId)
             .firstOrNull;
         return Column(
@@ -385,9 +510,14 @@ class _IngredientSourceActionsState extends State<_IngredientSourceActions> {
             : const MealRecommendationService().recommend(widget.user!),
       );
     } else {
-      final plan = data!.plans.where((p) => p.id == id).firstOrNull;
+      final plan = data!.availablePlans.where((p) => p.id == id).firstOrNull;
       if (plan == null) return;
-      snapshot = GroceryPlanSnapshot.custom(id, plan.name, data.itemsFor(id));
+      snapshot = GroceryPlanSnapshot.custom(
+        id,
+        plan.name,
+        data.itemsFor(id),
+        customRecipes: data.mealRecipes.recipes,
+      );
     }
     final c = widget.controller;
     if (!c.sourceMatches(snapshot) &&

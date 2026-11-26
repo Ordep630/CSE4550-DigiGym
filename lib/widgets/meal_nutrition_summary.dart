@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'package:digigym_nutrition/digigym_nutrition.dart';
+
 import '../models/meal.dart';
 
 /// Wrapping, readable macros; nutritional mass remains in grams.
@@ -12,24 +14,52 @@ class MealNutritionSummary extends StatelessWidget {
     this.chips = false,
   });
   @override
+  Widget build(BuildContext context) => chips
+      ? MealMacroPills(
+          protein: '${meal.proteinGrams} g',
+          carbs: '${meal.carbohydrateGrams} g',
+          fat: '${meal.fatGrams} g',
+        )
+      : Wrap(
+          spacing: 16,
+          runSpacing: 8,
+          children: [
+            for (final (label, value) in [
+              ('Protein', meal.proteinGrams),
+              ('Carbs', meal.carbohydrateGrams),
+              ('Fat', meal.fatGrams),
+            ])
+              Text(
+                '$label $value g',
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+          ],
+        );
+}
+
+/// Shared presentation only: values come from the existing nutrition models.
+class MealMacroPills extends StatelessWidget {
+  const MealMacroPills({
+    super.key,
+    required this.protein,
+    required this.carbs,
+    required this.fat,
+  });
+  final String protein, carbs, fat;
+
+  static String amount(double? value) =>
+      value == null ? 'Unknown' : '${NutritionMath.format(value)} g';
+
+  @override
   Widget build(BuildContext context) => Wrap(
-    spacing: chips ? 7 : 16,
+    spacing: 7,
     runSpacing: 8,
     children: [
-      for (final (label, value) in [
-        ('Protein', meal.proteinGrams),
-        ('Carbs', meal.carbohydrateGrams),
-        ('Fat', meal.fatGrams),
-      ])
-        if (chips)
-          MealMacroChip(label: label, value: '$value g')
-        else
-          Text(
-            '$label $value g',
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
+      MealMacroChip(label: 'Protein', value: protein),
+      MealMacroChip(label: 'Carbs', value: carbs),
+      MealMacroChip(label: 'Fat', value: fat),
     ],
   );
 }

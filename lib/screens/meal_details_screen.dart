@@ -82,14 +82,16 @@ class MealDetailsContent extends StatelessWidget {
     final theme = Theme.of(context);
     final title = Text(
       meal.name,
-      style: theme.textTheme.headlineSmall?.copyWith(
-        fontWeight: FontWeight.w700,
-      ),
+      style:
+          (embedded
+                  ? theme.textTheme.titleMedium
+                  : theme.textTheme.headlineSmall)
+              ?.copyWith(fontWeight: FontWeight.w600),
     );
     final details = [
       const SizedBox(height: 12),
       Text(meal.description),
-      const SizedBox(height: 20),
+      const SizedBox(height: 12),
       DashboardGlassCard(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         child: Column(
@@ -102,7 +104,7 @@ class MealDetailsContent extends StatelessWidget {
               fitToWidth: true,
             ),
             const SizedBox(height: 10),
-            MealNutritionSummary(meal: meal),
+            MealNutritionSummary(meal: meal, chips: true),
             const SizedBox(height: 12),
             Text('Serving: ${meal.serving}'),
             const SizedBox(height: 8),
@@ -140,14 +142,17 @@ class MealDetailsContent extends StatelessWidget {
       ],
       if (onAddIngredients != null) ...[
         const SizedBox(height: 12),
-        OutlinedButton.icon(
-          key: const ValueKey('recipe-add-groceries'),
-          onPressed: onAddIngredients,
-          icon: const Icon(Icons.shopping_basket_outlined),
-          label: const Text('Add Ingredients to Groceries'),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            key: const ValueKey('recipe-add-groceries'),
+            onPressed: onAddIngredients,
+            icon: const Icon(Icons.shopping_basket_outlined),
+            label: const Text('Add Ingredients to Groceries'),
+          ),
         ),
       ],
-      const SizedBox(height: 24),
+      const SizedBox(height: 16),
       Text('Ingredients', style: theme.textTheme.titleLarge),
       const SizedBox(height: 12),
       DashboardGlassCard(

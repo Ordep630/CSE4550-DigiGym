@@ -11,6 +11,10 @@ import 'package:flutter/foundation.dart';
 
 import '../models/meal.dart';
 import '../models/nutrition.dart';
+import '../models/meal_recipe.dart';
+import '../models/grocery_amount.dart';
+import '../data/meal_data.dart';
+import 'local_meal_recipes.dart';
 import 'nutrition_workspace_data_source.dart';
 
 DateTime nutritionLocalDate(DateTime at) {
@@ -29,6 +33,33 @@ class NutritionController extends ChangeNotifier {
   final NutritionWorkspaceDataSource source;
   final String accountId;
   final KeyValueStorage? mealPlanPreferenceStorage;
+  LocalMealRecipes? _mealRecipes;
+  LocalMealRecipes get mealRecipes => _mealRecipes ??= LocalMealRecipes(
+    accountId: accountId,
+    storage: mealPlanPreferenceStorage,
+  );
+  List<RecipeIngredient> recipeIngredients(FoodPortion portion) {
+    if (portion.sourceType == 'custom-recipe') {
+      return mealRecipes.find(portion.sourceId)?.ingredients ?? const [];
+    }
+    final meal = mealCatalog
+        .where(
+          (m) => portion.sourceType == 'recipe' && m.id == portion.sourceId,
+        )
+        .firstOrNull;
+    return meal == null
+        ? const []
+        : [
+            for (final i in meal.ingredients)
+              RecipeIngredient(
+                name: i.ingredient.name,
+                category: i.ingredient.category,
+                amount: GroceryAmount.ingredient(i.quantity),
+                ingredientId: i.ingredient.id,
+              ),
+          ];
+  }
+
   LocalMealPlanPreference? _mealPlanPreference;
   LocalMealPlanPreference get mealPlanPreference {
     if (_mealPlanPreference == null) {
@@ -47,13 +78,192 @@ class NutritionController extends ChangeNotifier {
     if (current) notifyListeners();
   }
 
+  List<Meal> _recommendations = const [];
+  bool _recipeLoadRequested = false;
+  void configureMeals(List<Meal> meals) {
+    _recommendations = List.unmodifiable(meals);
+    if (_recommendations.isNotEmpty) _items[0] = _builtInItems();
+    if (!_recipeLoadRequested) {
+      _recipeLoadRequested = true;
+      unawaited(
+        mealRecipes.initialize().then((_) {
+          if (current) notifyListeners();
+        }),
+      );
+    }
+    // Configuration is also used when a kept-alive Meals pane receives a new
+    // profile. Never notify synchronously during its widget build.
+    unawaited(_ensureActivePlan());
+  }
+
+  MealPlan get builtInPlan => MealPlan(
+    id: 0,
+    authUserId: UuidValue.fromString(
+      const Uuid().v5(Namespace.url.value, accountId),
+    ),
+    name: 'DigiGym Plan',
+    createdAt: DateTime.utc(2026),
+    updatedAt: DateTime.utc(2026),
+  );
+  List<MealPlan> get availablePlans => [
+    if (_recommendations.isNotEmpty) builtInPlan,
+    ...plans,
+  ];
+  List<MealPlanItem> _builtInItems() => [
+    for (var day = 1; day <= 7; day++)
+      for (var slot = 0; slot < 3; slot++)
+        MealPlanItem(
+          id: -int.parse(
+            const Uuid()
+                .v5(
+                  Namespace.url.value,
+                  'meal:$day:$slot:${_recommendations[(day + slot - 1) % _recommendations.length].id}',
+                )
+                .substring(0, 8),
+            radix: 16,
+          ),
+          planId: 0,
+          dayOfWeek: day,
+          mealCategory: ['Breakfast', 'Lunch', 'Dinner'][slot],
+          name:
+              _recommendations[(day + slot - 1) % _recommendations.length].name,
+          portion: FoodTemplate.meal(
+            _recommendations[(day + slot - 1) % _recommendations.length],
+          ).portion,
+        ),
+  ];
+
   int? get activeMealPlanId =>
-      current && plans.any((p) => p.id == mealPlanPreference.planId)
+      current &&
+          mealPlanPreference.ready &&
+          availablePlans.any((p) => p.id == mealPlanPreference.planId)
       ? mealPlanPreference.planId
       : null;
+  Future<void> _ensureActivePlan() async {
+    // Home and non-UI clients can read consumption without waiting on a
+    // platform secure-store channel. Meals configures this capability on open.
+    if (_recommendations.isEmpty) return;
+    await mealPlanPreference.initialize();
+    if (!current ||
+        !mealPlanPreference.ready ||
+        !_libraryLoaded ||
+        libraryLoading ||
+        libraryError != null) {
+      return;
+    }
+    if (activeMealPlanId == null && _recommendations.isNotEmpty) {
+      await mealPlanPreference.select(0);
+    }
+    final id = activeMealPlanId;
+    if (id != null && !_items.containsKey(id)) {
+      try {
+        await loadItems(id);
+      } catch (_) {
+        if (current) {
+          libraryError =
+              'Could not load the active meal schedule. Retry saved plans.';
+          notifyListeners();
+        }
+      }
+    }
+  }
+
   Future<bool> useMealPlan(int id) async {
-    if (!current || !plans.any((p) => p.id == id)) return false;
+    if (!current || !availablePlans.any((p) => p.id == id)) return false;
+    await loadItems(id);
     return mealPlanPreference.select(id);
+  }
+
+  final Map<int, int> _viewedPlanDays = {};
+  final Set<int> expandedMealItems = {};
+  int viewedPlanDay(int id) => _viewedPlanDays[id] ?? 1;
+  void selectPlanDay(int id, int day) {
+    _viewedPlanDays[id] = day;
+    if (current) notifyListeners();
+  }
+
+  List<MealPlanItem> get scheduledMeals => activeMealPlanId == null
+      ? const []
+      : itemsFor(activeMealPlanId!)
+            .where((i) => i.dayOfWeek == date.weekday)
+            .toList();
+  String scheduledSource(MealPlanItem item) =>
+      '${item.planId}:${item.id}:${item.mealCategory}:${item.portion.sourceType ?? ''}:${item.portion.sourceId ?? ''}';
+  FoodEntry? loggedMeal(MealPlanItem item) {
+    final exact = entries
+        .where(
+          (e) =>
+              (e.portion?.sourceType == 'scheduled' &&
+                  e.portion?.sourceId == scheduledSource(item)) ||
+              (e.mealCategory == item.mealCategory &&
+                  e.portion?.sourceType == 'plan' &&
+                  e.portion?.sourceId == '${item.id}'),
+        )
+        .firstOrNull;
+    if (exact != null) return exact;
+    // Reliable legacy association: recipe identity, portion and category, with
+    // exactly one candidate on each side. Never guess from a display name.
+    if (item.portion.sourceType != 'recipe') return null;
+    bool same(FoodPortion? p) =>
+        p?.sourceType == 'recipe' &&
+        p?.sourceId == item.portion.sourceId &&
+        p?.quantity == item.portion.quantity &&
+        p?.unit == item.portion.unit &&
+        p?.referenceCalories == item.portion.referenceCalories;
+    final candidates = scheduledMeals.where(
+      (i) => i.mealCategory == item.mealCategory && same(i.portion),
+    );
+    final logs = entries.where(
+      (e) => e.mealCategory == item.mealCategory && same(e.portion),
+    );
+    return candidates.length == 1 && logs.length == 1 ? logs.single : null;
+  }
+
+  final Map<String, FoodPortion> _scheduledAttempts = {};
+  Future<FoodEntry?> logScheduledMeal(
+    MealPlanItem item,
+    DateTime selectedDate,
+    double servings, {
+    bool another = false,
+    String? additionalRequestId,
+  }) async {
+    final day = nutritionLocalDate(selectedDate);
+    if (!current || date != day || item.dayOfWeek != day.weekday) {
+      throw StateError('The selected diary day changed. Open Log Meal again.');
+    }
+    if (!hasKnownMealCalories(item.portion)) {
+      throw StateError('Enter nutrition before logging this custom meal.');
+    }
+    if (!another && loggedMeal(item) != null) return loggedMeal(item);
+    if (!servings.isFinite || servings <= 0 || servings > 1000000) {
+      throw ArgumentError('Enter a valid serving quantity.');
+    }
+    final identity =
+        '$accountId:${day.toIso8601String()}:${scheduledSource(item)}';
+    final request = another
+        ? (additionalRequestId ?? nutritionRequestId())
+        : const Uuid().v5(Namespace.url.value, identity);
+    final portion = item.portion.copyWith(
+      quantity: servings,
+      sourceType: 'scheduled',
+      sourceId: scheduledSource(item),
+    );
+    portionTotals(portion);
+    final attempt = _scheduledAttempts.putIfAbsent(request, () => portion);
+    if (attempt.quantity != servings) {
+      throw StateError('Retry the original serving amount before changing it.');
+    }
+    final at = DateTime(day.year, day.month, day.day, 12);
+    return mutate(
+      () => source.saveFood(
+        name: item.name,
+        portion: attempt,
+        consumedAt: at,
+        category: item.mealCategory,
+        requestId: request,
+      ),
+      food: true,
+    );
   }
 
   final DateTime Function() clock;
@@ -62,6 +272,7 @@ class NutritionController extends ChangeNotifier {
   final Map<int, List<MealPlanItem>> _items = {};
   List<FoodEntry> _recent = const [];
   List<MealPlan> _plans = const [];
+  bool _libraryLoaded = false;
   // Keep the selected calendar label independent of its old timezone offset.
   // Reconstruct its local midnight before every query (including after travel).
   late DateTime _dateLabel;
@@ -161,6 +372,7 @@ class NutritionController extends ChangeNotifier {
       if (!current || epoch != _libraryEpoch) return;
       _recent = List<FoodEntry>.unmodifiable(result[0] as List<FoodEntry>);
       _plans = List<MealPlan>.unmodifiable(result[1] as List<MealPlan>);
+      _libraryLoaded = true;
     } catch (_) {
       if (current && epoch == _libraryEpoch) {
         libraryError =
@@ -172,10 +384,26 @@ class NutritionController extends ChangeNotifier {
         notifyListeners();
       }
     }
+    if (current && epoch == _libraryEpoch && _recommendations.isNotEmpty) {
+      // Optional device preferences must not hold a successfully saved backend
+      // plan/food operation open while the platform channel is unavailable.
+      if (mealPlanPreference.ready) {
+        await _ensureActivePlan();
+      } else {
+        unawaited(_ensureActivePlan());
+      }
+    }
   }
 
   Future<void> loadItems(int planId) async {
     if (!current) throw StateError('Sign in again to view meal plans.');
+    if (planId == 0) {
+      await Future<void>.value();
+      if (!current) return;
+      _items[0] = _recommendations.isEmpty ? const [] : _builtInItems();
+      notifyListeners();
+      return;
+    }
     final epoch = (_itemEpoch[planId] ?? 0) + 1;
     _itemEpoch[planId] = epoch;
     final rows = await source.planItems(planId);
@@ -208,6 +436,7 @@ class NutritionController extends ChangeNotifier {
     final indexed = <String, FoodTemplate>{};
     for (final item in [
       ...recommendations.map(FoodTemplate.meal),
+      ...mealRecipes.recipes.map((r) => FoodTemplate(r.name, r.portion)),
       ...recent.map(FoodTemplate.entry),
     ]) {
       indexed.putIfAbsent(
@@ -324,6 +553,7 @@ class NutritionController extends ChangeNotifier {
     _closed = true;
     _mealPlanPreference?.removeListener(_mealPlanPreferenceChanged);
     _mealPlanPreference?.dispose();
+    _mealRecipes?.dispose();
     _epoch++;
     _libraryEpoch++;
     _searchTimer?.cancel();

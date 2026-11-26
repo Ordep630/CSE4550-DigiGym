@@ -21,6 +21,7 @@ class GroceryUpdate {
   final int changed;
   final int removed;
   final int skipped;
+  final List<String> protectedPurchases;
   const GroceryUpdate(
     this.contributions,
     this.suggestions,
@@ -29,8 +30,9 @@ class GroceryUpdate {
     this.added,
     this.changed,
     this.removed,
-    this.skipped,
-  );
+    this.skipped, {
+    this.protectedPurchases = const [],
+  });
   bool get changesList => added + changed + removed > 0;
 }
 
@@ -725,15 +727,49 @@ class GroceryListController extends ChangeNotifier {
   GroceryUpdate preview(
     GroceryPlanSnapshot snapshot, {
     bool individual = false,
+    bool protectExistingPurchases = false,
   }) {
     final contributions = Map<String, List<GroceryItem>>.from(_contributions);
-    contributions[individual ? snapshot.sourceId : 'active-plan'] =
-        snapshot.ingredients;
+    if (individual && snapshot.sourceContributions != null) {
+      // A day followed by its week updates each scheduled occurrence once;
+      // it never adds the same day twice or removes unrelated day sources.
+      contributions.addAll(snapshot.sourceContributions!);
+    } else {
+      contributions[individual ? snapshot.sourceId : 'active-plan'] =
+          snapshot.ingredients;
+    }
     final aggregated = aggregateGroceryIngredients(
       contributions.values.expand((v) => v),
     );
+    final protected = <String>[];
+    final eligible = aggregated.where((item) {
+      if (!protectExistingPurchases || _generated.containsKey(item.id)) {
+        return true;
+      }
+      final identity = _catalogIdentity(item);
+      final manual = _custom.values
+          .where(
+            (existing) =>
+                (identity != null && identity == _catalogIdentity(existing)) ||
+                (item.ingredientId != null &&
+                    item.ingredientId == existing.ingredientId) ||
+                (identity == null &&
+                    item.ingredientId == null &&
+                    existing.ingredientId == null &&
+                    existing.catalogId == null &&
+                    item.category == existing.category &&
+                    normalizeGroceryName(item.name) ==
+                        normalizeGroceryName(existing.name)),
+          )
+          .firstOrNull;
+      if (manual == null) return true;
+      protected.add(
+        '${manual.name}: current ${manual.quantityLabel} kept; recipe requires ${item.amount?.label ?? 'an unknown amount'}.',
+      );
+      return false;
+    });
     final suggestions = [
-      for (final item in aggregated)
+      for (final item in eligible)
         // Existing legacy rows retain their original purchase representation.
         // Loading/opening never migrates a user's chosen quantities.
         if (_generated[item.id] case final old? when !old.shoppingDefault)
@@ -741,6 +777,12 @@ class GroceryListController extends ChangeNotifier {
         else
           _shoppingSuggestion(item),
     ];
+    if (protectExistingPurchases) {
+      // Adding meals is not a cleanup operation. Keep old purchases even when
+      // an edited scheduled occurrence no longer requires their ingredient.
+      final ids = suggestions.map((i) => i.id).toSet();
+      suggestions.addAll(_generated.values.where((i) => !ids.contains(i.id)));
+    }
     final next = {for (final i in suggestions) i.id: i};
     String signature(GroceryItem i) =>
         '${i.amount?.micros}|${i.amount?.unit.name}|${i.name}|${i.category.name}';
@@ -765,6 +807,7 @@ class GroceryListController extends ChangeNotifier {
           .where((id) => !next.containsKey(id) && !_removed.contains(id))
           .length,
       snapshot.skippedMeals,
+      protectedPurchases: protected,
     );
   }
 

@@ -404,7 +404,7 @@ void main() {
               )
               .style!
               .fontWeight,
-          FontWeight.w600,
+          FontWeight.w800,
         );
         final serving =
             tester
@@ -416,7 +416,8 @@ void main() {
           find.descendant(of: card, matching: find.byType(MealMacroChip)),
         );
         expect(chips.map((c) => c.value), ['27.6 g', '99.9 g', '18.9 g']);
-        expect(chips.every((c) => c.valueWeight == FontWeight.w600), isTrue);
+        expect(chips.map((c) => c.label), ['Protein', 'Carbs', 'Fat']);
+        expect(chips.every((c) => c.valueWeight == FontWeight.w800), isTrue);
         await tester.tap(find.text('Discover'));
         await tester.pumpAndSettle();
         final mealCard = find.byType(MealRecommendationCard).first;
@@ -453,7 +454,10 @@ void main() {
         );
         await tester.tap(key('log-recommended-meal'));
         await tester.pumpAndSettle();
-        expect(find.byType(FoodEntryEditor), findsOneWidget);
+        expect(find.byType(FoodEntryEditor), findsNothing);
+        expect(key('quick-meal-servings'), findsOneWidget);
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
         expect(source.rows.single.toJson(), snapshot);
         expect(source.writes, writes);
         expect(tester.takeException(), isNull);

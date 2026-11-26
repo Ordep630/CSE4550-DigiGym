@@ -6,17 +6,22 @@ import '../widgets/duo_layout.dart';
 
 import '../models/meal.dart';
 import '../models/nutrition.dart';
+import '../models/meal_recipe.dart';
 import '../models/user_profile.dart';
 import '../services/nutrition_controller.dart';
-import '../theme/meals_theme.dart';
-import '../widgets/daily_calorie_progress_card.dart';
 import '../theme/digigym_dashboard_theme.dart';
-import '../widgets/dashboard_glass_card.dart';
 import '../widgets/plan_weekday_selector.dart';
+import '../widgets/meal_information_card.dart';
+import '../widgets/meal_nutrition_summary.dart';
+import '../utils/calorie_format.dart';
 import '../widgets/digigym_atmospheric_background.dart';
 import '../widgets/digigym_dialog.dart';
 import '../widgets/workout_app_bar.dart';
+import 'meal_schedule_dialog.dart';
 import 'food_entry_editor.dart';
+import '../services/grocery_list_controller.dart';
+import '../widgets/grocery_plan_actions.dart';
+import '../widgets/workout_glass_card.dart';
 
 Future<bool> confirmNutritionDelete(BuildContext context, String title) async =>
     await showDialog<bool>(
@@ -90,6 +95,7 @@ class MealPlanEditor extends StatefulWidget {
   final UserProfile user;
   final List<Meal> recommendations;
   final bool embedded;
+  final GroceryListController? groceries;
   const MealPlanEditor({
     super.key,
     required this.controller,
@@ -97,16 +103,17 @@ class MealPlanEditor extends StatefulWidget {
     required this.user,
     required this.recommendations,
     this.embedded = false,
+    this.groceries,
   });
   @override
   State<MealPlanEditor> createState() => _MealPlanEditorState();
 }
 
 class _MealPlanEditorState extends State<MealPlanEditor> {
-  static const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  int _day = 1;
+  int get _day => widget.controller.viewedPlanDay(widget.plan.id!);
   bool _loading = true;
   String? _error;
+  bool get _builtIn => widget.plan.id == 0;
   @override
   void initState() {
     super.initState();
@@ -114,47 +121,23 @@ class _MealPlanEditorState extends State<MealPlanEditor> {
   }
 
   Future<void> _load() async {
-    if (mounted) {
-      setState(() {
-        _loading = true;
-        _error = null;
-      });
-    }
     try {
       await widget.controller.loadItems(widget.plan.id!);
     } catch (_) {
-      if (mounted) {
-        setState(() => _error = 'Could not load planned meals. Please retry.');
-      }
+      _error = 'Could not load planned meals. Please retry.';
     } finally {
       if (mounted) setState(() => _loading = false);
     }
   }
 
-  Future<void> _edit({MealPlanItem? item}) async {
-    final template = item == null
-        ? await chooseNutritionFood(
-            context,
-            widget.controller,
-            widget.recommendations,
-          )
-        : null;
-    if (!mounted || (item == null && template == null)) return;
-    await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        builder: (_) => MealsTheme(
-          child: FoodEntryEditor(
-            controller: widget.controller,
-            template: template,
-            planId: widget.plan.id!,
-            planItem: item,
-            planDay: _day,
-          ),
-        ),
-      ),
-    );
-  }
-
+  Future<void> _edit({MealPlanItem? item}) => scheduleMeal(
+    context,
+    widget.controller,
+    widget.recommendations,
+    planId: widget.plan.id!,
+    day: _day,
+    item: item,
+  );
   Future<void> _remove(MealPlanItem item) async {
     if (!await confirmNutritionDelete(context, 'Remove planned meal?') ||
         !mounted) {
@@ -167,33 +150,9 @@ class _MealPlanEditorState extends State<MealPlanEditor> {
       );
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Could not remove the meal. Please retry.'),
-          ),
-        );
+        setState(() => _error = 'Could not remove the meal. Please retry.');
       }
     }
-  }
-
-  Future<void> _log(MealPlanItem item) async {
-    await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        builder: (_) => MealsTheme(
-          child: FoodEntryEditor(
-            controller: widget.controller,
-            template: FoodTemplate(
-              item.name,
-              item.portion.copyWith(
-                sourceType: 'plan',
-                sourceId: item.id.toString(),
-              ),
-            ),
-            category: item.mealCategory,
-          ),
-        ),
-      ),
-    );
   }
 
   @override
@@ -206,196 +165,314 @@ class _MealPlanEditorState extends State<MealPlanEditor> {
           backgroundColor: Colors.transparent,
           appBar: widget.embedded
               ? null
-              : workoutAppBar(context, title: widget.plan.name, showBack: true),
+              : workoutAppBar(context, title: 'Meal Plan', showBack: true),
           body: AnimatedBuilder(
             animation: widget.controller,
             builder: (context, _) {
-              final rows = widget.controller
+              final data = widget.controller;
+              final theme = Theme.of(context);
+              final green = DigiGymSurfaces.of(context).accent;
+              final rows = data
                   .itemsFor(widget.plan.id!)
-                  .where((item) => item.dayOfWeek == _day)
+                  .where((i) => i.dayOfWeek == _day)
                   .toList();
               final totals = DailyNutrition.planned(rows);
-              return SafeArea(
-                top: false,
-                bottom: false,
-                child: ListView(
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
-                  padding: EdgeInsets.fromLTRB(
-                    widget.embedded ? 0 : 20,
-                    20,
-                    widget.embedded ? 0 : 20,
-                    24 + MediaQuery.paddingOf(context).bottom,
-                  ),
-                  children: [
-                    if (widget.embedded) ...[
-                      Text(
-                        widget.plan.name,
-                        style: Theme.of(context).textTheme.titleLarge
-                            ?.copyWith(fontWeight: FontWeight.w600),
-                      ),
-                      const SizedBox(height: 12),
-                    ],
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            widget.controller.activeMealPlanId == widget.plan.id
-                                ? 'Active Plan · on this device'
-                                : 'Plan your week. Planned meals count only after you log them.',
-                          ),
-                        ),
-                        if (widget.controller.activeMealPlanId !=
-                            widget.plan.id)
-                          TextButton(
-                            key: const ValueKey('activate-meal-plan'),
-                            onPressed:
-                                widget.controller.mealPlanPreference.ready &&
-                                    !widget.controller.mealPlanPreference.busy
-                                ? () => widget.controller.useMealPlan(
-                                    widget.plan.id!,
-                                  )
-                                : null,
-                            child: const Text('Set as Active Plan'),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
-                    PlanWeekdaySelector(
-                      keyPrefix: 'plan-day',
-                      selected: _day - 1,
-                      onSelected: (i) => setState(() => _day = i + 1),
-                    ),
-                    const SizedBox(height: 18),
-                    DashboardGlassCard(
-                      child: Column(
+              final expanded = data.expandedMealItems;
+              final allExpanded =
+                  rows.isNotEmpty && rows.every((i) => expanded.contains(i.id));
+              return ListView(
+                primary: false,
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: EdgeInsets.fromLTRB(
+                  widget.embedded ? 0 : 20,
+                  widget.embedded ? 8 : 20,
+                  widget.embedded ? 0 : 20,
+                  24 + MediaQuery.paddingOf(context).bottom,
+                ),
+                children: [
+                  LayoutBuilder(
+                    builder: (context, box) {
+                      final heading = Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            '${days[_day - 1]} · planned nutrition',
-                            style: Theme.of(context).textTheme.titleMedium
-                                ?.copyWith(fontWeight: FontWeight.w600),
-                          ),
-                          const SizedBox(height: 10),
-                          Text(
-                            '${totals.calories} Cal',
-                            key: const ValueKey('planned-calories'),
-                            style: Theme.of(context).textTheme.headlineMedium
-                                ?.copyWith(
-                                  fontSize: 36,
-                                  fontWeight: FontWeight.w600,
-                                ),
+                            widget.plan.name,
+                            key: const ValueKey('meal-plan-title'),
+                            style: theme.textTheme.titleLarge?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                           const SizedBox(height: 8),
                           Text(
-                            'Daily target: ${widget.user.estimatedCalories} Cal · '
-                            '${totals.calories <= widget.user.estimatedCalories ? '${widget.user.estimatedCalories - totals.calories} below target' : '${totals.calories - widget.user.estimatedCalories} over target'}',
+                            'Weekly Schedule',
+                            style: TextStyle(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
                           ),
                         ],
-                      ),
+                      );
+                      final status = data.activeMealPlanId == widget.plan.id
+                          ? Text(
+                              'Active Plan',
+                              key: const ValueKey('meal-plan-active-status'),
+                              style: TextStyle(
+                                color: green,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            )
+                          : TextButton(
+                              key: const ValueKey('activate-meal-plan'),
+                              onPressed:
+                                  data.mealPlanPreference.ready && !data.busy
+                                  ? () => data.useMealPlan(widget.plan.id!)
+                                  : null,
+                              child: const Text('Set as Active Plan'),
+                            );
+                      if (box.maxWidth < 340 ||
+                          MediaQuery.textScalerOf(context).scale(14) > 20) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            heading,
+                            const SizedBox(height: 8),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: status,
+                            ),
+                          ],
+                        );
+                      }
+                      return Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(child: heading),
+                          const SizedBox(width: 8),
+                          status,
+                        ],
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  PlanWeekdaySelector(
+                    keyPrefix: 'plan-day',
+                    selected: _day - 1,
+                    onSelected: (i) =>
+                        data.selectPlanDay(widget.plan.id!, i + 1),
+                  ),
+                  const SizedBox(height: 16),
+                  WorkoutGlassCard(
+                    key: const ValueKey('planned-nutrition-card'),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
                     ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          totals.plannedCalorieLabel.replaceFirst(
+                            '${totals.calories} planned Cal',
+                            CalorieFormat.format(
+                              totals.calories,
+                              grouped: true,
+                            ).replaceFirst(' Cal', ' planned Cal'),
+                          ),
+                          key: const ValueKey('planned-calories'),
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        MealMacroPills(
+                          protein: totals.protein.label,
+                          carbs: totals.carbs.label,
+                          fat: totals.fat.label,
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (!_builtIn) ...[
                     const SizedBox(height: 12),
-                    DailyMacroSummary(totals: totals, colorLabels: true),
-                    const SizedBox(height: 18),
                     FilledButton.icon(
                       key: const ValueKey('add-planned-meal'),
-                      onPressed: widget.controller.busy ? null : () => _edit(),
+                      onPressed: data.busy ? null : () => _edit(),
                       icon: const Icon(Icons.add),
                       label: const Text('Add Planned Meal'),
                     ),
-                    if (_loading) const LinearProgressIndicator(),
-                    if (_error != null) ...[
-                      Text(_error!),
-                      TextButton(onPressed: _load, child: const Text('Retry')),
-                    ],
-                    if (widget.controller.libraryError != null) ...[
-                      Text(widget.controller.libraryError!),
-                      TextButton(
-                        onPressed: _load,
-                        child: const Text('Reload saved meals'),
+                  ],
+                  if (widget.groceries != null) ...[
+                    const SizedBox(height: 8),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: OutlinedButton.icon(
+                        key: const ValueKey('plan-add-groceries'),
+                        onPressed: data.busy
+                            ? null
+                            : () => addMealPlanGroceries(
+                                context,
+                                widget.groceries!,
+                                data,
+                                widget.plan,
+                                _day,
+                              ),
+                        icon: const Icon(Icons.shopping_basket_outlined),
+                        label: const Text('Add Ingredients to Groceries'),
                       ),
-                    ],
-                    for (final category in NutritionMath.categories) ...[
-                      const SizedBox(height: 22),
+                    ),
+                  ],
+                  if (_loading) const LinearProgressIndicator(),
+                  if (_error != null) ...[
+                    Text(_error!),
+                    TextButton(onPressed: _load, child: const Text('Retry')),
+                  ],
+                  if (rows.isNotEmpty)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton.icon(
+                        key: const ValueKey('meal-expand-all'),
+                        icon: const Icon(Icons.unfold_more_rounded),
+                        label: Text(
+                          allExpanded ? 'Collapse All' : 'Expand All',
+                        ),
+                        onPressed: () => setState(() {
+                          for (final i in rows) {
+                            if (allExpanded) {
+                              expanded.remove(i.id);
+                            } else {
+                              expanded.add(i.id!);
+                            }
+                          }
+                        }),
+                      ),
+                    ),
+                  for (final category in NutritionMath.categories) ...[
+                    const SizedBox(height: 16),
+                    Text(
+                      category,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    if (!_loading &&
+                        !rows.any((i) => i.mealCategory == category))
                       Text(
-                        category,
-                        style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(fontWeight: FontWeight.w600),
+                        'No meals planned.',
+                        style: theme.textTheme.bodySmall,
                       ),
-                      const SizedBox(height: 8),
-                      if (!_loading &&
-                          !rows.any((item) => item.mealCategory == category))
-                        const Text('No meals planned.'),
-                      for (final item in rows.where(
-                        (item) => item.mealCategory == category,
-                      ))
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: DashboardGlassCard(
-                            padding: const EdgeInsets.all(14),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        item.name,
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .titleSmall,
-                                      ),
-                                    ),
-                                    PopupMenuButton<String>(
-                                      enabled: !widget.controller.busy,
-                                      onSelected: (action) => action == 'edit'
-                                          ? _edit(item: item)
-                                          : _remove(item),
-                                      itemBuilder: (_) => const [
-                                        PopupMenuItem(
-                                          value: 'edit',
-                                          child: Text('Edit'),
-                                        ),
-                                        PopupMenuItem(
-                                          value: 'remove',
-                                          child: Text('Remove'),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                                Text(
-                                  '${NutritionMath.format(item.portion.quantity)} ${item.portion.unit} · ${portionTotals(item.portion).calories} Cal',
-                                ),
-                                const SizedBox(height: 8),
-                                OutlinedButton.icon(
-                                  key: ValueKey('log-plan-item-${item.id}'),
-                                  onPressed:
-                                      widget.controller.busy ||
-                                          widget.controller.loggedToday(
-                                            item.id!,
-                                          )
-                                      ? null
-                                      : () => _log(item),
-                                  icon: Icon(
-                                    widget.controller.loggedToday(item.id!)
-                                        ? Icons.check
-                                        : Icons.add,
-                                  ),
-                                  label: Text(
-                                    widget.controller.loggedToday(item.id!)
-                                        ? 'Logged today'
-                                        : 'Log This Meal',
-                                  ),
-                                ),
-                              ],
+                    for (final item in rows.where(
+                      (i) => i.mealCategory == category,
+                    ))
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: MealInformationCard(
+                          key: ValueKey('planned-meal-${item.id}'),
+                          name: item.name,
+                          serving:
+                              '${NutritionMath.format(item.portion.quantity)} ${item.portion.unit}',
+                          calories: hasKnownMealCalories(item.portion)
+                              ? '${portionTotals(item.portion).calories} Cal'
+                              : 'Nutrition unknown',
+                          protein: MealMacroPills.amount(
+                            portionTotals(item.portion).protein,
+                          ),
+                          carbs: MealMacroPills.amount(
+                            portionTotals(item.portion).carbs,
+                          ),
+                          fat: MealMacroPills.amount(
+                            portionTotals(item.portion).fat,
+                          ),
+                          onTitleTap: () => setState(() {
+                            if (!expanded.remove(item.id)) {
+                              expanded.add(item.id!);
+                            }
+                          }),
+                          trailing: IconButton(
+                            tooltip: expanded.contains(item.id)
+                                ? 'Collapse meal'
+                                : 'Expand meal',
+                            onPressed: () => setState(() {
+                              if (!expanded.remove(item.id)) {
+                                expanded.add(item.id!);
+                              }
+                            }),
+                            icon: Icon(
+                              expanded.contains(item.id)
+                                  ? Icons.expand_less
+                                  : Icons.expand_more,
                             ),
                           ),
+                          details: !expanded.contains(item.id)
+                              ? null
+                              : Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    const Text(
+                                      'Ingredients per reference serving',
+                                    ),
+                                    for (final i in data.recipeIngredients(
+                                      item.portion,
+                                    ))
+                                      Text('${i.amount.label} · ${i.name}'),
+                                    if (!_builtIn)
+                                      Wrap(
+                                        spacing: 8,
+                                        children: [
+                                          TextButton.icon(
+                                            onPressed: data.busy
+                                                ? null
+                                                : () => _edit(item: item),
+                                            icon: const Icon(
+                                              Icons.edit_outlined,
+                                            ),
+                                            label: const Text('Edit / Replace'),
+                                          ),
+                                          TextButton.icon(
+                                            key: ValueKey(
+                                              'edit-meal-ingredients-${item.id}',
+                                            ),
+                                            onPressed: data.busy
+                                                ? null
+                                                : () => Navigator.of(context)
+                                                      .push<bool>(
+                                                        MaterialPageRoute(
+                                                          builder: (_) =>
+                                                              FoodEntryEditor(
+                                                                controller:
+                                                                    data,
+                                                                planId: widget
+                                                                    .plan
+                                                                    .id,
+                                                                planItem: item,
+                                                              ),
+                                                        ),
+                                                      ),
+                                            icon: const Icon(
+                                              Icons.restaurant_outlined,
+                                            ),
+                                            label: const Text(
+                                              'Edit Ingredients',
+                                            ),
+                                          ),
+                                          TextButton.icon(
+                                            onPressed: data.busy
+                                                ? null
+                                                : () => _remove(item),
+                                            icon: const Icon(
+                                              Icons.delete_outline,
+                                            ),
+                                            label: const Text('Remove'),
+                                          ),
+                                        ],
+                                      ),
+                                  ],
+                                ),
                         ),
-                    ],
-                    const SizedBox(height: 28),
+                      ),
                   ],
-                ),
+                ],
               );
             },
           ),

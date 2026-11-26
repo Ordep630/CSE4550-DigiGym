@@ -7,20 +7,25 @@ import 'package:flutter/material.dart';
 
 import '../models/meal.dart';
 import '../models/nutrition.dart';
+import '../models/meal_recipe.dart';
 import '../models/user_profile.dart';
 import '../services/nutrition_controller.dart';
-import '../theme/nutrition_macro_colors.dart';
 import '../theme/meals_theme.dart';
-import '../theme/home_activity_colors.dart';
 import '../widgets/duo_layout.dart';
 import '../widgets/daily_calorie_progress_card.dart';
-import '../widgets/dashboard_glass_card.dart';
+import '../widgets/digigym_atmospheric_background.dart';
 import '../widgets/meal_recommendation_card.dart';
 import '../widgets/meal_nutrition_summary.dart';
+import '../widgets/meal_information_card.dart';
 import '../widgets/workout_app_bar.dart';
 import 'food_entry_editor.dart';
 import 'meal_details_screen.dart';
 import 'meal_plan_editor.dart';
+import 'meal_actions.dart';
+import 'meal_schedule_dialog.dart';
+import '../widgets/digigym_plan_wordmark.dart';
+import '../theme/digigym_dashboard_theme.dart';
+import '../widgets/workout_glass_card.dart';
 
 class NutritionWorkspace extends StatefulWidget {
   final UserProfile user;
@@ -54,8 +59,17 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
   @override
   void initState() {
     super.initState();
+    data.configureMeals(widget.recommendations);
     _tabs = TabController(length: 3, vsync: this, initialIndex: data.section);
     _tabs.addListener(() => data.section = _tabs.index);
+  }
+
+  @override
+  void didUpdateWidget(NutritionWorkspace oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.recommendations != widget.recommendations) {
+      data.configureMeals(widget.recommendations);
+    }
   }
 
   void _message(String text) {
@@ -128,34 +142,22 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
   }
 
   Future<void> _planFood(FoodTemplate template) async {
-    final chosen = await showModalBottomSheet<int>(
-      context: context,
-      builder: (context) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          padding: const EdgeInsets.all(20),
-          children: [
-            Text(
-              'Add to meal plan',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            for (final plan in data.plans)
-              ListTile(
-                title: Text(plan.name),
-                onTap: () => Navigator.pop(context, plan.id),
-              ),
-            ListTile(
-              leading: const Icon(Icons.add),
-              title: const Text('Create new plan'),
-              onTap: () => Navigator.pop(context, -1),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (chosen == null || !mounted) return;
-    final id = chosen == -1 ? (await _createPlan())?.id : chosen;
-    if (id != null && mounted) await _editor(template: template, planId: id);
+    var id =
+        data.plans
+            .where((p) => p.id == data.activeMealPlanId)
+            .firstOrNull
+            ?.id ??
+        data.plans.firstOrNull?.id;
+    id ??= (await _createPlan())?.id;
+    if (id != null && mounted) {
+      await scheduleMeal(
+        context,
+        data,
+        widget.recommendations,
+        planId: id,
+        template: template,
+      );
+    }
   }
 
   void _details(Meal meal, {bool expanded = false}) {
@@ -167,7 +169,7 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
       MaterialPageRoute(
         builder: (_) => MealDetailsScreen(
           meal: meal,
-          onLog: () => _editor(template: FoodTemplate.meal(meal)),
+          onLog: () => confirmLogMeal(context, data, FoodTemplate.meal(meal)),
           onAddToPlan: () => _planFood(FoodTemplate.meal(meal)),
           onAddIngredients: widget.groceries == null
               ? null
@@ -186,6 +188,7 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
           child: MealPlanEditor(
             controller: data,
             plan: plan,
+            groceries: widget.groceries,
             user: widget.user,
             recommendations: widget.recommendations,
           ),
@@ -227,11 +230,145 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
     }
   }
 
+  void _viewDailyPlan() {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => DuoSafeRoute(
+          child: MealsTheme(
+            child: DigiGymAtmosphericBackground(
+              child: Scaffold(
+                backgroundColor: Colors.transparent,
+                appBar: workoutAppBar(
+                  context,
+                  title: 'Daily Meal Plan',
+                  showBack: true,
+                ),
+                body: SafeArea(
+                  top: false,
+                  child: AnimatedBuilder(
+                    animation: data,
+                    builder: (context, _) => RefreshIndicator(
+                      onRefresh: () => data.loadDay(data.date),
+                      child: ListView(
+                        padding: const EdgeInsets.all(20),
+                        children: [
+                          Text(
+                            MaterialLocalizations.of(context)
+                                .formatMediumDate(data.date),
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          ..._mealSections(onPlanScreen: true),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _mealSections({bool onPlanScreen = false}) {
+    final theme = Theme.of(context);
+    final rows = data.entries;
+    final scheduled = data.scheduledMeals;
+    final linked = {
+      for (final item in scheduled)
+        if (data.loggedMeal(item)?.id != null) data.loggedMeal(item)!.id!,
+    };
+    return <Widget>[
+      if (data.activeMealPlanId == null && !data.libraryLoading)
+        TextButton(
+          onPressed: () {
+            if (onPlanScreen) Navigator.of(context).pop();
+            _tabs.animateTo(2);
+          },
+          child: const Text('Choose a meal plan in My Plans'),
+        ),
+      if (data.libraryError != null) ...[
+        Text(data.libraryError!),
+        TextButton(
+          onPressed: data.loadLibrary,
+          child: const Text('Retry schedule'),
+        ),
+      ],
+      for (final category in [
+        ...NutritionMath.categories,
+        if (rows.any((row) => row.mealCategory == null)) 'Unassigned',
+      ]) ...[
+        const SizedBox(height: 22),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                category,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            Text(
+              '${rows.where((row) => (row.mealCategory ?? 'Unassigned') == category).fold(0, (n, row) => n + row.calories)} Cal logged',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 9),
+        for (final item in scheduled.where((i) => i.mealCategory == category))
+          _scheduledCard(item),
+        for (final entry in rows.where(
+          (row) =>
+              !linked.contains(row.id) &&
+              (row.mealCategory ?? 'Unassigned') == category,
+        ))
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: MealInformationCard(
+              key: ValueKey('diary-entry-${entry.id}'),
+              name: entry.name,
+              serving:
+                  '${entry.portion == null ? 'Legacy serving' : '${NutritionMath.format(entry.portion!.quantity)} ${entry.portion!.unit}'} · ${TimeOfDay.fromDateTime(entry.consumedAt.toLocal()).format(context)}',
+              servingKey: ValueKey('diary-entry-serving-${entry.id}'),
+              macrosKey: ValueKey('diary-entry-macros-${entry.id}'),
+              calories: '${entry.calories} Cal',
+              protein: MealMacroPills.amount(entry.proteinGrams),
+              carbs: MealMacroPills.amount(entry.carbohydrateGrams),
+              fat: MealMacroPills.amount(entry.fatGrams),
+              onTap: data.busy ? null : () => _editor(entry: entry),
+              footer: Align(
+                alignment: Alignment.centerRight,
+                child: PopupMenuButton<String>(
+                  enabled: !data.busy,
+                  onSelected: (action) =>
+                      action == 'edit' ? _editor(entry: entry) : _delete(entry),
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'edit', child: Text('Edit')),
+                    PopupMenuItem(value: 'delete', child: Text('Delete')),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        if (!rows.any(
+              (row) => (row.mealCategory ?? 'Unassigned') == category,
+            ) &&
+            !scheduled.any((i) => i.mealCategory == category))
+          Text('No meals planned.', style: theme.textTheme.bodySmall),
+      ],
+    ];
+  }
+
   Widget _diary() {
     final theme = Theme.of(context);
-    final macroColors = NutritionMacroColors.of(context);
+    final folded =
+        theme.platform == TargetPlatform.iOS &&
+        DuoLayout.isOuterDisplay(context);
     final date = data.date;
-    final rows = data.entries;
     final summary = <Widget>[
       Row(
         children: [
@@ -297,166 +434,27 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
         ),
       ],
       const SizedBox(height: 18),
+      if (folded) ...[
+        FilledButton.icon(
+          key: const ValueKey('view-daily-meal-plan'),
+          onPressed: _viewDailyPlan,
+          style: FilledButton.styleFrom(
+            minimumSize: const Size(48, 48),
+            padding: const EdgeInsets.all(12),
+          ),
+          icon: const Icon(Icons.arrow_forward_rounded),
+          label: const Text('View Plan'),
+        ),
+        const SizedBox(height: 10),
+      ],
       OutlinedButton.icon(
         key: const ValueKey('add-food'),
         onPressed: data.busy ? null : () => _add(),
         icon: const Icon(Icons.add),
         label: const Text('Add Food'),
       ),
-      if (!data.loading && data.error == null && rows.isEmpty)
-        const Padding(
-          padding: EdgeInsets.only(top: 18),
-          child: Text(
-            'Nothing logged yet. Add what you actually ate to track this day.',
-          ),
-        ),
     ];
-    final entries = <Widget>[
-      for (final category in [
-        ...NutritionMath.categories,
-        if (rows.any((row) => row.mealCategory == null)) 'Unassigned',
-      ]) ...[
-        const SizedBox(height: 22),
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                category,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-            Text(
-              '${rows.where((row) => (row.mealCategory ?? 'Unassigned') == category).fold(0, (n, row) => n + row.calories)} Cal',
-              style: theme.textTheme.labelLarge,
-            ),
-          ],
-        ),
-        const SizedBox(height: 9),
-        for (final entry in rows.where(
-          (row) => (row.mealCategory ?? 'Unassigned') == category,
-        ))
-          Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: DashboardGlassCard(
-              key: ValueKey('diary-entry-${entry.id}'),
-              padding: const EdgeInsets.all(14),
-              child: InkWell(
-                onTap: data.busy ? null : () => _editor(entry: entry),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            entry.name,
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              fontWeight: _refinedPresentation
-                                  ? FontWeight.w600
-                                  : FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 5),
-                          if (_refinedPresentation)
-                            Text.rich(
-                              TextSpan(
-                                children: [
-                                  if (entry.portion == null)
-                                    const TextSpan(text: 'Legacy serving')
-                                  else ...[
-                                    TextSpan(
-                                      text: NutritionMath.format(
-                                        entry.portion!.quantity,
-                                      ),
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w600,
-                                        color: theme.colorScheme.onSurface,
-                                      ),
-                                    ),
-                                    TextSpan(text: ' ${entry.portion!.unit}'),
-                                  ],
-                                  TextSpan(
-                                    text:
-                                        ' · ${TimeOfDay.fromDateTime(entry.consumedAt.toLocal()).format(context)}',
-                                  ),
-                                ],
-                              ),
-                              key: ValueKey('diary-entry-serving-${entry.id}'),
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
-                              ),
-                            )
-                          else
-                            Text(
-                              '${entry.portion == null ? 'Legacy serving' : '${NutritionMath.format(entry.portion!.quantity)} ${entry.portion!.unit}'} · '
-                              '${TimeOfDay.fromDateTime(entry.consumedAt.toLocal()).format(context)}',
-                              style: theme.textTheme.bodySmall,
-                            ),
-                          const SizedBox(height: 6),
-                          Text(
-                            '${entry.calories} Cal',
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              color: _refinedPresentation
-                                  ? HomeActivityColors.calories(
-                                      theme.brightness,
-                                    )
-                                  : DailyCalorieProgressCard.orange,
-                              fontWeight: _refinedPresentation
-                                  ? FontWeight.w600
-                                  : null,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Wrap(
-                            key: ValueKey('diary-entry-macros-${entry.id}'),
-                            spacing: 7,
-                            runSpacing: 8,
-                            children: [
-                              for (final (label, value, color) in [
-                                ('P', entry.proteinGrams, macroColors.protein),
-                                (
-                                  'C',
-                                  entry.carbohydrateGrams,
-                                  macroColors.carbs,
-                                ),
-                                ('F', entry.fatGrams, macroColors.fat),
-                              ])
-                                MealMacroChip(
-                                  label: label,
-                                  value:
-                                      '${value == null ? '?' : NutritionMath.format(value)} g',
-                                  labelColor: color,
-                                  labelWeight: NutritionMacroColors.labelWeight,
-                                  valueWeight: _refinedPresentation
-                                      ? FontWeight.w600
-                                      : FontWeight.normal,
-                                ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                    PopupMenuButton<String>(
-                      enabled: !data.busy,
-                      onSelected: (action) => action == 'edit'
-                          ? _editor(entry: entry)
-                          : _delete(entry),
-                      itemBuilder: (_) => const [
-                        PopupMenuItem(value: 'edit', child: Text('Edit')),
-                        PopupMenuItem(value: 'delete', child: Text('Delete')),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        if (!rows.any((row) => (row.mealCategory ?? 'Unassigned') == category))
-          Text('No food logged.', style: theme.textTheme.bodySmall),
-      ],
-    ];
+    final entries = _mealSections();
     return LayoutBuilder(
       builder: (context, constraints) {
         final columns = DuoLayout.columns(
@@ -466,7 +464,7 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
           secondMin: 320,
           firstFraction: .48,
         );
-        if (columns == null) {
+        if (folded || columns == null) {
           return RefreshIndicator(
             onRefresh: () => data.loadDay(date),
             child: ListView(
@@ -478,7 +476,7 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
                 20,
                 28 + MediaQuery.paddingOf(context).bottom,
               ),
-              children: [...summary, ...entries],
+              children: [...summary, if (!folded) ...entries],
             ),
           );
         }
@@ -513,6 +511,108 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
     );
   }
 
+  Widget _scheduledCard(MealPlanItem item) {
+    final logged = data.loggedMeal(item);
+    final totals = portionTotals(item.portion);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: MealInformationCard(
+        key: ValueKey('scheduled-meal-${item.id}'),
+        name: item.name,
+        serving:
+            '${NutritionMath.format(logged?.portion?.quantity ?? item.portion.quantity)} ${item.portion.unit}',
+        calories: logged != null
+            ? '${logged.calories} Cal'
+            : hasKnownMealCalories(item.portion)
+            ? '${totals.calories} Cal'
+            : 'Nutrition unknown',
+        protein: MealMacroPills.amount(
+          logged == null ? totals.protein : logged.proteinGrams,
+        ),
+        carbs: MealMacroPills.amount(
+          logged == null ? totals.carbs : logged.carbohydrateGrams,
+        ),
+        fat: MealMacroPills.amount(
+          logged == null ? totals.fat : logged.fatGrams,
+        ),
+        footer: logged == null
+            ? Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  key: ValueKey('log-scheduled-${item.id}'),
+                  icon: const Icon(Icons.add),
+                  onPressed: data.busy
+                      ? null
+                      : () {
+                          if (!hasKnownMealCalories(item.portion)) {
+                            _editor(
+                              template: FoodTemplate(
+                                item.name,
+                                item.portion.copyWith(
+                                  sourceType: 'scheduled',
+                                  sourceId: data.scheduledSource(item),
+                                ),
+                              ),
+                              category: item.mealCategory,
+                            );
+                          } else {
+                            confirmLogMeal(
+                              context,
+                              data,
+                              FoodTemplate(item.name, item.portion),
+                              scheduled: item,
+                              category: item.mealCategory,
+                            );
+                          }
+                        },
+                  label: const Text('Log Meal'),
+                ),
+              )
+            : ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.check_circle_outline,
+                      color: Theme.of(context).colorScheme.primary,
+                      size: 20,
+                    ),
+                    const SizedBox(width: 8),
+                    const Expanded(child: Text('Logged')),
+                    PopupMenuButton<String>(
+                      tooltip: 'Logged meal options',
+                      onSelected: (action) {
+                        if (action == 'edit') {
+                          _editor(entry: logged);
+                        } else {
+                          confirmLogMeal(
+                            context,
+                            data,
+                            FoodTemplate(item.name, item.portion),
+                            scheduled: item,
+                            category: item.mealCategory,
+                            another: true,
+                          );
+                        }
+                      },
+                      itemBuilder: (_) => const [
+                        PopupMenuItem(
+                          value: 'edit',
+                          child: Text('Edit logged food'),
+                        ),
+                        PopupMenuItem(
+                          value: 'another',
+                          child: Text('Log another serving'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+      ),
+    );
+  }
+
   Widget _discover() => LayoutBuilder(
     builder: (context, constraints) {
       final wide =
@@ -523,13 +623,23 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
             secondMin: 320,
           ) !=
           null;
+      final matches = widget.recommendations
+          .where(
+            (meal) =>
+                meal.name.toLowerCase().contains(_query.trim().toLowerCase()),
+          )
+          .toList();
+      final selected =
+          matches.where((meal) => meal.id == _selectedMealId).firstOrNull ??
+          matches.firstOrNull;
+      _selectedMealId = selected?.id;
       final listing = ListView(
         primary: false,
         key: PageStorageKey('nutrition-discover-${data.accountId}'),
         padding: EdgeInsets.fromLTRB(
+          wide ? 0 : 20,
           20,
-          20,
-          20,
+          wide ? 0 : 20,
           20 + MediaQuery.paddingOf(context).bottom,
         ),
         children: [
@@ -537,85 +647,29 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
             controller: _search,
             key: const ValueKey('discover-food-search'),
             decoration: const InputDecoration(
-              labelText: 'Search meals and recent foods',
+              labelText: 'Search meals',
               prefixIcon: Icon(Icons.search),
             ),
             maxLength: 100,
-            onChanged: (value) {
-              setState(() => _query = value);
-              data.searchCatalog(value);
-            },
+            onChanged: (value) => setState(() => _query = value),
           ),
           const SizedBox(height: 12),
-          const Text(
-            'Recipe nutrition is approximate. Recent foods keep their saved serving and nutrition.',
-          ),
-          if (data.libraryError != null) ...[
-            Text(data.libraryError!),
-            TextButton(
-              onPressed: data.loadLibrary,
-              child: const Text('Retry saved foods'),
-            ),
-          ],
-          const SizedBox(height: 18),
-          if (data.searchingCatalog) const LinearProgressIndicator(),
-          if (_query.trim().isNotEmpty && data.catalogMessage != null) ...[
-            Text(data.catalogMessage!),
-            const SizedBox(height: 12),
-          ],
-          if (_query.trim().isEmpty) ...[
-            Text(
-              'Recommended for you',
-              style: Theme.of(context).textTheme.titleMedium
-                  ?.copyWith(fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 12),
-            for (var i = 0; i < widget.recommendations.length; i++)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 14),
-                child: MealRecommendationCard(
-                  key: ValueKey('meal-${widget.recommendations[i].id}'),
-                  meal: widget.recommendations[i],
-                  iconIndex: i,
-                  refinedPresentation: _refinedPresentation,
-                  selected: wide
-                      ? _selectedMealId == widget.recommendations[i].id
-                      : null,
-                  onTap: () =>
-                      _details(widget.recommendations[i], expanded: wide),
-                ),
+          if (matches.isEmpty) const Text('No meals match your search.'),
+          for (final (index, meal) in matches.indexed)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: MealRecommendationCard(
+                key: ValueKey('meal-${meal.id}'),
+                meal: meal,
+                iconIndex: index,
+                refinedPresentation: _refinedPresentation,
+                selected: wide ? meal.id == selected?.id : null,
+                onTap: () => _details(meal, expanded: wide),
               ),
-            if (widget.recommendations.isEmpty)
-              const Text(
-                'No recommendations match your current profile. You can still search recent foods or enter food manually.',
-              ),
-            const SizedBox(height: 10),
-            Text(
-              'Recent & custom foods',
-              style: Theme.of(context).textTheme.titleMedium,
             ),
-            for (final food in data.foods(const [], '')) _searchResult(food),
-          ] else ...[
-            if (data.foods(widget.recommendations, _query).isEmpty)
-              const Text(
-                'No matches. Enter this food manually using its label.',
-              ),
-            for (final food in data.foods(widget.recommendations, _query))
-              _searchResult(food),
-          ],
-          const SizedBox(height: 16),
-          OutlinedButton.icon(
-            onPressed: () =>
-                _editor(template: FoodTemplate('', manualFoodPortion())),
-            icon: const Icon(Icons.edit_outlined),
-            label: const Text('Enter Food Manually'),
-          ),
         ],
       );
       if (!wide) return listing;
-      final selected = widget.recommendations
-          .where((meal) => meal.id == _selectedMealId)
-          .firstOrNull;
       return Padding(
         key: const ValueKey('duo-nutrition-discover'),
         padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -625,33 +679,30 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
           fillHeight: true,
           first: listing,
           second: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 20),
+            padding: const EdgeInsets.only(top: 8, bottom: 20),
             child: selected == null
-                ? Align(
-                    alignment: Alignment.topCenter,
-                    child: DashboardGlassCard(
-                      child: const Text(
-                        'Select a meal to view its recipe and nutrition.',
-                      ),
-                    ),
+                ? const Align(
+                    alignment: Alignment.topLeft,
+                    child: Text('No matching meals.'),
                   )
-                : DashboardGlassCard(
-                    child: MealDetailsContent(
-                      key: ValueKey(selected.id),
-                      meal: selected,
-                      embedded: true,
-                      padding: EdgeInsets.zero,
-                      onLog: () =>
-                          _editor(template: FoodTemplate.meal(selected)),
-                      onAddToPlan: () => _planFood(FoodTemplate.meal(selected)),
-                      onAddIngredients: widget.groceries == null
-                          ? null
-                          : () => addRecipeGroceries(
-                              context,
-                              widget.groceries!,
-                              selected,
-                            ),
+                : MealDetailsContent(
+                    key: ValueKey(selected.id),
+                    meal: selected,
+                    embedded: true,
+                    padding: EdgeInsets.zero,
+                    onLog: () => confirmLogMeal(
+                      context,
+                      data,
+                      FoodTemplate.meal(selected),
                     ),
+                    onAddToPlan: () => _planFood(FoodTemplate.meal(selected)),
+                    onAddIngredients: widget.groceries == null
+                        ? null
+                        : () => addRecipeGroceries(
+                            context,
+                            widget.groceries!,
+                            selected,
+                          ),
                   ),
           ),
         ),
@@ -659,41 +710,14 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
     },
   );
 
-  Widget _searchResult(FoodTemplate food) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 6),
-    child: DashboardGlassCard(
-      padding: const EdgeInsets.all(12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(food.name, style: Theme.of(context).textTheme.titleSmall),
-          Text(
-            '${portionTotals(food.portion).calories} Cal · ${NutritionMath.format(food.portion.quantity)} ${food.portion.unit}',
-          ),
-          Wrap(
-            spacing: 8,
-            children: [
-              TextButton(
-                onPressed: data.busy ? null : () => _editor(template: food),
-                child: const Text('Log Food'),
-              ),
-              TextButton(
-                onPressed: data.busy ? null : () => _planFood(food),
-                child: const Text('Add to Plan'),
-              ),
-            ],
-          ),
-        ],
-      ),
-    ),
-  );
-
   Widget _plans() {
     final wide = DuoLayout.poseOf(context) == DuoPose.expandedLandscape;
     final selected =
-        data.plans.where((p) => p.id == _selectedPlanId).firstOrNull ??
-        data.plans.where((p) => p.id == data.activeMealPlanId).firstOrNull ??
-        data.plans.firstOrNull;
+        data.availablePlans.where((p) => p.id == _selectedPlanId).firstOrNull ??
+        data.availablePlans
+            .where((p) => p.id == data.activeMealPlanId)
+            .firstOrNull ??
+        data.availablePlans.firstOrNull;
     // Do not pin the first list item before the persisted preference loads.
     // An explicit user preview remains independent of the active preference.
     if (data.mealPlanPreference.ready) _selectedPlanId = selected?.id;
@@ -704,9 +728,7 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
             ?.copyWith(fontWeight: FontWeight.w600),
       ),
       const SizedBox(height: 8),
-      const Text(
-        'Build a seven-day plan. Planning never counts food as consumed.',
-      ),
+      const Text('Create and manage your meal routines.'),
       const SizedBox(height: 18),
       FilledButton.icon(
         key: const ValueKey('create-meal-plan'),
@@ -740,11 +762,43 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
           padding: EdgeInsets.only(top: 20),
           child: Text('No saved plans yet. Create your first meal plan.'),
         ),
+      const SizedBox(height: 12),
+      WorkoutGlassCard(
+        key: const ValueKey('recommended-meal-plan'),
+        selectionOutline: wide && selected?.id == 0,
+        child: InkWell(
+          onTap: () => _openPlan(data.builtInPlan),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const DigiGymPlanWordmark(),
+              const Text('Recommended'),
+              const SizedBox(height: 8),
+              if (data.activeMealPlanId == 0)
+                Text(
+                  'Active Plan',
+                  style: TextStyle(
+                    color: DigiGymSurfaces.of(context).accent,
+                    fontWeight: FontWeight.w600,
+                  ),
+                )
+              else
+                OutlinedButton(
+                  onPressed: data.mealPlanPreference.ready
+                      ? () => data.useMealPlan(0)
+                      : null,
+                  child: const Text('Use DigiGym Plan'),
+                ),
+            ],
+          ),
+        ),
+      ),
       for (final plan in data.plans)
         Padding(
           padding: const EdgeInsets.only(top: 14),
-          child: DashboardGlassCard(
-            padding: const EdgeInsets.all(12),
+          child: WorkoutGlassCard(
+            selectionOutline: wide && selected?.id == plan.id,
+            padding: const EdgeInsets.all(8),
             child: ListTile(
               contentPadding: EdgeInsets.zero,
               leading: Icon(
@@ -758,9 +812,7 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
               subtitle: Text(
-                data.activeMealPlanId == plan.id
-                    ? 'Active Plan · on this device'
-                    : '7-day meal plan',
+                data.activeMealPlanId == plan.id ? 'Active Plan' : '7-day plan',
               ),
               onTap: () => _openPlan(plan),
               trailing: PopupMenuButton<String>(
@@ -823,6 +875,7 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
                     embedded: true,
                     controller: data,
                     plan: selected,
+                    groceries: widget.groceries,
                     user: widget.user,
                     recommendations: widget.recommendations,
                   ),

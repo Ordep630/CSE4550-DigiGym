@@ -76,6 +76,15 @@ void main() {
       await tester.pumpAndSettle();
       expect(source.savedPlans.single.name, 'My meals');
       expect(source.rows, isEmpty);
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('add-planned-meal')),
+        180,
+        scrollable: find
+            .byWidgetPredicate(
+              (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+            )
+            .last,
+      );
       expect(find.byKey(const ValueKey('add-planned-meal')), findsOneWidget);
       expect(tester.takeException(), isNull);
     },

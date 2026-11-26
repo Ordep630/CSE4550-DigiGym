@@ -6,6 +6,8 @@ import '../widgets/duo_layout.dart';
 
 import '../models/meal.dart';
 import '../models/nutrition.dart';
+import '../models/meal_recipe.dart';
+import 'recipe_ingredient_editor.dart';
 import '../services/nutrition_controller.dart';
 import '../theme/digigym_dashboard_theme.dart';
 import '../widgets/dashboard_glass_card.dart';
@@ -72,7 +74,7 @@ Future<FoodTemplate?> chooseNutritionFood(
                           ListTile(
                             title: Text(food.name),
                             subtitle: Text(
-                              '${NutritionMath.format(food.portion.referenceCalories)} Cal per '
+                              '${hasKnownMealCalories(food.portion) ? '${NutritionMath.format(food.portion.referenceCalories)} Cal' : 'Nutrition unknown'} per '
                               '${NutritionMath.format(food.portion.referenceQuantity)} ${food.portion.referenceUnit}',
                             ),
                             onTap: () => Navigator.pop(context, food),
@@ -137,6 +139,10 @@ class _FoodEntryEditorState extends State<FoodEntryEditor> {
   bool _saving = false;
   String? _error;
   bool get _planning => widget.planId != null;
+  late List<RecipeIngredient> _ingredients;
+  bool _ingredientsChanged = false;
+  CustomMealRecipe? _savedRecipe;
+  String? _recipeSignature;
 
   @override
   void initState() {
@@ -147,13 +153,14 @@ class _FoodEntryEditorState extends State<FoodEntryEditor> {
         ? FoodTemplate(widget.planItem!.name, widget.planItem!.portion)
         : widget.template ?? FoodTemplate('', manualFoodPortion());
     _original = template.portion;
+    _ingredients = List.of(widget.controller.recipeIngredients(_original));
     _name = TextEditingController(text: template.name);
     _quantity = TextEditingController(text: _original.quantity.toString());
     _referenceQuantity = TextEditingController(
       text: _original.referenceQuantity.toString(),
     );
     _calories = TextEditingController(
-      text: template.name.trim().isEmpty
+      text: template.name.trim().isEmpty || !hasKnownMealCalories(_original)
           ? ''
           : _original.referenceCalories.toString(),
     );
@@ -207,27 +214,71 @@ class _FoodEntryEditorState extends State<FoodEntryEditor> {
     return _number(field);
   }
 
-  FoodPortion _portion() => _original.copyWith(
-    quantity: _number(_quantity),
-    unit: _unit,
-    referenceQuantity: _number(_referenceQuantity),
-    referenceUnit: _referenceUnit,
-    referenceCalories: _number(_calories),
-    referenceProtein: _macro(_protein, _original.referenceProtein),
-    referenceCarbs: _macro(_carbs, _original.referenceCarbs),
-    referenceFat: _macro(_fat, _original.referenceFat),
-  );
+  FoodPortion _portion() {
+    final unknown = _planning && _calories.text.trim().isEmpty;
+    return _original.copyWith(
+      quantity: _number(_quantity),
+      unit: _unit,
+      referenceQuantity: _number(_referenceQuantity),
+      referenceUnit: _referenceUnit,
+      referenceCalories: unknown ? 0 : _number(_calories),
+      description: unknown
+          ? unknownMealNutrition
+          : _original.description == unknownMealNutrition
+          ? null
+          : _original.description,
+      referenceProtein: _macro(_protein, _original.referenceProtein),
+      referenceCarbs: _macro(_carbs, _original.referenceCarbs),
+      referenceFat: _macro(_fat, _original.referenceFat),
+    );
+  }
+
+  Future<void> _ingredient([int? index]) async {
+    final result = await editRecipeIngredient(
+      context,
+      ingredient: index == null ? null : _ingredients[index],
+    );
+    if (result != null && mounted) {
+      setState(() {
+        _ingredientsChanged = true;
+        if (index == null) {
+          _ingredients.add(result);
+        } else {
+          _ingredients[index] = result;
+        }
+      });
+    }
+  }
 
   Future<void> _save() async {
     if (_saving || widget.controller.busy) return;
     try {
       NutritionMath.name(_name.text);
-      final portion = _portion();
+      var portion = _portion();
       portionTotals(portion);
       setState(() {
         _saving = true;
         _error = null;
       });
+      if (_planning &&
+          (_original.sourceType == 'custom' ||
+              _original.sourceType == 'custom-recipe' ||
+              _ingredientsChanged)) {
+        final signature =
+            '${_name.text}|${portion.toJson()}|${_ingredients.map((i) => i.toJson()).toList()}';
+        if (_recipeSignature != signature) {
+          if (!widget.controller.mealRecipes.ready) {
+            await widget.controller.mealRecipes.retry();
+          }
+          _savedRecipe = await widget.controller.mealRecipes.save(
+            _name.text.trim(),
+            portion,
+            _ingredients,
+          );
+          _recipeSignature = signature;
+        }
+        portion = _savedRecipe!.portion;
+      }
       final result = await widget.controller.mutate(
         () => _planning
             ? widget.controller.source.savePlanItem(
@@ -304,7 +355,7 @@ class _FoodEntryEditorState extends State<FoodEntryEditor> {
       String macro(double? value) =>
           value == null ? 'unknown' : '${NutritionMath.format(value)} g';
       preview = Text(
-        '${values.calories} Cal · Protein ${macro(values.protein)}\n'
+        '${!hasKnownMealCalories(_portion()) ? 'Calories unknown' : '${values.calories} Cal'} · Protein ${macro(values.protein)}\n'
         'Carbs ${macro(values.carbs)} · Fat ${macro(values.fat)}',
         key: const ValueKey('portion-preview'),
         style: Theme.of(context).textTheme.titleSmall,
@@ -341,7 +392,9 @@ class _FoodEntryEditorState extends State<FoodEntryEditor> {
                     controller: _name,
                     enabled: !_saving,
                     maxLength: 200,
-                    decoration: const InputDecoration(labelText: 'Food name'),
+                    decoration: InputDecoration(
+                      labelText: _planning ? 'Meal name' : 'Food name',
+                    ),
                   ),
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
@@ -361,7 +414,11 @@ class _FoodEntryEditorState extends State<FoodEntryEditor> {
                   ),
                   const SizedBox(height: 18),
                   _fieldPair(
-                    _numeric('Quantity consumed', _quantity, 'food-quantity'),
+                    _numeric(
+                      _planning ? 'Servings planned' : 'Quantity consumed',
+                      _quantity,
+                      'food-quantity',
+                    ),
                     DropdownButtonFormField<String>(
                       key: ValueKey('portion-unit-$_referenceUnit'),
                       initialValue: _unit,
@@ -395,16 +452,52 @@ class _FoodEntryEditorState extends State<FoodEntryEditor> {
                       ],
                     ),
                   ),
+                  if (_planning) ...[
+                    const SizedBox(height: 16),
+                    Text(
+                      'Ingredients',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    for (final (index, ingredient) in _ingredients.indexed)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        dense: true,
+                        title: Text(ingredient.name),
+                        subtitle: Text(ingredient.amount.label),
+                        onTap: _saving ? null : () => _ingredient(index),
+                        trailing: IconButton(
+                          tooltip: 'Remove ingredient',
+                          onPressed: _saving
+                              ? null
+                              : () => setState(() {
+                                  _ingredients.removeAt(index);
+                                  _ingredientsChanged = true;
+                                }),
+                          icon: const Icon(Icons.close),
+                        ),
+                      ),
+                    TextButton.icon(
+                      key: const ValueKey('add-recipe-ingredient'),
+                      onPressed: _saving ? null : () => _ingredient(),
+                      icon: const Icon(Icons.add),
+                      label: const Text('Add Ingredient'),
+                    ),
+                  ],
                   const SizedBox(height: 12),
                   ExpansionTile(
-                    initiallyExpanded: _name.text.trim().isEmpty,
+                    initiallyExpanded: !_planning && _name.text.trim().isEmpty,
                     tilePadding: EdgeInsets.zero,
-                    title: const Text('Reference serving & nutrition'),
+                    title: Text(
+                      _planning
+                          ? 'Nutrition details (optional)'
+                          : 'Reference serving & nutrition',
+                    ),
                     subtitle: const Text(
                       'Values below describe one reference amount. Blank macros mean unknown.',
                     ),
                     children: [
-                      if (_original.description != null)
+                      if (_original.description != null &&
+                          _original.description != unknownMealNutrition)
                         Padding(
                           padding: const EdgeInsets.only(bottom: 12),
                           child: Text(_original.description!),
