@@ -20,12 +20,14 @@ import 'nutrition_workspace.dart';
 
 class MealPage extends StatefulWidget {
   final UserProfile user;
+  final int? calorieTarget;
   final List<Meal>? recommendations;
   final NutritionController? nutrition;
   final GroceryListController? groceries;
   const MealPage({
     super.key,
     required this.user,
+    this.calorieTarget,
     this.recommendations,
     this.nutrition,
     this.groceries,
@@ -90,6 +92,7 @@ class _MealPageState extends State<MealPage> {
       return MealsTheme(
         child: NutritionWorkspace(
           user: widget.user,
+          calorieTarget: widget.calorieTarget,
           controller: widget.nutrition!,
           recommendations: widget.getMeals(),
           groceries: widget.groceries,

@@ -10,10 +10,12 @@ import 'dashboard_number.dart';
 
 class DailyCalorieProgressCard extends StatelessWidget {
   final UserProfile user;
+  final int? calorieTarget;
   final int? consumed;
   const DailyCalorieProgressCard({
     super.key,
     required this.user,
+    this.calorieTarget,
     required this.consumed,
   });
   static const orange = Color(0xFFFF8800);
@@ -22,7 +24,7 @@ class DailyCalorieProgressCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
-    final target = user.estimatedCalories;
+    final target = calorieTarget ?? user.estimatedCalories;
     final value = consumed;
     final fill = value == null || target <= 0
         ? 0.0

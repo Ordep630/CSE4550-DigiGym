@@ -5,6 +5,7 @@ import 'package:digigym/screens/change_password_screen.dart';
 import 'package:digigym/screens/coming_soon_screen.dart';
 import 'package:digigym/screens/edit_profile_screen.dart';
 import 'package:digigym/screens/home_screen.dart';
+import 'package:digigym/screens/nutrition_goals_screen.dart';
 import 'package:digigym/services/digigym_api.dart';
 import 'package:digigym/theme/appearance_controller.dart';
 import 'package:digigym/widgets/duo_layout.dart';
@@ -17,6 +18,7 @@ import 'duo_landscape_test.dart'
     show configureView, destinationButton, named, sidePill;
 import 'fit_115_flows_test.dart' show FitApi, accountId, app, visibleTap;
 import 'support/memory_schedule_storage.dart';
+import 'support/mock_secure_storage.dart';
 import 'workout_theme_visual_test.dart' show loadWorkoutVisualFonts;
 import 'workouts_screen_test.dart' show verticalScrollables;
 
@@ -97,6 +99,7 @@ void expectDetail(WidgetTester tester, String title) {
 
 void main() {
   setUpAll(loadWorkoutVisualFonts);
+  setUp(mockSecureStorage);
 
   testWidgets(
     'Duo reuses the Profile editor, settings, and account details inline',
@@ -134,12 +137,9 @@ void main() {
       expect(tester.widget<SwitchListTile>(confirmation).value, isFalse);
       expect(preferences.values.values, contains('skip'));
 
-      await visibleTap(tester, setting('notifications'));
-      expectDetail(tester, 'Notifications');
-      expect(
-        find.bySemanticsLabel('Notifications. Coming soon.'),
-        findsOneWidget,
-      );
+      await visibleTap(tester, setting('nutrition-goals'));
+      expectDetail(tester, 'Nutrition Goals');
+      expect(find.byType(NutritionGoalsScreen), findsOneWidget);
       await visibleTap(tester, setting('support'));
       expectDetail(tester, 'Help & Support');
       expect(

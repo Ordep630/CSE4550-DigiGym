@@ -30,6 +30,17 @@ class _WorkoutPlanPreviewState {
   _WorkoutPlanPreviewState(this.day);
 }
 
+// Automatic folding presents the same editor immediately. User-initiated
+// opening and Back still use the existing platform route transitions.
+class _WorkoutCreationRoute extends MaterialPageRoute<String> {
+  final bool immediate;
+  _WorkoutCreationRoute({required super.builder, this.immediate = false});
+
+  @override
+  Duration get transitionDuration =>
+      immediate ? Duration.zero : super.transitionDuration;
+}
+
 class CustomWorkoutsWorkspace extends StatefulWidget {
   final LocalWorkoutPlans store;
   final UserProfile user;
@@ -70,6 +81,7 @@ class CustomWorkoutsWorkspaceState extends State<CustomWorkoutsWorkspace>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _syncCreationPresentation();
     final route = _foldedPlanRoute;
     if (route == null || !_wide) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -94,7 +106,18 @@ class CustomWorkoutsWorkspaceState extends State<CustomWorkoutsWorkspace>
   }
 
   Future<void> _edit([CustomWorkoutPlan? plan]) async {
+    if (plan == null && _creating) return;
     if (!await leaveInlineEditor() || !mounted) return;
+    if (plan == null &&
+        Theme.of(context).platform == TargetPlatform.iOS &&
+        DuoLayout.poseOf(context) != null) {
+      setState(() {
+        _creationEditorKey = GlobalKey();
+        _creating = true;
+      });
+      if (!_creationWide) _openCreationRoute();
+      return;
+    }
     if (_wide && plan != null) {
       setState(() {
         _editing = plan;
@@ -187,13 +210,17 @@ class CustomWorkoutsWorkspaceState extends State<CustomWorkoutsWorkspace>
   }
 
   final _editorKey = GlobalKey<CustomWorkoutPlanEditorState>();
+  GlobalKey<CustomWorkoutPlanEditorState> _creationEditorKey = GlobalKey();
   CustomWorkoutPlan? _editing;
+  bool _creating = false;
+  Route<String>? _creationRoute;
+  bool _creationSyncScheduled = false;
   bool _selectionInitialized = false;
   bool _previewRecommended = false;
   bool _activating = false;
   bool _leaving = false;
 
-  bool get hasInlineEditor => _editing != null;
+  bool get hasInlineEditor => _creating || _editing != null;
   bool get _wide =>
       Theme.of(context).platform == TargetPlatform.iOS &&
       DuoLayout.hasExpandedLandscape(context) &&
@@ -204,16 +231,92 @@ class CustomWorkoutsWorkspaceState extends State<CustomWorkoutsWorkspace>
         secondMin: 320,
       );
 
+  bool get _creationWide {
+    final regions = DuoLayout.regionsOf(context);
+    final media = MediaQuery.of(context);
+    final width = regions == null
+        ? media.size.width - media.padding.horizontal - 40
+        : regions.size.width - regions.safeArea.horizontal - 40;
+    return _wide &&
+        DuoLayout.fitsColumns(context, width, firstMin: 280, secondMin: 320);
+  }
+
+  Widget _creationEditor({
+    required bool embedded,
+    GlobalKey<CustomWorkoutPlanEditorState>? editorKey,
+  }) => CustomWorkoutPlanEditor(
+    key: editorKey ?? _creationEditorKey,
+    store: widget.store,
+    user: widget.user,
+    embedded: embedded,
+    onDialogClosed: _syncCreationPresentation,
+    onSaved: embedded
+        ? (id) => setState(() {
+            _creating = false;
+            _selected = id;
+            _previewRecommended = false;
+          })
+        : null,
+    onCancel: embedded ? () => setState(() => _creating = false) : null,
+  );
+
+  Future<void> _openCreationRoute({bool immediate = false}) async {
+    if (!mounted || !_creating || _creationRoute != null) return;
+    final editorKey = _creationEditorKey;
+    final route = _WorkoutCreationRoute(
+      immediate: immediate,
+      builder: (_) => _creationEditor(embedded: false, editorKey: editorKey),
+    );
+    setState(() => _creationRoute = route);
+    final id = await Navigator.of(context).push<String>(route);
+    if (!mounted || !identical(_creationRoute, route)) return;
+    setState(() {
+      _creationRoute = null;
+      _creating = false;
+      if (id != null) {
+        _selected = id;
+        _previewRecommended = false;
+      }
+    });
+  }
+
+  void _syncCreationPresentation() {
+    if (!_creating || _creationSyncScheduled) return;
+    _creationSyncScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _creationSyncScheduled = false;
+      if (!mounted || !_creating || DuoLayout.poseOf(context) == null) return;
+      final route = _creationRoute;
+      if (_creationWide && route != null) {
+        // Clear ownership before removal so its result does not cancel the
+        // draft. The GlobalKey moves the existing editor into the inline host.
+        setState(() => _creationRoute = null);
+        if (route.isActive) route.navigator?.removeRoute(route);
+      } else if (!_creationWide &&
+          route == null &&
+          DuoLayout.poseOf(context) != DuoPose.expandedLandscape &&
+          _creationEditorKey.currentState?.hasOpenDialog != true) {
+        _openCreationRoute(immediate: true);
+      }
+    });
+  }
+
   Future<bool> leaveInlineEditor() async {
-    if (_editing == null) return true;
+    if (!hasInlineEditor) return true;
     if (_leaving) return false;
     _leaving = true;
     try {
-      if (!await (_editorKey.currentState?.confirmDiscard() ??
+      final editorKey = _creating ? _creationEditorKey : _editorKey;
+      if (!await (editorKey.currentState?.confirmDiscard() ??
           Future.value(true))) {
         return false;
       }
-      if (mounted) setState(() => _editing = null);
+      if (mounted) {
+        setState(() {
+          _editing = null;
+          _creating = false;
+        });
+      }
       return true;
     } finally {
       _leaving = false;
@@ -651,20 +754,31 @@ class CustomWorkoutsWorkspaceState extends State<CustomWorkoutsWorkspace>
               ],
             ],
           );
-          Widget editor() => CustomWorkoutPlanEditor(
-            key: _editorKey,
-            store: store,
-            user: widget.user,
-            plan: _editing,
-            embedded: true,
-            onSaved: (id) => setState(() {
-              _editing = null;
-              _selected = id;
-              _previewRecommended = false;
-            }),
-            onCancel: () => setState(() => _editing = null),
-          );
-          if (!wide && _editing != null) return editor();
+          final creatingHere = _creating && _creationRoute == null;
+          final editingHere = _editing != null || creatingHere;
+          Widget editor() => creatingHere
+              ? _creationEditor(embedded: true)
+              : CustomWorkoutPlanEditor(
+                  key: _editorKey,
+                  store: store,
+                  user: widget.user,
+                  plan: _editing,
+                  embedded: true,
+                  onSaved: (id) => setState(() {
+                    _editing = null;
+                    _selected = id;
+                    _previewRecommended = false;
+                  }),
+                  onCancel: () => setState(() => _editing = null),
+                );
+          if (!wide && editingHere) {
+            if (creatingHere) {
+              // Keep the keyed editor mounted until the scheduled fullscreen
+              // route takes ownership in the next frame.
+              return scroll('custom-workouts-editor', [editor()]);
+            }
+            return editor();
+          }
           if (detailRoute) {
             return scroll(
               'custom-workout-detail',
@@ -687,7 +801,7 @@ class CustomWorkoutsWorkspaceState extends State<CustomWorkoutsWorkspace>
               firstFraction: .4,
               fillHeight: true,
               first: scroll('custom-workouts-list', controls),
-              second: _editing != null
+              second: editingHere
                   ? scroll('custom-workouts-editor', [
                       WorkoutGlassCard(
                         key: const ValueKey('inline-workout-editor'),
@@ -1020,6 +1134,7 @@ class CustomWorkoutPlanEditor extends StatefulWidget {
   final bool embedded;
   final ValueChanged<String>? onSaved;
   final VoidCallback? onCancel;
+  final VoidCallback? onDialogClosed;
   const CustomWorkoutPlanEditor({
     super.key,
     required this.store,
@@ -1028,6 +1143,7 @@ class CustomWorkoutPlanEditor extends StatefulWidget {
     this.embedded = false,
     this.onSaved,
     this.onCancel,
+    this.onDialogClosed,
   });
   @override
   State<CustomWorkoutPlanEditor> createState() =>
@@ -1044,6 +1160,19 @@ class CustomWorkoutPlanEditorState extends State<CustomWorkoutPlanEditor> {
   bool _saved = false;
   bool _saving = false;
   String? _error;
+  int _openDialogs = 0;
+  bool get hasOpenDialog => _openDialogs > 0;
+
+  Future<T?> _showEditorDialog<T>({required WidgetBuilder builder}) async {
+    _openDialogs++;
+    try {
+      return await showDialog<T>(context: context, builder: builder);
+    } finally {
+      _openDialogs--;
+      if (mounted) widget.onDialogClosed?.call();
+    }
+  }
+
   Future<void> _save() async {
     if (_saving) return;
     // The name field can be outside the lazy viewport when Save is reached.
@@ -1088,8 +1217,7 @@ class CustomWorkoutPlanEditorState extends State<CustomWorkoutPlanEditor> {
   Future<bool> confirmDiscard() async {
     if (_saving) return false;
     if (!_dirty) return true;
-    final discard = await showDialog<bool>(
-      context: context,
+    final discard = await _showEditorDialog<bool>(
       builder: (context) => DigiGymDialog(
         title: 'Discard unsaved changes?',
         content: const Text('Your saved workout plan will be kept.'),
@@ -1144,8 +1272,7 @@ class CustomWorkoutPlanEditorState extends State<CustomWorkoutPlanEditor> {
       text: '${exercise.secondsPerSet ?? exercise.repetitions}',
     );
     final form = GlobalKey<FormState>();
-    final result = await showDialog<CustomWorkoutExercise>(
-      context: context,
+    final result = await _showEditorDialog<CustomWorkoutExercise>(
       builder: (context) => StatefulBuilder(
         builder: (context, update) => DigiGymDialog(
           title: existing == null ? 'Add exercise' : 'Edit exercise',
@@ -1287,9 +1414,9 @@ class CustomWorkoutPlanEditorState extends State<CustomWorkoutPlanEditor> {
   );
 
   EdgeInsets _formPadding(BuildContext context) => EdgeInsets.fromLTRB(
-    20,
+    widget.embedded && widget.plan == null ? 0 : 20,
     12,
-    20,
+    widget.embedded && widget.plan == null ? 0 : 20,
     24 + MediaQuery.paddingOf(context).bottom,
   );
 
@@ -1310,6 +1437,7 @@ class CustomWorkoutPlanEditorState extends State<CustomWorkoutPlanEditor> {
       keyPrefix: 'custom-day',
       keyStart: 0,
       selected: _day,
+      compactSpacing: widget.embedded && widget.plan == null,
       onSelected: (i) => setState(() => _day = i),
     ),
     const SizedBox(height: 12),
@@ -1327,8 +1455,7 @@ class CustomWorkoutPlanEditorState extends State<CustomWorkoutPlanEditor> {
           ? null
           : (value) async {
               if (value && _days[_day].exercises.isNotEmpty) {
-                final yes = await showDialog<bool>(
-                  context: context,
+                final yes = await _showEditorDialog<bool>(
                   builder: (context) => DigiGymDialog(
                     title: 'Make this a rest day?',
                     content: const Text(
@@ -1427,7 +1554,9 @@ class CustomWorkoutPlanEditorState extends State<CustomWorkoutPlanEditor> {
               children: [
                 Expanded(
                   child: Text(
-                    'Edit Workout Plan',
+                    widget.plan == null
+                        ? 'Create Workout Plan'
+                        : 'Edit Workout Plan',
                     style: Theme.of(context).textTheme.titleLarge
                         ?.copyWith(fontWeight: FontWeight.w600),
                   ),

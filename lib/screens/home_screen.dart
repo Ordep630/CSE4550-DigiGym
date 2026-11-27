@@ -20,6 +20,7 @@ import '../widgets/digigym_atmospheric_background.dart';
 import '../services/digigym_api.dart';
 import '../services/digigym_data_source.dart';
 import '../services/nutrition_controller.dart';
+import '../services/nutrition_goal_preferences.dart';
 import '../services/nutrition_workspace_data_source.dart';
 import '../services/serverpod_digigym_data_source.dart';
 import '../services/dashboard_personalization.dart';
@@ -61,6 +62,7 @@ class HomeScreen extends StatefulWidget {
   final KeyValueStorage? workoutChecklistStorage;
   final KeyValueStorage? customWorkoutStorage;
   final KeyValueStorage? mealPlanPreferenceStorage;
+  final KeyValueStorage? nutritionGoalStorage;
   final KeyValueStorage? groceryStorage;
   final Duration Function()? workoutMonotonicNow;
   final DeviceLayoutProfile deviceProfile;
@@ -86,6 +88,7 @@ class HomeScreen extends StatefulWidget {
     this.workoutChecklistStorage,
     this.customWorkoutStorage,
     this.mealPlanPreferenceStorage,
+    this.nutritionGoalStorage,
     this.groceryStorage,
     this.workoutMonotonicNow,
     this.deviceProfile = DeviceLayoutProfile.standard,
@@ -104,6 +107,47 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   bool _selectingTab = false;
   bool _profileCompactDetail = false;
   NutritionController? _nutrition;
+  NutritionGoalPreferences? _nutritionGoals;
+  KeyValueStorage? _nutritionGoalStorage;
+
+  void _releaseNutritionGoals() {
+    _nutritionGoals?.removeListener(_nutritionGoalsChanged);
+    _nutritionGoals?.dispose();
+    _nutritionGoals = null;
+  }
+
+  void _nutritionGoalsChanged() {
+    if (mounted &&
+        _nutritionGoals?.accountId == widget.user.accountId &&
+        widget.api.authenticatedAccountId == widget.user.accountId) {
+      setState(() {});
+    }
+  }
+
+  void _bindNutritionGoals() {
+    final id = widget.user.accountId;
+    final account =
+        !widget.user.isDemo &&
+            NutritionGoalPreferences.isAccountId(id) &&
+            widget.api.authenticatedAccountId == id
+        ? id
+        : null;
+    if (_nutritionGoals?.accountId == account &&
+        identical(_nutritionGoalStorage, widget.nutritionGoalStorage)) {
+      return;
+    }
+    _releaseNutritionGoals();
+    _nutritionGoalStorage = widget.nutritionGoalStorage;
+    if (account == null) return;
+    final preference = NutritionGoalPreferences(
+      accountId: account,
+      storage: widget.nutritionGoalStorage,
+    );
+    _nutritionGoals = preference;
+    preference.addListener(_nutritionGoalsChanged);
+    unawaited(preference.initialize());
+  }
+
   StreamSubscription<DuoNavigationRegions?>? _duoRegionsSubscription;
   DuoNavigationRegions? _duoRegions;
   GroceryListController? _groceries;
@@ -619,6 +663,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _checklist?.dispose();
     _nutrition?.dispose();
     WidgetsBinding.instance.removeObserver(this);
+    _releaseNutritionGoals();
     unawaited(_duoRegionsSubscription?.cancel());
     _invalidateStreakPopup();
     _groceries?.dispose();
@@ -662,6 +707,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     _bindActiveWorkoutPlans();
+    // Also binds during hot reload, without requiring initState to run again.
+    _bindNutritionGoals();
+    final calorieTarget = _nutritionGoals?.ready == true
+        ? _nutritionGoals!.values.effectiveCalories(
+            widget.user.estimatedCalories,
+          )
+        : widget.user.estimatedCalories;
     // Android can report a zero-sized view before its first surface is ready.
     if (MediaQuery.sizeOf(context).isEmpty) return const SizedBox.shrink();
     final account =
@@ -685,6 +737,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       DashboardPage(
         checklist: _checklist,
         user: widget.user,
+        calorieTarget: calorieTarget,
         nutrition: _nutrition,
         overviewHistory: _overviewHistory,
         motivationalMessage: widget.motivationalMessage,
@@ -724,6 +777,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       ),
       MealPage(
         user: widget.user,
+        calorieTarget: calorieTarget,
         recommendations: meals,
         nutrition: _nutrition,
         groceries: _groceries,
@@ -747,6 +801,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         onUpdateProfile: widget.onUpdateProfile,
         api: widget.api,
         workoutStartPreference: _workoutStartPreference,
+        nutritionGoalPreferences: _nutritionGoals,
       ),
     ];
 

@@ -8,6 +8,7 @@ import '../models/user_profile.dart';
 import '../services/digigym_api.dart';
 import '../services/workout_start_preference.dart';
 import '../services/local_profile_personalization.dart';
+import '../services/nutrition_goal_preferences.dart';
 import '../theme/digigym_dashboard_theme.dart';
 import '../theme/digigym_screen_theme.dart';
 import '../widgets/dashboard_glass_card.dart';
@@ -23,12 +24,14 @@ import 'profile_details_screen.dart';
 import 'edit_profile_screen.dart';
 import 'workout_preferences_screen.dart';
 import 'getting_started_screen.dart';
+import 'nutrition_goals_screen.dart';
 
 enum _ProfileDestination {
   details('Profile Details', Icons.person_outline),
   edit('Edit Profile', Icons.edit_outlined),
   preferences('Preferences', Icons.tune_rounded),
   notifications('Notifications', Icons.notifications_none_rounded),
+  nutritionGoals('Nutrition Goals', Icons.track_changes_rounded),
   appearance('App Appearance', Icons.dark_mode_outlined),
   password('Change Password', Icons.lock_outline_rounded),
   support('Help & Support', Icons.help_outline_rounded);
@@ -49,6 +52,7 @@ class ProfilePage extends StatefulWidget {
   final DigiGymApi api;
   final WorkoutStartPreference? workoutStartPreference;
   final LocalProfilePersonalization? personalization;
+  final NutritionGoalPreferences? nutritionGoalPreferences;
   final ValueChanged<bool>? onCompactDetailChanged;
 
   const ProfilePage({
@@ -62,6 +66,7 @@ class ProfilePage extends StatefulWidget {
     this.api = digiGymApi,
     this.workoutStartPreference,
     this.personalization,
+    this.nutritionGoalPreferences,
     this.onCompactDetailChanged,
   });
 
@@ -81,6 +86,8 @@ class _ProfilePageState extends State<ProfilePage> {
   var _editRevision = 0;
   LocalProfilePersonalization? _personalization;
   bool _ownsPersonalization = false;
+  NutritionGoalPreferences? _nutritionGoals;
+  bool _ownsNutritionGoals = false;
   // Only an explicit menu/card action opens a compact destination. The wide
   // default Details preview is presentation, not a navigation selection.
   bool _duoDetailOpen = false;
@@ -160,6 +167,31 @@ class _ProfilePageState extends State<ProfilePage> {
     _ownsPersonalization = false;
   }
 
+  void _releaseNutritionGoals() {
+    if (_ownsNutritionGoals) _nutritionGoals?.dispose();
+    _nutritionGoals = null;
+    _ownsNutritionGoals = false;
+  }
+
+  void _bindNutritionGoals() {
+    final id = widget.user.accountId;
+    final injected = widget.nutritionGoalPreferences;
+    if (widget.user.isDemo ||
+        !NutritionGoalPreferences.isAccountId(id) ||
+        widget.api.authenticatedAccountId != id ||
+        (injected != null && injected.accountId != id)) {
+      _releaseNutritionGoals();
+      return;
+    }
+    if (_nutritionGoals?.accountId == id &&
+        (injected == null || identical(injected, _nutritionGoals))) {
+      return;
+    }
+    _releaseNutritionGoals();
+    _nutritionGoals = injected ?? NutritionGoalPreferences(accountId: id!);
+    _ownsNutritionGoals = injected == null;
+  }
+
   void _bindPersonalization() {
     final id = widget.user.accountId?.trim();
     final injected = widget.personalization;
@@ -189,6 +221,7 @@ class _ProfilePageState extends State<ProfilePage> {
       _destinationInitialized = true;
     }
     _bindPersonalization();
+    _bindNutritionGoals();
   }
 
   @override
@@ -201,6 +234,7 @@ class _ProfilePageState extends State<ProfilePage> {
       scroll.dispose();
     }
     _releasePersonalization();
+    _releaseNutritionGoals();
     super.dispose();
   }
 
@@ -223,6 +257,7 @@ class _ProfilePageState extends State<ProfilePage> {
       _duoContentKeys.clear();
     }
     _bindPersonalization();
+    _bindNutritionGoals();
   }
 
   Future<void> editProfile(BuildContext context) async {
@@ -362,6 +397,12 @@ class _ProfilePageState extends State<ProfilePage> {
         ),
       _ProfileDestination.appearance => AppAppearanceScreen(
         key: contentKey,
+        embedded: embedded,
+      ),
+      _ProfileDestination.nutritionGoals => NutritionGoalsScreen(
+        key: contentKey ?? ValueKey(('nutrition-goals', account)),
+        user: widget.user,
+        preference: _nutritionGoals,
         embedded: embedded,
       ),
       _ProfileDestination.support when _profile2Enabled => GettingStartedScreen(
@@ -555,6 +596,8 @@ class _ProfilePageState extends State<ProfilePage> {
     key: ValueKey(
       destination == _ProfileDestination.password
           ? 'profile-change-password'
+          : destination == _ProfileDestination.nutritionGoals
+          ? 'profile-menu-nutrition-goals'
           : 'profile-menu-${destination.name}',
     ),
     label: destination.label,
@@ -607,7 +650,7 @@ class _ProfilePageState extends State<ProfilePage> {
     const account = [
       _ProfileDestination.edit,
       _ProfileDestination.preferences,
-      _ProfileDestination.notifications,
+      _ProfileDestination.nutritionGoals,
     ];
     final app = [
       _ProfileDestination.appearance,

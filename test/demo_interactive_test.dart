@@ -226,9 +226,9 @@ void main() {
         await demoPump(tester);
         await demoTap(tester, find.text('SAVE CHANGES'));
         expect(environment.profile.name, 'Demo Presenter');
-        await demoTap(tester, demoKey('profile-menu-notifications'));
+        await demoTap(tester, demoKey('profile-menu-nutrition-goals'));
         expect(
-          find.bySemanticsLabel('Notifications. Coming soon.'),
+          find.text('Sign in to save nutrition goals on this device.'),
           findsOneWidget,
         );
         await tester.pageBack();

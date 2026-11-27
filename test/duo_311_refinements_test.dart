@@ -1,7 +1,7 @@
 import 'package:digigym/models/custom_workout_plan.dart';
 import 'package:digigym/screens/app_appearance_screen.dart';
 import 'package:digigym/screens/change_password_screen.dart';
-import 'package:digigym/screens/coming_soon_screen.dart';
+import 'package:digigym/screens/nutrition_goals_screen.dart';
 import 'package:digigym/screens/edit_profile_screen.dart';
 import 'package:digigym/screens/getting_started_screen.dart';
 import 'package:digigym/screens/profile_details_screen.dart';
@@ -16,6 +16,7 @@ import 'duo_32_refinements_test.dart' show mount;
 import 'duo_39_refinements_test.dart' as prior;
 import 'duo_home_layout_test.dart' as native;
 import 'workout_theme_visual_test.dart' show loadWorkoutVisualFonts;
+import 'support/mock_secure_storage.dart';
 
 Finder key(String s) => find.byKey(ValueKey(s));
 Future<void> tap(WidgetTester t, Finder f) => prior.tap(t, f);
@@ -27,6 +28,7 @@ Finder scrollFor(Finder child) =>
 
 void main() {
   setUpAll(loadWorkoutVisualFonts);
+  setUp(mockSecureStorage);
   for (final mode in [ThemeMode.dark, ThemeMode.light]) {
     testWidgets(
       'viewer and editor share continuous column scrolling ${mode.name}',
@@ -161,7 +163,11 @@ void main() {
           ('profile-user-card', 'Profile Details', ProfileDetailsScreen),
           ('profile-menu-edit', 'Edit Profile', EditProfileScreen),
           ('profile-menu-preferences', 'Preferences', WorkoutPreferencesScreen),
-          ('profile-menu-notifications', 'Notifications', ComingSoonScreen),
+          (
+            'profile-menu-nutrition-goals',
+            'Nutrition Goals',
+            NutritionGoalsScreen,
+          ),
           ('profile-menu-appearance', 'App Appearance', AppAppearanceScreen),
           ('profile-change-password', 'Change Password', ChangePasswordScreen),
           ('profile-menu-support', 'Help & Support', GettingStartedScreen),

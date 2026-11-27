@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:digigym/models/user_profile.dart';
 import 'package:digigym/screens/app_appearance_screen.dart';
 import 'package:digigym/screens/coming_soon_screen.dart';
+import 'package:digigym/screens/nutrition_goals_screen.dart';
 import 'package:digigym/screens/edit_profile_screen.dart';
 import 'package:digigym/screens/home_screen.dart';
 import 'package:digigym/screens/getting_started_screen.dart';
@@ -117,7 +118,7 @@ void main() {
       [
         'Edit Profile',
         'Preferences',
-        'Notifications',
+        'Nutrition Goals',
         'App Appearance',
         'Help & Support',
       ],
@@ -442,7 +443,7 @@ void main() {
         'View profile details',
         'Edit Profile',
         'Preferences',
-        'Notifications',
+        'Nutrition Goals',
         'App Appearance',
         'Help & Support',
         'Log Out',
@@ -591,7 +592,7 @@ void main() {
     'settings retain artwork and Getting Started routes with working back',
     (tester) async {
       await profile(tester);
-      for (final feature in ['Preferences', 'Notifications']) {
+      for (final feature in ['Preferences']) {
         await tapRow(tester, feature);
         expect(
           tester
@@ -610,6 +611,10 @@ void main() {
         await tester.pageBack();
         await tester.pumpAndSettle();
       }
+      await tapRow(tester, 'Nutrition Goals');
+      expect(find.byType(NutritionGoalsScreen), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
       await tapRow(tester, 'Help & Support');
       expect(find.byType(GettingStartedScreen), findsOneWidget);
       await tester.pageBack();
@@ -692,7 +697,7 @@ void main() {
             for (final label in [
               'Edit Profile',
               'Preferences',
-              'Notifications',
+              'Nutrition Goals',
               'App Appearance',
               'Help & Support',
               'Log Out',

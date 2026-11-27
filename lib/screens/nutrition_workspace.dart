@@ -32,12 +32,14 @@ enum _MealsDetail { diary, recipe, plan }
 
 class NutritionWorkspace extends StatefulWidget {
   final UserProfile user;
+  final int? calorieTarget;
   final NutritionController controller;
   final List<Meal> recommendations;
   final GroceryListController? groceries;
   const NutritionWorkspace({
     super.key,
     required this.user,
+    this.calorieTarget,
     required this.controller,
     required this.recommendations,
     this.groceries,
@@ -456,6 +458,17 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
 
   Widget _diary() {
     final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    const sage = Color(0xFFB7CFC2);
+    final planFill = dark
+        ? Color.lerp(DigiGymDarkColors.charcoal, sage, .3)!
+        : sage;
+    final planInk = dark
+        ? Color.lerp(DigiGymDarkColors.primaryText, sage, .45)!
+        : const Color(0xFF205A3C);
+    final quickLog =
+        theme.platform == TargetPlatform.iOS &&
+        DuoLayout.poseOf(context) != null;
     final folded =
         theme.platform == TargetPlatform.iOS &&
         DuoLayout.isOuterDisplay(context);
@@ -507,6 +520,7 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
       const SizedBox(height: 10),
       DailyCalorieProgressCard(
         user: widget.user,
+        calorieTarget: widget.calorieTarget,
         consumed: data.totals?.calories,
       ),
       const SizedBox(height: 14),
@@ -530,8 +544,12 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
           key: const ValueKey('view-daily-meal-plan'),
           onPressed: _viewDailyPlan,
           style: FilledButton.styleFrom(
-            minimumSize: const Size(48, 48),
-            padding: const EdgeInsets.all(12),
+            minimumSize: const Size(48, 40),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            backgroundColor: planFill,
+            foregroundColor: planInk,
+            iconColor: planInk,
+            side: BorderSide.none,
           ),
           icon: const Icon(Icons.arrow_forward_rounded),
           label: const Text('View Plan'),
@@ -539,20 +557,24 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
         const SizedBox(height: 10),
       ],
       OutlinedButton.icon(
-        key: ValueKey(folded ? 'quick-log' : 'add-food'),
+        key: ValueKey(quickLog ? 'quick-log' : 'add-food'),
         onPressed: data.busy
             ? null
-            : folded
+            : quickLog
             ? _quickLog
             : () => _add(),
-        style: folded
+        style: quickLog
             ? OutlinedButton.styleFrom(
-                foregroundColor: DailyCalorieProgressCard.orange,
-                side: const BorderSide(color: DailyCalorieProgressCard.orange),
+                backgroundColor: theme.brightness == Brightness.dark
+                    ? const Color(0xFF3E4A54)
+                    : const Color(0xFF303A43),
+                foregroundColor: Colors.white,
+                iconColor: Colors.white,
+                side: BorderSide.none,
               )
             : null,
-        icon: const Icon(Icons.add),
-        label: Text(folded ? 'Quick Log' : 'Add Food'),
+        icon: Icon(quickLog ? Icons.edit_note_rounded : Icons.add),
+        label: Text(quickLog ? 'Quick Log' : 'Add Food'),
       ),
     ];
     final entries = _mealSections();

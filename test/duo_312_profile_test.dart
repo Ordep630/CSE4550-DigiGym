@@ -11,6 +11,7 @@ import 'duo_32_refinements_test.dart' show mount;
 import 'duo_39_refinements_test.dart' show tap;
 import 'duo_home_layout_test.dart' as native;
 import 'workout_theme_visual_test.dart' show loadWorkoutVisualFonts;
+import 'support/mock_secure_storage.dart';
 
 Finder key(String id) => find.byKey(ValueKey(id));
 Finder get vertical => find.byWidgetPredicate(
@@ -35,6 +36,7 @@ Future<void> reachBottom(WidgetTester t) async {
 
 void main() {
   setUpAll(loadWorkoutVisualFonts);
+  setUp(mockSecureStorage);
   for (final mode in [ThemeMode.dark, ThemeMode.light]) {
     testWidgets(
       'default wide preview never opens a folded destination ${mode.name}',
@@ -79,7 +81,7 @@ void main() {
           ('profile-user-card', key('profile-stat-diet')),
           ('profile-menu-edit', find.text('SAVE CHANGES')),
           ('profile-menu-preferences', key('confirm-before-starting-workouts')),
-          ('profile-menu-notifications', find.byType(Image)),
+          ('profile-menu-nutrition-goals', key('restore-nutrition-goals')),
           ('profile-menu-appearance', find.text('Follow System')),
           ('profile-change-password', find.text('Update Password')),
           ('profile-menu-support', find.text('Profile').last),
@@ -106,12 +108,7 @@ void main() {
             }
           }
           await reachBottom(t);
-          if (id == 'profile-menu-notifications') {
-            // The placeholder artwork is a passive image, not an input target.
-            expect(finalContent, findsOneWidget);
-          } else {
-            expect(finalContent.hitTestable(), findsOneWidget, reason: id);
-          }
+          expect(finalContent.hitTestable(), findsOneWidget, reason: id);
           final end = t.getRect(finalContent);
           expect(end.bottom, lessThanOrEqualTo(658), reason: id);
           expect(end.right, lessThanOrEqualTo(382), reason: id);

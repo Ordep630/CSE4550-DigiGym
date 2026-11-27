@@ -95,14 +95,14 @@ void main() {
     );
   }
   testWidgets(
-    'Meals uses outlined Add Food and an embedded saved plan editor',
+    'Meals uses Quick Log and an embedded saved plan editor',
     (tester) async {
       final f = integration.IntegrationFixture();
       await f.seed();
       final p = await f.nutrition.createPlan('Existing plan');
       await previous.mount(tester, f, native.rightRegions);
       await integration.destination(tester, 2);
-      expect(tester.widget(key('add-food')), isA<OutlinedButton>());
+      expect(tester.widget(key('quick-log')), isA<OutlinedButton>());
       await visibleTap(tester, find.widgetWithText(Tab, 'My Plans'));
       expect(key('duo-meal-plans'), findsOneWidget);
       expect(key('recommended-meal-plan'), findsOneWidget);

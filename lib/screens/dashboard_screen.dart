@@ -51,6 +51,7 @@ abstract final class DashboardHeaderPreview {
 
 class DashboardPage extends StatelessWidget {
   final UserProfile user;
+  final int? calorieTarget;
   final NutritionController? nutrition;
   final ValueListenable<OverviewHistoryStatus>? overviewHistory;
   final String motivationalMessage;
@@ -74,6 +75,7 @@ class DashboardPage extends StatelessWidget {
   const DashboardPage({
     super.key,
     required this.user,
+    this.calorieTarget,
     this.nutrition,
     this.overviewHistory,
     this.motivationalMessage = DashboardPersonalization.defaultMessage,
@@ -94,6 +96,8 @@ class DashboardPage extends StatelessWidget {
     this.onActivityDayChanged,
     this.onViewActivity,
   }) : assert(streakDays == null || streakDays >= 0);
+
+  int get _calorieTarget => calorieTarget ?? user.estimatedCalories;
 
   ({double progress, String? caption, Duration? elapsed}) _workoutProgress() {
     final workout = session;
@@ -199,7 +203,7 @@ class DashboardPage extends StatelessWidget {
               ? overviewHistory?.value ?? OverviewHistoryStatus.unavailable
               : OverviewHistoryStatus.unavailable,
           calories: ownsNutrition ? nutrition!.todayTotals?.calories : null,
-          target: user.estimatedCalories,
+          target: _calorieTarget,
           caloriesLoading: ownsNutrition && nutrition!.loading,
           checklist: assignment?.plan == null
               ? checklist?.progress
@@ -641,23 +645,23 @@ class DashboardPage extends StatelessWidget {
                         key: const ValueKey('dashboard-calories-action'),
                         fit: statisticFit,
                         label: daily == null
-                            ? 'Daily calorie target: ${CalorieFormat.format(user.estimatedCalories)}. Open Meals'
-                            : 'Consumed: ${daily.calories} Cal. Daily target: ${user.estimatedCalories} Cal. '
-                                  '${daily.calories <= user.estimatedCalories ? '${user.estimatedCalories - daily.calories} remaining' : '${daily.calories - user.estimatedCalories} over goal'}. Open Food Diary',
+                            ? 'Daily calorie target: ${CalorieFormat.format(_calorieTarget)}. Open Meals'
+                            : 'Consumed: ${daily.calories} Cal. Daily target: $_calorieTarget Cal. '
+                                  '${daily.calories <= _calorieTarget ? '${_calorieTarget - daily.calories} remaining' : '${daily.calories - _calorieTarget} over goal'}. Open Food Diary',
                         onTap: onSelectTab == null
                             ? null
                             : () => onSelectTab!(2),
                         child: statisticSurface(
                           StatCard(
                             title: daily != null
-                                ? 'of ${CalorieFormat.format(user.estimatedCalories)} goal'
+                                ? 'of ${CalorieFormat.format(_calorieTarget)} goal'
                                 : duoPortrait
                                 ? 'Calorie Goal'
                                 : 'Daily calorie target',
                             statisticTypography: true,
                             iconGlowOnly: true,
                             value: CalorieFormat.format(
-                              daily?.calories ?? user.estimatedCalories,
+                              daily?.calories ?? _calorieTarget,
                             ),
                             icon: Icons.local_fire_department,
                             iconColor: theme.brightness == Brightness.light

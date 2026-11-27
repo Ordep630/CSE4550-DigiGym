@@ -158,6 +158,118 @@ void main() {
     await t.pumpAndSettle();
   }
 
+  for (final dark in [false, true]) {
+    testWidgets(
+      'sage View Plan preserves folded button geometry and navigation dark=$dark',
+      (t) async {
+        await host(t, wide: false, dark: dark);
+        await reveal(t, k('quick-log'));
+        final view = k('view-daily-meal-plan');
+        final button = t.widget<FilledButton>(view);
+        final bounds = t.getRect(view);
+        expect(bounds.height, 48);
+        expect(
+          bounds.width,
+          t.getSize(find.byType(DailyCalorieProgressCard)).width,
+        );
+        expect(t.getTopLeft(k('quick-log')).dy - bounds.bottom, 10);
+        expect(
+          button.style!.padding!.resolve({}),
+          const EdgeInsets.symmetric(horizontal: 12),
+        );
+        final fill = button.style!.backgroundColor!.resolve({})!;
+        expect(
+          fill,
+          dark
+              ? Color.lerp(
+                  DigiGymDarkColors.charcoal,
+                  const Color(0xFFB7CFC2),
+                  .3,
+                )
+              : const Color(0xFFB7CFC2),
+        );
+        expect(fill.a, 1);
+        expect(button.style!.side!.resolve({}), BorderSide.none);
+        final ink = button.style!.foregroundColor!.resolve({});
+        expect(
+          ink,
+          dark
+              ? Color.lerp(
+                  DigiGymDarkColors.primaryText,
+                  const Color(0xFFB7CFC2),
+                  .45,
+                )
+              : const Color(0xFF205A3C),
+        );
+        expect(
+          (fill.computeLuminance() + .05) / (ink!.computeLuminance() + .05) >
+                  4.5 ||
+              (ink.computeLuminance() + .05) / (fill.computeLuminance() + .05) >
+                  4.5,
+          isTrue,
+        );
+        expect(button.style!.iconColor!.resolve({}), ink);
+        expect(
+          button.style!.overlayColor!.resolve({WidgetState.pressed})!.a,
+          greaterThan(0),
+        );
+        expect(
+          t
+              .widget<Icon>(
+                find.descendant(of: view, matching: find.byType(Icon)),
+              )
+              .icon,
+          Icons.arrow_forward_rounded,
+        );
+        expect(
+          find.descendant(of: view, matching: find.byType(BackdropFilter)),
+          findsNothing,
+        );
+        final planMaterial = find
+            .descendant(of: view, matching: find.byType(Material))
+            .first;
+        final quickMaterial = find
+            .descendant(of: k('quick-log'), matching: find.byType(Material))
+            .first;
+        final pill = t.getRect(planMaterial);
+        final quickPill = t.getRect(quickMaterial);
+        expect(t.widget<Material>(planMaterial).color, fill);
+        expect(pill.left, quickPill.left);
+        expect(pill.right, quickPill.right);
+        expect(pill.height, quickPill.height);
+        expect(
+          t.widget<Material>(planMaterial).shape,
+          t.widget<Material>(quickMaterial).shape,
+        );
+        final arrow = t.getRect(
+          find.descendant(of: view, matching: find.byType(Icon)),
+        );
+        final label = t.getRect(
+          find.descendant(of: view, matching: find.text('View Plan')),
+        );
+        final content = arrow.expandToInclude(label);
+        expect(content.center.dx, closeTo(pill.center.dx, .01));
+        expect(content.center.dy, closeTo(pill.center.dy, .01));
+        final quick = t.widget<OutlinedButton>(k('quick-log'));
+        expect(
+          quick.style!.backgroundColor!.resolve({}),
+          dark ? const Color(0xFF3E4A54) : const Color(0xFF303A43),
+        );
+        expect(quick.style!.foregroundColor!.resolve({}), Colors.white);
+        for (final x in [pill.left + 12, pill.right - 12]) {
+          await t.tapAt(Offset(x, pill.center.dy));
+          await t.pumpAndSettle();
+          expect(find.text('Daily Meal Plan'), findsOneWidget);
+          await tap(t, find.byType(BackButton));
+          expect(find.text('Daily Meal Plan'), findsNothing);
+          expect(t.getRect(view), bounds);
+        }
+        expect(source.writes, 0);
+        expect(t.takeException(), isNull);
+      },
+    );
+  }
+
   for (final wide in [false, true]) {
     for (final dark in [false, true]) {
       testWidgets(
@@ -285,78 +397,106 @@ void main() {
       expect(t.takeException(), isNull);
     },
   );
-  for (final dark in [false, true]) {
-    testWidgets(
-      'folded Quick Log saves without a plan and refreshes diary and Home totals dark=$dark',
-      (t) async {
-        await host(t, wide: false, dark: dark, recommendations: const []);
-        expect(data.activeMealPlanId, isNull);
-        await reveal(t, k('quick-log'));
-        expect(k('add-food'), findsNothing);
-        final button = t.widget<OutlinedButton>(k('quick-log'));
-        expect(
-          button.style!.foregroundColor!.resolve({}),
-          DailyCalorieProgressCard.orange,
-        );
-        expect(
-          button.style!.side!.resolve({})!.color,
-          DailyCalorieProgressCard.orange,
-        );
-        expect(
-          t.getTopLeft(k('quick-log')).dy -
-              t.getBottomLeft(k('view-daily-meal-plan')).dy,
-          10,
-        );
-        await tap(t, k('quick-log'));
-        await t.enterText(k('quick-log-name'), '  Quick snack  ');
-        await t.enterText(k('quick-log-calories'), '125');
-        await tap(t, k('save-quick-log'));
-        expect(find.byType(QuickFoodLogDialog), findsNothing);
-        final todayEntry = source.rows.single;
-        expect(todayEntry.name, 'Quick snack');
-        expect(todayEntry.consumedAt, now);
-        expect(todayEntry.proteinGrams, isNull);
-        expect(todayEntry.carbohydrateGrams, isNull);
-        expect(todayEntry.fatGrams, isNull);
-        expect(todayEntry.portion!.referenceProtein, isNull);
-        expect(data.totals!.calories, 125);
-        expect(data.todayTotals!.calories, 125);
-        expect(
-          t
-              .widget<DailyCalorieProgressCard>(
-                find.byType(DailyCalorieProgressCard),
-              )
-              .consumed,
-          125,
-        );
-        await reveal(t, find.byTooltip('Previous day'));
-        await tap(t, find.byTooltip('Previous day'));
-        final day = data.date;
-        await reveal(t, k('quick-log'));
-        await tap(t, k('quick-log'));
-        await t.enterText(k('quick-log-name'), 'Yesterday snack');
-        await t.enterText(k('quick-log-calories'), '210');
-        await t.enterText(k('quick-log-protein'), '12.5');
-        await t.enterText(k('quick-log-fat'), '0');
-        await tap(t, k('save-quick-log'));
-        final entry = source.rows.last;
-        expect(
-          entry.consumedAt,
-          DateTime(day.year, day.month, day.day, now.hour, now.minute),
-        );
-        expect(entry.proteinGrams, 12.5);
-        expect(entry.carbohydrateGrams, isNull);
-        expect(entry.fatGrams, 0);
-        expect(data.totals!.calories, 210);
-        expect(data.totals!.protein.known, 12.5);
-        expect(data.totals!.carbs.unknownEntries, 1);
-        expect(data.todayTotals!.calories, 125);
-        expect(source.savedPlans, isEmpty);
-        expect(data.activeMealPlanId, isNull);
-        expect(groceries.items, isEmpty);
-        expect(t.takeException(), isNull);
-      },
-    );
+  for (final wide in [false, true]) {
+    for (final dark in [false, true]) {
+      testWidgets(
+        'Quick Log saves without a plan and refreshes diary and Home totals wide=$wide dark=$dark',
+        (t) async {
+          await host(t, wide: wide, dark: dark, recommendations: const []);
+          expect(data.activeMealPlanId, isNull);
+          await reveal(t, k('quick-log'));
+          expect(k('add-food'), findsNothing);
+          final button = t.widget<OutlinedButton>(k('quick-log'));
+          expect(button.style!.foregroundColor!.resolve({}), Colors.white);
+          final background = button.style!.backgroundColor!.resolve({})!;
+          expect(
+            background,
+            dark ? const Color(0xFF3E4A54) : const Color(0xFF303A43),
+          );
+          expect(button.style!.side!.resolve({}), BorderSide.none);
+          expect(button.style!.iconColor!.resolve({}), Colors.white);
+          expect(
+            t
+                .widget<Icon>(
+                  find.descendant(
+                    of: k('quick-log'),
+                    matching: find.byType(Icon),
+                  ),
+                )
+                .icon,
+            Icons.edit_note_rounded,
+          );
+          expect(
+            (Colors.white.computeLuminance() + .05) /
+                (background.computeLuminance() + .05),
+            greaterThan(4.5),
+          );
+          expect(
+            button.style!.overlayColor!.resolve({WidgetState.pressed})!.a,
+            greaterThan(0),
+          );
+          if (!wide) {
+            expect(
+              t.getTopLeft(k('quick-log')).dy -
+                  t.getBottomLeft(k('view-daily-meal-plan')).dy,
+              10,
+            );
+          } else {
+            expect(k('view-daily-meal-plan'), findsNothing);
+            expect(k('duo-nutrition-diary'), findsOneWidget);
+          }
+          await tap(t, k('quick-log'));
+          expect(k('detailed-food-log'), findsOneWidget);
+          await t.enterText(k('quick-log-name'), '  Quick snack  ');
+          await t.enterText(k('quick-log-calories'), '125');
+          await tap(t, k('save-quick-log'));
+          expect(find.byType(QuickFoodLogDialog), findsNothing);
+          final todayEntry = source.rows.single;
+          expect(todayEntry.name, 'Quick snack');
+          expect(todayEntry.consumedAt, now);
+          expect(todayEntry.proteinGrams, isNull);
+          expect(todayEntry.carbohydrateGrams, isNull);
+          expect(todayEntry.fatGrams, isNull);
+          expect(todayEntry.portion!.referenceProtein, isNull);
+          expect(data.totals!.calories, 125);
+          expect(data.todayTotals!.calories, 125);
+          expect(
+            t
+                .widget<DailyCalorieProgressCard>(
+                  find.byType(DailyCalorieProgressCard),
+                )
+                .consumed,
+            125,
+          );
+          await reveal(t, find.byTooltip('Previous day'));
+          await tap(t, find.byTooltip('Previous day'));
+          final day = data.date;
+          await reveal(t, k('quick-log'));
+          await tap(t, k('quick-log'));
+          await t.enterText(k('quick-log-name'), 'Yesterday snack');
+          await t.enterText(k('quick-log-calories'), '210');
+          await t.enterText(k('quick-log-protein'), '12.5');
+          await t.enterText(k('quick-log-fat'), '0');
+          await tap(t, k('save-quick-log'));
+          final entry = source.rows.last;
+          expect(
+            entry.consumedAt,
+            DateTime(day.year, day.month, day.day, now.hour, now.minute),
+          );
+          expect(entry.proteinGrams, 12.5);
+          expect(entry.carbohydrateGrams, isNull);
+          expect(entry.fatGrams, 0);
+          expect(data.totals!.calories, 210);
+          expect(data.totals!.protein.known, 12.5);
+          expect(data.totals!.carbs.unknownEntries, 1);
+          expect(data.todayTotals!.calories, 125);
+          expect(source.savedPlans, isEmpty);
+          expect(data.activeMealPlanId, isNull);
+          expect(groceries.items, isEmpty);
+          expect(t.takeException(), isNull);
+        },
+      );
+    }
   }
 
   testWidgets(
@@ -517,24 +657,24 @@ void main() {
     expect(source.rows.single.fatGrams, 2.5);
     expect(t.takeException(), isNull);
   });
-  testWidgets(
-    'Add Food chooser and dedicated manual editor remain separate from quick logging',
-    (t) async {
-      await host(t);
-      await tap(t, k('add-food'));
-      expect(k('food-picker-search'), findsOneWidget);
-      await tap(t, k('manual-food-entry'));
-      expect(find.byType(FoodEntryEditor), findsOneWidget);
-      expect(find.text('Log Food'), findsOneWidget);
-      await t.enterText(k('food-name'), 'Manual snack');
-      await t.enterText(k('food-reference-calories'), '125');
-      await reveal(t, k('save-food'));
-      await tap(t, k('save-food'));
-      expect(source.rows.single.name, 'Manual snack');
-      expect(data.totals!.calories, 125);
-      expect(t.takeException(), isNull);
-    },
-  );
+  testWidgets('unfolded Quick Log keeps the detailed manual editor available', (
+    t,
+  ) async {
+    await host(t);
+    await tap(t, k('quick-log'));
+    await tap(t, k('detailed-food-log'));
+    expect(k('food-picker-search'), findsOneWidget);
+    await tap(t, k('manual-food-entry'));
+    expect(find.byType(FoodEntryEditor), findsOneWidget);
+    expect(find.text('Log Food'), findsOneWidget);
+    await t.enterText(k('food-name'), 'Manual snack');
+    await t.enterText(k('food-reference-calories'), '125');
+    await reveal(t, k('save-food'));
+    await tap(t, k('save-food'));
+    expect(source.rows.single.name, 'Manual snack');
+    expect(data.totals!.calories, 125);
+    expect(t.takeException(), isNull);
+  });
   testWidgets(
     'recipe scheduling uses one compact modal with day category and servings',
     (t) async {
