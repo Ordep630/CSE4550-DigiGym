@@ -78,6 +78,8 @@ class ServerpodDigiGymDataSource
   Future<List<FoodEntry>> findFoodEntries(DateTime day) =>
       api.findFoodEntries(day);
   @override
+  Future<List<FoodEntry>> foodHistory() => api.foodHistory();
+  @override
   Future<FoodEntry?> updateFoodEntry(
     int id,
     String name,

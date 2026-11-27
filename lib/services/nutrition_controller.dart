@@ -334,6 +334,13 @@ class NutritionController extends ChangeNotifier {
   Future<void> initialize() async =>
       Future.wait([loadDay(date), loadLibrary()]);
 
+  Future<List<FoodEntry>> foodHistory() async {
+    if (!current) throw StateError('Sign in again to view food history.');
+    final rows = await source.foodHistory();
+    if (!current) throw StateError('The active account changed.');
+    return rows.where((row) => row.authUserId.toString() == accountId).toList();
+  }
+
   Future<void> loadDay(DateTime day) async {
     if (!current) return;
     date = nutritionLocalDate(day);

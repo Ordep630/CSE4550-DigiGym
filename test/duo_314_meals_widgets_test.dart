@@ -160,7 +160,7 @@ void main() {
 
   for (final dark in [false, true]) {
     testWidgets(
-      'sage View Plan preserves folded button geometry and navigation dark=$dark',
+      'pearl slate View Plan preserves folded button geometry and navigation dark=$dark',
       (t) async {
         await host(t, wide: false, dark: dark);
         await reveal(t, k('quick-log'));
@@ -178,29 +178,16 @@ void main() {
           const EdgeInsets.symmetric(horizontal: 12),
         );
         final fill = button.style!.backgroundColor!.resolve({})!;
-        expect(
-          fill,
-          dark
-              ? Color.lerp(
-                  DigiGymDarkColors.charcoal,
-                  const Color(0xFFB7CFC2),
-                  .3,
-                )
-              : const Color(0xFFB7CFC2),
-        );
+        expect(fill, dark ? const Color(0xFF38494F) : const Color(0xFFD2DCE0));
         expect(fill.a, 1);
-        expect(button.style!.side!.resolve({}), BorderSide.none);
-        final ink = button.style!.foregroundColor!.resolve({});
         expect(
-          ink,
-          dark
-              ? Color.lerp(
-                  DigiGymDarkColors.primaryText,
-                  const Color(0xFFB7CFC2),
-                  .45,
-                )
-              : const Color(0xFF205A3C),
+          button.style!.side!.resolve({}),
+          BorderSide(
+            color: dark ? const Color(0xFF53686C) : const Color(0xFFA3B2BA),
+          ),
         );
+        final ink = button.style!.foregroundColor!.resolve({});
+        expect(ink, dark ? const Color(0xFFD0DEE0) : const Color(0xFF395662));
         expect(
           (fill.computeLuminance() + .05) / (ink!.computeLuminance() + .05) >
                   4.5 ||
@@ -237,10 +224,8 @@ void main() {
         expect(pill.left, quickPill.left);
         expect(pill.right, quickPill.right);
         expect(pill.height, quickPill.height);
-        expect(
-          t.widget<Material>(planMaterial).shape,
-          t.widget<Material>(quickMaterial).shape,
-        );
+        expect(t.widget<Material>(planMaterial).shape, isA<StadiumBorder>());
+        expect(t.widget<Material>(quickMaterial).shape, isA<StadiumBorder>());
         final arrow = t.getRect(
           find.descendant(of: view, matching: find.byType(Icon)),
         );
@@ -450,6 +435,10 @@ void main() {
           await t.enterText(k('quick-log-name'), '  Quick snack  ');
           await t.enterText(k('quick-log-calories'), '125');
           await tap(t, k('save-quick-log'));
+          // The taller macro section can place Quick Log behind the existing
+          // confirmation snackbar until it expires before the next entry.
+          await t.pump(const Duration(seconds: 5));
+          await t.pumpAndSettle();
           expect(find.byType(QuickFoodLogDialog), findsNothing);
           final todayEntry = source.rows.single;
           expect(todayEntry.name, 'Quick snack');

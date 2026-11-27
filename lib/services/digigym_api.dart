@@ -114,6 +114,17 @@ class DigiGymApi implements NutritionDataSource {
     );
   }
 
+  Future<List<FoodEntry>> foodHistory() {
+    _requireNutritionAccount();
+    // Keep UTC bounds within four-digit ISO years: PostgreSQL rejects Dart's
+    // signed six-digit year 10000. This covers the food editor's supported
+    // calendar without the 100-entry Recent Foods cap.
+    return client.foodEntry.findFoodEntries(
+      DateTime.utc(1),
+      endExclusive: DateTime.utc(9999, 12, 31, 23, 59, 59, 999, 999),
+    );
+  }
+
   @override
   Future<FoodEntry?> updateFoodEntry(
     int id,

@@ -96,4 +96,34 @@ void main() {
     expect(() => source.findFoodEntries(DateTime.now()), throwsStateError);
     expect(requests, isEmpty);
   });
+
+  test(
+    'history uses SQL-compatible UTC bounds covering the supported calendar',
+    () async {
+      expect(await source.foodHistory(), isEmpty);
+      final request = requests.single;
+      expect(request.keys, unorderedEquals(['day', 'endExclusive']));
+      for (final key in ['day', 'endExclusive']) {
+        final value = request[key] as String;
+        // PostgreSQL rejects the signed six-digit ISO year emitted for 10000.
+        expect(value, matches(r'^\d{4}-\d{2}-\d{2}T.*Z$'));
+        expect(DateTime.parse(value).isUtc, isTrue);
+      }
+      expect(
+        DateTime.parse(request['day'] as String).isBefore(DateTime.utc(1900)),
+        isTrue,
+      );
+      expect(
+        DateTime.parse(request['endExclusive'] as String)
+            .isAfter(DateTime.utc(2201)),
+        isTrue,
+      );
+    },
+  );
+
+  test('signed-out history is rejected before any request', () async {
+    await app.client.auth.updateSignedInUser(null);
+    expect(source.foodHistory, throwsStateError);
+    expect(requests, isEmpty);
+  });
 }

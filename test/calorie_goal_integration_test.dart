@@ -34,6 +34,8 @@ Future<void> mount(
   integration.IntegrationFixture f,
   MemoryScheduleStorage goals, {
   bool wide = false,
+  bool dark = false,
+  double textScale = 1,
 }) async {
   final regions = wide ? native.rightRegions : native.outerPortraitRegions;
   t.view.devicePixelRatio = 1;
@@ -41,12 +43,15 @@ Future<void> mount(
   final base = ThemeData(platform: TargetPlatform.iOS);
   await t.pumpWidget(
     MaterialApp(
-      theme: DigiGymDashboardTheme.light(base),
+      theme: dark
+          ? DigiGymDashboardTheme.dark(base)
+          : DigiGymDashboardTheme.light(base),
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context).copyWith(
           padding: regions.safeArea,
           viewPadding: regions.safeArea,
           systemGestureInsets: const EdgeInsets.only(bottom: 24),
+          textScaler: TextScaler.linear(textScale),
         ),
         child: DuoPoseScope(
           deviceProfile: DeviceLayoutProfile.iPhoneDuo,

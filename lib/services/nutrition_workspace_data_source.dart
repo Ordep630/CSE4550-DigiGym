@@ -6,6 +6,7 @@ import 'nutrition_data_source.dart';
 abstract interface class NutritionWorkspaceDataSource
     implements NutritionDataSource {
   String? get ownerId;
+  Future<List<FoodEntry>> foodHistory();
   Future<FoodEntry> saveFood({
     int? id,
     required String name,

@@ -39,6 +39,12 @@ class MemoryNutritionSource implements NutritionWorkspaceDataSource {
   @override
   Future<List<FoodEntry>> recentFoods() async => List.of(rows);
   @override
+  Future<List<FoodEntry>> foodHistory() async {
+    if (failReads) throw StateError('Test read failed');
+    return List.of(rows);
+  }
+
+  @override
   Future<FoodSearchResult> searchCatalog(String query) async =>
       FoodSearchResult(foods: [], status: 'unconfigured');
   @override

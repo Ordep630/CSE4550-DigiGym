@@ -778,6 +778,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       MealPage(
         user: widget.user,
         calorieTarget: calorieTarget,
+        nutritionGoals: _nutritionGoals?.ready == true
+            ? _nutritionGoals!.values
+            : null,
         recommendations: meals,
         nutrition: _nutrition,
         groceries: _groceries,

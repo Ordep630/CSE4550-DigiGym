@@ -8,6 +8,12 @@ class MealsTheme extends StatelessWidget {
   final Widget child;
   const MealsTheme({super.key, required this.child});
 
+  /// Explicit Food Diary accents; never applied to the navigation theme.
+  static Color diaryAccent(Brightness brightness) =>
+      brightness == Brightness.dark
+      ? const Color(0xFF83B7A5)
+      : const Color(0xFF287A60);
+
   static ThemeData apply(ThemeData base) {
     if (base.brightness != Brightness.dark) return base;
     const green = DigiGymDarkColors.loginGreen;

@@ -7,6 +7,7 @@ import '../models/user_profile.dart';
 import '../models/meal.dart';
 import '../services/meal_recommendation_service.dart';
 import '../services/nutrition_controller.dart';
+import '../services/nutrition_goal_preferences.dart';
 import '../theme/meals_theme.dart';
 import '../utils/calorie_format.dart';
 import '../widgets/dashboard_glass_card.dart';
@@ -21,6 +22,7 @@ import 'nutrition_workspace.dart';
 class MealPage extends StatefulWidget {
   final UserProfile user;
   final int? calorieTarget;
+  final NutritionGoalValues? nutritionGoals;
   final List<Meal>? recommendations;
   final NutritionController? nutrition;
   final GroceryListController? groceries;
@@ -28,6 +30,7 @@ class MealPage extends StatefulWidget {
     super.key,
     required this.user,
     this.calorieTarget,
+    this.nutritionGoals,
     this.recommendations,
     this.nutrition,
     this.groceries,
@@ -93,6 +96,7 @@ class _MealPageState extends State<MealPage> {
         child: NutritionWorkspace(
           user: widget.user,
           calorieTarget: widget.calorieTarget,
+          nutritionGoals: widget.nutritionGoals,
           controller: widget.nutrition!,
           recommendations: widget.getMeals(),
           groceries: widget.groceries,

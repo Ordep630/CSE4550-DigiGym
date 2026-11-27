@@ -10,6 +10,8 @@ import '../models/nutrition.dart';
 import '../models/meal_recipe.dart';
 import '../models/user_profile.dart';
 import '../services/nutrition_controller.dart';
+import '../services/nutrition_goal_preferences.dart';
+import '../widgets/diary_macro_goal_cards.dart';
 import '../theme/meals_theme.dart';
 import '../widgets/duo_layout.dart';
 import '../widgets/daily_calorie_progress_card.dart';
@@ -19,6 +21,7 @@ import '../widgets/meal_nutrition_summary.dart';
 import '../widgets/meal_information_card.dart';
 import '../widgets/workout_app_bar.dart';
 import 'food_entry_editor.dart';
+import 'food_history_screen.dart';
 import 'quick_food_log_dialog.dart';
 import 'meal_details_screen.dart';
 import 'meal_plan_editor.dart';
@@ -33,6 +36,7 @@ enum _MealsDetail { diary, recipe, plan }
 class NutritionWorkspace extends StatefulWidget {
   final UserProfile user;
   final int? calorieTarget;
+  final NutritionGoalValues? nutritionGoals;
   final NutritionController controller;
   final List<Meal> recommendations;
   final GroceryListController? groceries;
@@ -40,6 +44,7 @@ class NutritionWorkspace extends StatefulWidget {
     super.key,
     required this.user,
     this.calorieTarget,
+    this.nutritionGoals,
     required this.controller,
     required this.recommendations,
     this.groceries,
@@ -59,6 +64,7 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
   bool _postureSyncScheduled = false;
   int _planInteractions = 0;
   final _foldedDetails = <_MealsDetail, Route<void>>{};
+  Route<void>? _foodHistory;
   bool get _foldedDuo =>
       Theme.of(context).platform == TargetPlatform.iOS &&
       DuoLayout.isOuterDisplay(context);
@@ -78,6 +84,7 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
   @override
   void didUpdateWidget(NutritionWorkspace oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != data) _closeFoodHistory();
     if (oldWidget.recommendations != widget.recommendations) {
       data.configureMeals(widget.recommendations);
     }
@@ -147,6 +154,28 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
     }
+  }
+
+  void _openFoodHistory() {
+    if (!data.current || _foodHistory?.isActive == true) return;
+    final controller = data;
+    final day = data.date;
+    final route = MaterialPageRoute<void>(
+      builder: (_) => FoodHistoryScreen(controller: controller, day: day),
+    );
+    _foodHistory = route;
+    Navigator.of(context).push(route).whenComplete(() {
+      if (identical(_foodHistory, route)) _foodHistory = null;
+    });
+  }
+
+  void _closeFoodHistory() {
+    final route = _foodHistory;
+    _foodHistory = null;
+    if (route == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (route.isActive) route.navigator?.removeRoute(route);
+    });
   }
 
   Future<void> _editor({
@@ -459,13 +488,10 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
   Widget _diary() {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
-    const sage = Color(0xFFB7CFC2);
-    final planFill = dark
-        ? Color.lerp(DigiGymDarkColors.charcoal, sage, .3)!
-        : sage;
-    final planInk = dark
-        ? Color.lerp(DigiGymDarkColors.primaryText, sage, .45)!
-        : const Color(0xFF205A3C);
+    final diaryAccent = MealsTheme.diaryAccent(theme.brightness);
+    final planFill = dark ? const Color(0xFF38494F) : const Color(0xFFD2DCE0);
+    final planBorder = dark ? const Color(0xFF53686C) : const Color(0xFFA3B2BA);
+    final planInk = dark ? const Color(0xFFD0DEE0) : const Color(0xFF395662);
     final quickLog =
         theme.platform == TargetPlatform.iOS &&
         DuoLayout.poseOf(context) != null;
@@ -478,6 +504,7 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
         children: [
           IconButton(
             tooltip: 'Previous day',
+            color: diaryAccent,
             onPressed: data.busy
                 ? null
                 : () => data.loadDay(
@@ -488,9 +515,15 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
           Expanded(
             child: TextButton(
               key: const ValueKey('diary-date'),
+              style: TextButton.styleFrom(foregroundColor: diaryAccent),
               onPressed: data.busy
                   ? null
                   : () async {
+                      if (Theme.of(context).platform == TargetPlatform.iOS &&
+                          DuoLayout.poseOf(context) != null) {
+                        _openFoodHistory();
+                        return;
+                      }
                       final day = await showDatePicker(
                         context: context,
                         initialDate: date,
@@ -508,6 +541,7 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
           ),
           IconButton(
             tooltip: 'Next day',
+            color: diaryAccent,
             onPressed: data.busy
                 ? null
                 : () => data.loadDay(
@@ -521,10 +555,15 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
       DailyCalorieProgressCard(
         user: widget.user,
         calorieTarget: widget.calorieTarget,
+        detailIconColor: diaryAccent,
         consumed: data.totals?.calories,
       ),
       const SizedBox(height: 14),
-      DailyMacroSummary(totals: data.totals, colorLabels: true),
+      if (theme.platform == TargetPlatform.iOS &&
+          DuoLayout.poseOf(context) != null)
+        DiaryMacroGoalCards(totals: data.totals, goals: widget.nutritionGoals)
+      else
+        DailyMacroSummary(totals: data.totals, colorLabels: true),
       if (data.loading)
         const Padding(
           padding: EdgeInsets.only(top: 12),
@@ -549,7 +588,7 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
             backgroundColor: planFill,
             foregroundColor: planInk,
             iconColor: planInk,
-            side: BorderSide.none,
+            side: BorderSide(color: planBorder),
           ),
           icon: const Icon(Icons.arrow_forward_rounded),
           label: const Text('View Plan'),
@@ -1026,6 +1065,10 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
             context,
             TabBar(
               controller: _tabs,
+              labelColor: MealsTheme.diaryAccent(Theme.of(context).brightness),
+              indicatorColor: MealsTheme.diaryAccent(
+                Theme.of(context).brightness,
+              ),
               labelPadding: Theme.of(context).platform == TargetPlatform.iOS
                   ? const EdgeInsets.symmetric(horizontal: 6)
                   : null,
@@ -1069,6 +1112,7 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
   );
   @override
   void dispose() {
+    _closeFoodHistory();
     _search.dispose();
     _tabs.dispose();
     super.dispose();

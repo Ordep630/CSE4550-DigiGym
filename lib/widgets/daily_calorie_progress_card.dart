@@ -11,11 +11,13 @@ import 'dashboard_number.dart';
 class DailyCalorieProgressCard extends StatelessWidget {
   final UserProfile user;
   final int? calorieTarget;
+  final Color? detailIconColor;
   final int? consumed;
   const DailyCalorieProgressCard({
     super.key,
     required this.user,
     this.calorieTarget,
+    this.detailIconColor,
     required this.consumed,
   });
   static const orange = Color(0xFFFF8800);
@@ -37,7 +39,7 @@ class DailyCalorieProgressCard extends StatelessWidget {
         : '${CalorieFormat.format(-difference, grouped: true).replaceFirst(' Cal', '')} over goal';
     final ink = theme.colorScheme.onSurface;
     final muted = theme.colorScheme.onSurfaceVariant;
-    final accent = DigiGymSurfaces.of(context).accent;
+    final accent = detailIconColor ?? DigiGymSurfaces.of(context).accent;
     return DashboardGlassCard(
       key: const ValueKey('daily-calorie-progress'),
       padding: EdgeInsets.zero,
