@@ -92,6 +92,15 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
   int _discovered = 0;
   final _customWorkspaceKey = GlobalKey<CustomWorkoutsWorkspaceState>();
   bool _navigationPending = false;
+  // Folded workout details yield to their existing inline pane.
+  Route<void>? _foldedExercisesRoute;
+  final _exerciseExpansions = <Object, Set<int>>{};
+  Set<int> _expansionFor(WorkoutPlan plan, DateTime? date) =>
+      _exerciseExpansions.putIfAbsent((
+        widget.user.accountId,
+        date,
+        workoutChecklistPlanId(plan),
+      ), () => <int>{});
   @override
   Future<bool> canLeaveInlineEditor() async =>
       await _customWorkspaceKey.currentState?.leaveInlineEditor() ?? true;
@@ -193,6 +202,21 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
     final modern =
         Theme.of(context).platform == TargetPlatform.iOS &&
         DuoLayout.hasExpandedLandscape(context);
+    final foldedRoute = _foldedExercisesRoute;
+    if (modern && foldedRoute != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted ||
+            !DuoLayout.hasExpandedLandscape(context) ||
+            !identical(_foldedExercisesRoute, foldedRoute)) {
+          return;
+        }
+        _foldedExercisesRoute = null;
+        final navigator = foldedRoute.navigator;
+        if (navigator == null || !foldedRoute.isActive) return;
+        // A posture change updates presentation, like Settings; it is not Back.
+        navigator.removeRoute(foldedRoute);
+      });
+    }
     if (_restored &&
         modern &&
         !_wasModernDuo &&
@@ -412,8 +436,28 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
     WorkoutPlan plan, {
     bool offersWalkthrough = false,
     AssignedWorkoutDay? day,
+    int? recommendationIndex,
   }) {
     if (plan.exercises.isEmpty) return;
+    final duoRecommendation =
+        recommendationIndex != null &&
+        _view == WorkoutView.moreWorkouts &&
+        Theme.of(context).platform == TargetPlatform.iOS &&
+        DuoLayout.poseOf(context) != null;
+    final foldedAssignment =
+        _syncAssignment &&
+        day != null &&
+        _view == WorkoutView.myPlan &&
+        Theme.of(context).platform == TargetPlatform.iOS &&
+        DuoLayout.isOuterDisplay(context);
+    final foldedDetail =
+        foldedAssignment ||
+        (duoRecommendation && DuoLayout.isOuterDisplay(context));
+    if (foldedDetail && _foldedExercisesRoute?.isActive == true) return;
+    if (duoRecommendation) {
+      setState(() => _discovered = recommendationIndex);
+      if (DuoLayout.hasExpandedLandscape(context)) return;
+    }
     final account = widget.user.accountId;
     final checklist = widget.checklist;
     bool canRecord() =>
@@ -421,32 +465,35 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
         widget.user.accountId == account &&
         identical(widget.checklist, checklist) &&
         (day == null || _canTrackDay(day.date, plan));
-    Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        builder: (_) => WorkoutExercisesScreen(
-          plan: plan,
-          offersWalkthrough: offersWalkthrough,
-          session:
-              _hasWorkoutAccount &&
-                  canRecord() &&
-                  (!_syncAssignment || day != null) &&
-                  !_schedule.usingCustomPlan
-              ? widget.session
-              : null,
-          checklist: canRecord() && day != null ? widget.checklist : null,
-          prescriptionChips: _syncAssignment,
-          canRecord: day == null && _syncAssignment
-              ? () => false
-              : day == null
-              ? null
-              : canRecord,
-          assignmentChanges: day == null
-              ? null
-              : Listenable.merge([_schedule, ?widget.checklist]),
-          assignmentLabel: day == null ? null : _dayLabel(day.date),
-        ),
+    final route = MaterialPageRoute<void>(
+      builder: (_) => WorkoutExercisesScreen(
+        plan: plan,
+        offersWalkthrough: offersWalkthrough,
+        session:
+            _hasWorkoutAccount &&
+                canRecord() &&
+                (!_syncAssignment || day != null) &&
+                !_schedule.usingCustomPlan
+            ? widget.session
+            : null,
+        checklist: canRecord() && day != null ? widget.checklist : null,
+        prescriptionChips: _syncAssignment,
+        canRecord: day == null && _syncAssignment
+            ? () => false
+            : day == null
+            ? null
+            : canRecord,
+        assignmentChanges: day == null
+            ? null
+            : Listenable.merge([_schedule, ?widget.checklist]),
+        assignmentLabel: day == null ? null : _dayLabel(day.date),
+        expandedExercises: foldedDetail ? _expansionFor(plan, day?.date) : null,
       ),
     );
+    if (foldedDetail) _foldedExercisesRoute = route;
+    Navigator.of(context).push<void>(route).whenComplete(() {
+      if (identical(_foldedExercisesRoute, route)) _foldedExercisesRoute = null;
+    });
   }
 
   @override
@@ -866,6 +913,10 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
                         ? null
                         : () => _canTrackDay(assignment.date, plan),
                     history: widget.session?.history,
+                    expandedExercises:
+                        _syncAssignment && theme.platform == TargetPlatform.iOS
+                        ? _expansionFor(plan, assignment!.date)
+                        : null,
                   ),
                   if (_syncAssignment &&
                       canExecute &&
@@ -953,7 +1004,8 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
                   const SizedBox(height: 12),
                   OutlinedButton(
                     key: ValueKey('workout-library-exercises-$i'),
-                    onPressed: () => _openExercises(alternatives[i]),
+                    onPressed: () =>
+                        _openExercises(alternatives[i], recommendationIndex: i),
                     child: const Text('View Workout'),
                   ),
                 ],
@@ -1115,7 +1167,11 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
                 const SizedBox(height: 8),
                 Text(selected.description),
                 const SizedBox(height: 16),
-                WorkoutExerciseList(plan: selected, prescriptionChips: true),
+                WorkoutExerciseList(
+                  plan: selected,
+                  prescriptionChips: true,
+                  expandedExercises: _expansionFor(selected, null),
+                ),
               ],
             ),
           ),

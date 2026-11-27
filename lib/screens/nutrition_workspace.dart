@@ -19,6 +19,7 @@ import '../widgets/meal_nutrition_summary.dart';
 import '../widgets/meal_information_card.dart';
 import '../widgets/workout_app_bar.dart';
 import 'food_entry_editor.dart';
+import 'quick_food_log_dialog.dart';
 import 'meal_details_screen.dart';
 import 'meal_plan_editor.dart';
 import 'meal_actions.dart';
@@ -26,6 +27,8 @@ import 'meal_schedule_dialog.dart';
 import '../widgets/digigym_plan_wordmark.dart';
 import '../theme/digigym_dashboard_theme.dart';
 import '../widgets/workout_glass_card.dart';
+
+enum _MealsDetail { diary, recipe, plan }
 
 class NutritionWorkspace extends StatefulWidget {
   final UserProfile user;
@@ -51,6 +54,12 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
   String? _selectedMealId;
   int? _selectedPlanId;
   bool _plansEmbedded = false;
+  bool _postureSyncScheduled = false;
+  int _planInteractions = 0;
+  final _foldedDetails = <_MealsDetail, Route<void>>{};
+  bool get _foldedDuo =>
+      Theme.of(context).platform == TargetPlatform.iOS &&
+      DuoLayout.isOuterDisplay(context);
   NutritionController get data => widget.controller;
   bool get _refinedPresentation =>
       !widget.user.isDemo &&
@@ -70,6 +79,66 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
     if (oldWidget.recommendations != widget.recommendations) {
       data.configureMeals(widget.recommendations);
     }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncFoldedDetails();
+  }
+
+  bool _inlineDetail(_MealsDetail kind) {
+    if (Theme.of(context).platform != TargetPlatform.iOS ||
+        DuoLayout.poseOf(context) != DuoPose.expandedLandscape) {
+      return false;
+    }
+    // A covered route's LayoutBuilders may still have folded constraints. Use
+    // the matching native display frame, as the visible workspace will do.
+    final regions = DuoLayout.regionsOf(context);
+    final media = MediaQuery.of(context);
+    final width = regions == null
+        ? media.size.width - media.padding.horizontal - 40
+        : regions.size.width - regions.safeArea.horizontal - 40;
+    return kind == _MealsDetail.plan
+        ? DuoLayout.fitsColumns(context, width, firstMin: 280, secondMin: 320)
+        : DuoLayout.columns(context, width, firstMin: 300, secondMin: 320) !=
+              null;
+  }
+
+  void _syncFoldedDetails() {
+    if (_postureSyncScheduled) return;
+    _postureSyncScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _postureSyncScheduled = false;
+      if (!mounted ||
+          Theme.of(context).platform != TargetPlatform.iOS ||
+          DuoLayout.poseOf(context) != DuoPose.expandedLandscape) {
+        return;
+      }
+      for (final kind in _MealsDetail.values) {
+        final inline =
+            _inlineDetail(kind) &&
+            (kind != _MealsDetail.plan || _planInteractions == 0);
+        final route = _foldedDetails[kind];
+        if (!inline || route == null || !route.isActive) continue;
+        _foldedDetails.remove(kind);
+        // Like Workout, posture changes resolve presentation without Back.
+        route.navigator?.removeRoute(route);
+      }
+    });
+  }
+
+  Future<void> _pushDetail(_MealsDetail kind, MaterialPageRoute<void> route) {
+    if (_foldedDuo) {
+      if (_foldedDetails[kind]?.isActive == true) return Future.value();
+      _foldedDetails[kind] = route;
+    }
+    return Navigator.of(context).push<void>(route).whenComplete(() {
+      if (identical(_foldedDetails[kind], route)) {
+        _foldedDetails.remove(kind);
+        if (kind == _MealsDetail.plan) _planInteractions = 0;
+      }
+    });
   }
 
   void _message(String text) {
@@ -111,6 +180,17 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
     if (food != null && mounted) {
       await _editor(template: food, category: category);
     }
+  }
+
+  Future<void> _quickLog() async {
+    final result = await showDialog<QuickFoodLogResult>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => QuickFoodLogDialog(controller: data),
+    );
+    if (!mounted) return;
+    if (result == QuickFoodLogResult.saved) _message('Food saved.');
+    if (result == QuickFoodLogResult.detailed) await _add();
   }
 
   Future<void> _delete(FoodEntry entry) async {
@@ -161,12 +241,14 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
   }
 
   void _details(Meal meal, {bool expanded = false}) {
-    if (expanded) {
+    final inline = expanded || _inlineDetail(_MealsDetail.recipe);
+    if (inline || _foldedDuo) {
       setState(() => _selectedMealId = meal.id);
-      return;
+      if (inline) return;
     }
-    Navigator.of(context).push<void>(
-      MaterialPageRoute(
+    _pushDetail(
+      _MealsDetail.recipe,
+      MaterialPageRoute<void>(
         builder: (_) => MealDetailsScreen(
           meal: meal,
           onLog: () => confirmLogMeal(context, data, FoodTemplate.meal(meal)),
@@ -181,20 +263,28 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
 
   Future<void> _openPlan(MealPlan plan) async {
     setState(() => _selectedPlanId = plan.id);
-    if (_plansEmbedded) return;
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        builder: (_) => MealsTheme(
-          child: MealPlanEditor(
-            controller: data,
-            plan: plan,
-            groceries: widget.groceries,
-            user: widget.user,
-            recommendations: widget.recommendations,
-          ),
+    if (_plansEmbedded || _inlineDetail(_MealsDetail.plan)) return;
+    late final MaterialPageRoute<void> route;
+    route = MaterialPageRoute<void>(
+      builder: (_) => MealsTheme(
+        child: MealPlanEditor(
+          controller: data,
+          plan: plan,
+          groceries: widget.groceries,
+          user: widget.user,
+          recommendations: widget.recommendations,
+          onInteractionChanged: (active) {
+            if (!mounted ||
+                !identical(_foldedDetails[_MealsDetail.plan], route)) {
+              return;
+            }
+            _planInteractions += active ? 1 : -1;
+            if (!active) _syncFoldedDetails();
+          },
         ),
       ),
     );
+    await _pushDetail(_MealsDetail.plan, route);
   }
 
   Future<void> _planAction(MealPlan plan, String action) async {
@@ -231,8 +321,9 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
   }
 
   void _viewDailyPlan() {
-    Navigator.of(context).push<void>(
-      MaterialPageRoute(
+    _pushDetail(
+      _MealsDetail.diary,
+      MaterialPageRoute<void>(
         builder: (_) => DuoSafeRoute(
           child: MealsTheme(
             child: DigiGymAtmosphericBackground(
@@ -448,10 +539,20 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
         const SizedBox(height: 10),
       ],
       OutlinedButton.icon(
-        key: const ValueKey('add-food'),
-        onPressed: data.busy ? null : () => _add(),
+        key: ValueKey(folded ? 'quick-log' : 'add-food'),
+        onPressed: data.busy
+            ? null
+            : folded
+            ? _quickLog
+            : () => _add(),
+        style: folded
+            ? OutlinedButton.styleFrom(
+                foregroundColor: DailyCalorieProgressCard.orange,
+                side: const BorderSide(color: DailyCalorieProgressCard.orange),
+              )
+            : null,
         icon: const Icon(Icons.add),
-        label: const Text('Add Food'),
+        label: Text(folded ? 'Quick Log' : 'Add Food'),
       ),
     ];
     final entries = _mealSections();

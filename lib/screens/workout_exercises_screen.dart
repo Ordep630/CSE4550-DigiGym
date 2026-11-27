@@ -27,6 +27,7 @@ class WorkoutExercisesScreen extends StatefulWidget {
   final bool Function()? canRecord;
   final Listenable? assignmentChanges;
   final String? assignmentLabel;
+  final Set<int>? expandedExercises;
 
   const WorkoutExercisesScreen({
     super.key,
@@ -39,6 +40,7 @@ class WorkoutExercisesScreen extends StatefulWidget {
     this.canRecord,
     this.assignmentChanges,
     this.assignmentLabel,
+    this.expandedExercises,
   });
 
   @override
@@ -213,6 +215,7 @@ class _WorkoutExercisesScreenState extends State<WorkoutExercisesScreen> {
                       concise: widget.prescriptionChips,
                       canRecord: widget.canRecord,
                       history: widget.session?.history,
+                      expandedExercises: widget.expandedExercises,
                     ),
                     if (_canSave) _completionControls(),
                     if (_canRecord &&

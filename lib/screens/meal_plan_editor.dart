@@ -96,6 +96,7 @@ class MealPlanEditor extends StatefulWidget {
   final List<Meal> recommendations;
   final bool embedded;
   final GroceryListController? groceries;
+  final ValueChanged<bool>? onInteractionChanged;
   const MealPlanEditor({
     super.key,
     required this.controller,
@@ -104,6 +105,7 @@ class MealPlanEditor extends StatefulWidget {
     required this.recommendations,
     this.embedded = false,
     this.groceries,
+    this.onInteractionChanged,
   });
   @override
   State<MealPlanEditor> createState() => _MealPlanEditorState();
@@ -130,15 +132,28 @@ class _MealPlanEditorState extends State<MealPlanEditor> {
     }
   }
 
-  Future<void> _edit({MealPlanItem? item}) => scheduleMeal(
-    context,
-    widget.controller,
-    widget.recommendations,
-    planId: widget.plan.id!,
-    day: _day,
-    item: item,
+  // A fullscreen plan stays mounted until its modal/editor workflow finishes.
+  // Its callbacks can then finish safely before the plan moves inline.
+  Future<T> _interaction<T>(Future<T> Function() action) async {
+    widget.onInteractionChanged?.call(true);
+    try {
+      return await action();
+    } finally {
+      widget.onInteractionChanged?.call(false);
+    }
+  }
+
+  Future<void> _edit({MealPlanItem? item}) => _interaction(
+    () => scheduleMeal(
+      context,
+      widget.controller,
+      widget.recommendations,
+      planId: widget.plan.id!,
+      day: _day,
+      item: item,
+    ),
   );
-  Future<void> _remove(MealPlanItem item) async {
+  Future<void> _remove(MealPlanItem item) => _interaction(() async {
     if (!await confirmNutritionDelete(context, 'Remove planned meal?') ||
         !mounted) {
       return;
@@ -153,7 +168,7 @@ class _MealPlanEditorState extends State<MealPlanEditor> {
         setState(() => _error = 'Could not remove the meal. Please retry.');
       }
     }
-  }
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -309,12 +324,14 @@ class _MealPlanEditorState extends State<MealPlanEditor> {
                         key: const ValueKey('plan-add-groceries'),
                         onPressed: data.busy
                             ? null
-                            : () => addMealPlanGroceries(
-                                context,
-                                widget.groceries!,
-                                data,
-                                widget.plan,
-                                _day,
+                            : () => _interaction(
+                                () => addMealPlanGroceries(
+                                  context,
+                                  widget.groceries!,
+                                  data,
+                                  widget.plan,
+                                  _day,
+                                ),
                               ),
                         icon: const Icon(Icons.shopping_basket_outlined),
                         label: const Text('Add Ingredients to Groceries'),
@@ -435,20 +452,23 @@ class _MealPlanEditorState extends State<MealPlanEditor> {
                                             ),
                                             onPressed: data.busy
                                                 ? null
-                                                : () => Navigator.of(context)
-                                                      .push<bool>(
-                                                        MaterialPageRoute(
-                                                          builder: (_) =>
-                                                              FoodEntryEditor(
-                                                                controller:
-                                                                    data,
-                                                                planId: widget
-                                                                    .plan
-                                                                    .id,
-                                                                planItem: item,
-                                                              ),
+                                                : () => _interaction(
+                                                    () => Navigator.of(context)
+                                                        .push<bool>(
+                                                          MaterialPageRoute(
+                                                            builder: (_) =>
+                                                                FoodEntryEditor(
+                                                                  controller:
+                                                                      data,
+                                                                  planId: widget
+                                                                      .plan
+                                                                      .id,
+                                                                  planItem:
+                                                                      item,
+                                                                ),
+                                                          ),
                                                         ),
-                                                      ),
+                                                  ),
                                             icon: const Icon(
                                               Icons.restaurant_outlined,
                                             ),

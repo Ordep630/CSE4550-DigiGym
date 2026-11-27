@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:digigym/models/nutrition.dart';
 import 'package:digigym/models/grocery_amount.dart';
 import 'package:digigym/models/meal.dart';
@@ -6,11 +8,14 @@ import 'package:digigym/models/user_profile.dart';
 import 'package:digigym/screens/food_entry_editor.dart';
 import 'package:digigym/screens/meal_details_screen.dart';
 import 'package:digigym/screens/nutrition_workspace.dart';
+import 'package:digigym/screens/quick_food_log_dialog.dart';
 import 'package:digigym/services/grocery_list_controller.dart';
 import 'package:digigym/services/meal_recommendation_service.dart';
 import 'package:digigym/services/nutrition_controller.dart';
 import 'package:digigym/theme/digigym_dashboard_theme.dart';
 import 'package:digigym/widgets/duo_layout.dart';
+import 'package:digigym/widgets/daily_calorie_progress_card.dart';
+import 'package:digigym_backend_client/digigym_backend_client.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -23,6 +28,41 @@ Future<void> tap(WidgetTester t, Finder f) async {
   await t.ensureVisible(f);
   await t.tap(f);
   await t.pumpAndSettle();
+}
+
+/// Models a committed write whose first response is lost, using the backend's
+/// per-account request identity when the client retries.
+class _LostResponseSource extends MemoryNutritionSource {
+  final attempts =
+      <({String request, String name, DateTime at, String portion})>[];
+  @override
+  Future<FoodEntry> saveFood({
+    int? id,
+    required String name,
+    required FoodPortion portion,
+    required DateTime consumedAt,
+    required String category,
+    required String requestId,
+  }) async {
+    attempts.add((
+      request: requestId,
+      name: name,
+      at: consumedAt,
+      portion: portion.toJson().toString(),
+    ));
+    final saved =
+        rows.where((row) => row.requestId == requestId).firstOrNull ??
+        await super.saveFood(
+          id: id,
+          name: name,
+          portion: portion,
+          consumedAt: consumedAt,
+          category: category,
+          requestId: requestId,
+        );
+    if (attempts.length == 1) throw StateError('Save response lost');
+    return saved;
+  }
 }
 
 void main() {
@@ -58,18 +98,21 @@ void main() {
     bool dark = false,
     double scale = 1,
     double keyboard = 0,
+    TargetPlatform platform = TargetPlatform.iOS,
+    List<Meal>? recommendations,
   }) async {
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = wide ? const Size(956, 672) : const Size(466, 778);
     addTearDown(t.view.resetPhysicalSize);
     addTearDown(t.view.resetDevicePixelRatio);
-    data.configureMeals(meals);
+    final foods = recommendations ?? meals;
+    data.configureMeals(foods);
     await data.initialize();
     final pose = ValueNotifier(
       wide ? DuoPose.expandedLandscape : DuoPose.closedPortrait,
     );
     addTearDown(pose.dispose);
-    final base = ThemeData(platform: TargetPlatform.iOS, useMaterial3: true);
+    final base = ThemeData(platform: platform, useMaterial3: true);
     await t.pumpWidget(
       MaterialApp(
         theme: DigiGymDashboardTheme.content(
@@ -97,7 +140,7 @@ void main() {
         home: NutritionWorkspace(
           user: user,
           controller: data,
-          recommendations: meals,
+          recommendations: foods,
           groceries: groceries,
         ),
       ),
@@ -129,7 +172,7 @@ void main() {
             expect(k('log-scheduled-${item.id}'), findsNothing);
             expect(
               t.getBottomLeft(k('view-daily-meal-plan')).dy,
-              lessThan(t.getTopLeft(k('add-food')).dy),
+              lessThan(t.getTopLeft(k('quick-log')).dy),
             );
             await tap(t, k('view-daily-meal-plan'));
             expect(find.text('Daily Meal Plan'), findsOneWidget);
@@ -153,7 +196,7 @@ void main() {
             await tap(t, find.byType(BackButton));
             expect(find.text('Daily Meal Plan'), findsNothing);
             expect(k('view-daily-meal-plan'), findsOneWidget);
-            expect(k('add-food'), findsOneWidget);
+            expect(k('quick-log'), findsOneWidget);
             expect(find.text('Breakfast'), findsNothing);
             expect(find.text('Logged'), findsNothing);
           }
@@ -233,14 +276,247 @@ void main() {
       expect(data.date, nutritionLocalDate(selectedDay));
       expect(data.totals!.calories, 125);
       expect(k('diary-entry-${logged.id}'), findsNothing);
-      await reveal(t, k('add-food'));
-      await tap(t, k('add-food'));
+      await reveal(t, k('quick-log'));
+      await tap(t, k('quick-log'));
+      await tap(t, k('detailed-food-log'));
       expect(k('food-picker-search'), findsOneWidget);
       expect(source.rows, hasLength(2));
       expect(source.writes, 0);
       expect(t.takeException(), isNull);
     },
   );
+  for (final dark in [false, true]) {
+    testWidgets(
+      'folded Quick Log saves without a plan and refreshes diary and Home totals dark=$dark',
+      (t) async {
+        await host(t, wide: false, dark: dark, recommendations: const []);
+        expect(data.activeMealPlanId, isNull);
+        await reveal(t, k('quick-log'));
+        expect(k('add-food'), findsNothing);
+        final button = t.widget<OutlinedButton>(k('quick-log'));
+        expect(
+          button.style!.foregroundColor!.resolve({}),
+          DailyCalorieProgressCard.orange,
+        );
+        expect(
+          button.style!.side!.resolve({})!.color,
+          DailyCalorieProgressCard.orange,
+        );
+        expect(
+          t.getTopLeft(k('quick-log')).dy -
+              t.getBottomLeft(k('view-daily-meal-plan')).dy,
+          10,
+        );
+        await tap(t, k('quick-log'));
+        await t.enterText(k('quick-log-name'), '  Quick snack  ');
+        await t.enterText(k('quick-log-calories'), '125');
+        await tap(t, k('save-quick-log'));
+        expect(find.byType(QuickFoodLogDialog), findsNothing);
+        final todayEntry = source.rows.single;
+        expect(todayEntry.name, 'Quick snack');
+        expect(todayEntry.consumedAt, now);
+        expect(todayEntry.proteinGrams, isNull);
+        expect(todayEntry.carbohydrateGrams, isNull);
+        expect(todayEntry.fatGrams, isNull);
+        expect(todayEntry.portion!.referenceProtein, isNull);
+        expect(data.totals!.calories, 125);
+        expect(data.todayTotals!.calories, 125);
+        expect(
+          t
+              .widget<DailyCalorieProgressCard>(
+                find.byType(DailyCalorieProgressCard),
+              )
+              .consumed,
+          125,
+        );
+        await reveal(t, find.byTooltip('Previous day'));
+        await tap(t, find.byTooltip('Previous day'));
+        final day = data.date;
+        await reveal(t, k('quick-log'));
+        await tap(t, k('quick-log'));
+        await t.enterText(k('quick-log-name'), 'Yesterday snack');
+        await t.enterText(k('quick-log-calories'), '210');
+        await t.enterText(k('quick-log-protein'), '12.5');
+        await t.enterText(k('quick-log-fat'), '0');
+        await tap(t, k('save-quick-log'));
+        final entry = source.rows.last;
+        expect(
+          entry.consumedAt,
+          DateTime(day.year, day.month, day.day, now.hour, now.minute),
+        );
+        expect(entry.proteinGrams, 12.5);
+        expect(entry.carbohydrateGrams, isNull);
+        expect(entry.fatGrams, 0);
+        expect(data.totals!.calories, 210);
+        expect(data.totals!.protein.known, 12.5);
+        expect(data.totals!.carbs.unknownEntries, 1);
+        expect(data.todayTotals!.calories, 125);
+        expect(source.savedPlans, isEmpty);
+        expect(data.activeMealPlanId, isNull);
+        expect(groceries.items, isEmpty);
+        expect(t.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets(
+    'Quick Log validates required and nonnegative finite nutrition, accepting zero calories',
+    (t) async {
+      await host(t, wide: false);
+      await reveal(t, k('quick-log'));
+      await tap(t, k('quick-log'));
+      await tap(t, k('save-quick-log'));
+      expect(source.writes, 0);
+      expect(find.textContaining('1–200 characters'), findsOneWidget);
+      await t.enterText(k('quick-log-name'), 'Water');
+      for (final value in ['-1', 'NaN', 'Infinity', '100001']) {
+        await t.enterText(k('quick-log-calories'), value);
+        await tap(t, k('save-quick-log'));
+        expect(source.writes, 0);
+      }
+      await t.enterText(k('quick-log-calories'), '0');
+      for (final field in ['protein', 'carbs', 'fat']) {
+        await t.enterText(k('quick-log-$field'), '-2');
+        await tap(t, k('save-quick-log'));
+        expect(source.writes, 0);
+        await t.enterText(k('quick-log-$field'), '');
+      }
+      await tap(t, k('save-quick-log'));
+      expect(source.rows.single.calories, 0);
+      expect(source.rows.single.proteinGrams, isNull);
+      expect(t.takeException(), isNull);
+    },
+  );
+
+  testWidgets('Quick Log blocks repeated saves and dismissal while saving', (
+    t,
+  ) async {
+    await host(t, wide: false);
+    await reveal(t, k('quick-log'));
+    await tap(t, k('quick-log'));
+    await t.enterText(k('quick-log-name'), 'Snack');
+    await t.enterText(k('quick-log-calories'), '80');
+    source.writeGate = Completer<void>();
+    final submit = t.widget<FilledButton>(k('save-quick-log')).onPressed!;
+    submit();
+    submit();
+    await t.pump();
+    expect(source.writes, 1);
+    expect(t.widget<FilledButton>(k('save-quick-log')).onPressed, isNull);
+    expect(t.widget<TextButton>(k('detailed-food-log')).onPressed, isNull);
+    await t.binding.handlePopRoute();
+    await t.pump();
+    expect(find.byType(QuickFoodLogDialog), findsOneWidget);
+    source.writeGate!.complete();
+    await t.pumpAndSettle();
+    expect(source.rows, hasLength(1));
+    expect(data.todayTotals!.calories, 80);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets(
+    'Quick Log retry preserves the saved snapshot, timestamp and request after a lost response',
+    (t) async {
+      final retrySource = _LostResponseSource();
+      source = retrySource;
+      data.dispose();
+      var clock = DateTime.utc(2026, 11, 25, 23, 43, 12, 123, 456);
+      data = NutritionController(
+        source: source,
+        accountId: source.ownerId!,
+        clock: () => clock,
+        mealPlanPreferenceStorage: GroceryMemoryStore(),
+      );
+      await host(t, wide: false);
+      await reveal(t, k('quick-log'));
+      await tap(t, k('quick-log'));
+      await t.enterText(k('quick-log-name'), 'Retry snack');
+      await t.enterText(k('quick-log-calories'), '180');
+      await t.enterText(k('quick-log-protein'), '9.5');
+      await tap(t, k('save-quick-log'));
+      expect(find.textContaining('Could not save.'), findsOneWidget);
+      expect(source.rows, hasLength(1));
+      expect(data.totals!.calories, 0);
+      expect(t.widget<TextFormField>(k('quick-log-name')).enabled, isFalse);
+      expect(source.rows.single.consumedAt, clock.toLocal());
+      clock = clock.add(const Duration(minutes: 5));
+      await tap(t, k('save-quick-log'));
+      expect(retrySource.attempts, hasLength(2));
+      expect(retrySource.attempts.first, retrySource.attempts.last);
+      expect(source.rows, hasLength(1));
+      expect(data.todayTotals!.calories, 180);
+      expect(data.todayTotals!.protein.known, 9.5);
+      expect(t.takeException(), isNull);
+    },
+  );
+
+  testWidgets('Quick Log cancellation and account changes do not write food', (
+    t,
+  ) async {
+    await host(t, wide: false);
+    await reveal(t, k('quick-log'));
+    await tap(t, k('quick-log'));
+    await t.enterText(k('quick-log-name'), 'Cancelled');
+    await t.enterText(k('quick-log-calories'), '100');
+    await tap(t, find.text('Cancel'));
+    expect(source.writes, 0);
+    await tap(t, k('quick-log'));
+    await t.enterText(k('quick-log-name'), 'Wrong account');
+    await t.enterText(k('quick-log-calories'), '100');
+    source.ownerId = '00000000-0000-4000-8000-000000000121';
+    await tap(t, k('save-quick-log'));
+    expect(
+      find.textContaining('account or diary date changed'),
+      findsOneWidget,
+    );
+    expect(source.writes, 0);
+    expect(source.rows, isEmpty);
+    expect(data.todayTotals, isNull);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets(
+    'folded Detailed Food Log opens the original chooser and manual editor',
+    (t) async {
+      await host(t, wide: false);
+      await reveal(t, k('quick-log'));
+      await tap(t, k('quick-log'));
+      await tap(t, k('detailed-food-log'));
+      expect(k('food-picker-search'), findsOneWidget);
+      expect(find.byType(QuickFoodLogDialog), findsNothing);
+      await tap(t, k('manual-food-entry'));
+      expect(find.byType(FoodEntryEditor), findsOneWidget);
+      expect(source.writes, 0);
+      expect(t.takeException(), isNull);
+    },
+  );
+
+  testWidgets('Android keeps Add Food even with folded geometry', (t) async {
+    await host(t, wide: false, platform: TargetPlatform.android);
+    await reveal(t, k('add-food'));
+    expect(k('quick-log'), findsNothing);
+    expect(k('view-daily-meal-plan'), findsNothing);
+    await tap(t, k('add-food'));
+    expect(k('food-picker-search'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('Quick Log remains scrollable with a large font and keyboard', (
+    t,
+  ) async {
+    await host(t, wide: false, dark: true, scale: 1.5, keyboard: 220);
+    await reveal(t, k('quick-log'));
+    await tap(t, k('quick-log'));
+    await t.ensureVisible(k('quick-log-name'));
+    await t.enterText(k('quick-log-name'), 'Compact snack');
+    await t.ensureVisible(k('quick-log-calories'));
+    await t.enterText(k('quick-log-calories'), '120');
+    await t.ensureVisible(k('quick-log-fat'));
+    await t.enterText(k('quick-log-fat'), '2.5');
+    await tap(t, k('save-quick-log'));
+    expect(source.rows.single.fatGrams, 2.5);
+    expect(t.takeException(), isNull);
+  });
   testWidgets(
     'Add Food chooser and dedicated manual editor remain separate from quick logging',
     (t) async {

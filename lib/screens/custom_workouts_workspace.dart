@@ -23,12 +23,20 @@ import '../theme/digigym_workout_theme.dart';
 
 const customWorkoutDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
+// The folded route and its retained My Plans workspace share preview state.
+class _WorkoutPlanPreviewState {
+  int day;
+  final expansions = <Object, Set<int>>{};
+  _WorkoutPlanPreviewState(this.day);
+}
+
 class CustomWorkoutsWorkspace extends StatefulWidget {
   final LocalWorkoutPlans store;
   final UserProfile user;
   final String? detailPlanId;
   final bool recommendedDetails;
   final Set<int>? recommendedDays;
+  final _WorkoutPlanPreviewState? _previewState;
   const CustomWorkoutsWorkspace({
     super.key,
     required this.store,
@@ -36,6 +44,14 @@ class CustomWorkoutsWorkspace extends StatefulWidget {
     this.detailPlanId,
     this.recommendedDetails = false,
     this.recommendedDays,
+  }) : _previewState = null;
+  const CustomWorkoutsWorkspace._detail({
+    required this.store,
+    required this.user,
+    this.detailPlanId,
+    this.recommendedDetails = false,
+    this.recommendedDays,
+    required this._previewState,
   });
   @override
   State<CustomWorkoutsWorkspace> createState() =>
@@ -48,6 +64,35 @@ class CustomWorkoutsWorkspaceState extends State<CustomWorkoutsWorkspace>
   bool get wantKeepAlive => true;
   String? _selected;
   int _day = 0;
+  late final _preview = widget._previewState ?? _WorkoutPlanPreviewState(_day);
+  Route<void>? _foldedPlanRoute;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = _foldedPlanRoute;
+    if (route == null || !_wide) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_wide || !identical(_foldedPlanRoute, route)) return;
+      _foldedPlanRoute = null;
+      final navigator = route.navigator;
+      if (navigator == null || !route.isActive) return;
+      // Retain the preview while resolving its folded presentation without Back.
+      navigator.removeRoute(route);
+    });
+  }
+
+  void _pushPlanRoute(MaterialPageRoute<void> route) {
+    if (Theme.of(context).platform == TargetPlatform.iOS &&
+        DuoLayout.isOuterDisplay(context)) {
+      if (_foldedPlanRoute?.isActive == true) return;
+      _foldedPlanRoute = route;
+    }
+    Navigator.of(context).push<void>(route).whenComplete(() {
+      if (identical(_foldedPlanRoute, route)) _foldedPlanRoute = null;
+    });
+  }
+
   Future<void> _edit([CustomWorkoutPlan? plan]) async {
     if (!await leaveInlineEditor() || !mounted) return;
     if (_wide && plan != null) {
@@ -109,8 +154,8 @@ class CustomWorkoutsWorkspaceState extends State<CustomWorkoutsWorkspace>
           secondMin: 320,
         );
     if (wide) return;
-    Navigator.of(context).push<void>(
-      MaterialPageRoute(
+    _pushPlanRoute(
+      MaterialPageRoute<void>(
         builder: (context) => DuoSafeRoute(
           child: Theme(
             data: DigiGymWorkoutTheme.apply(Theme.of(context)),
@@ -125,11 +170,12 @@ class CustomWorkoutsWorkspaceState extends State<CustomWorkoutsWorkspace>
                 body: SafeArea(
                   top: false,
                   bottom: false,
-                  child: CustomWorkoutsWorkspace(
+                  child: CustomWorkoutsWorkspace._detail(
                     store: widget.store,
                     user: widget.user,
                     detailPlanId: plan.id,
                     recommendedDays: widget.recommendedDays,
+                    previewState: _preview,
                   ),
                 ),
               ),
@@ -209,8 +255,8 @@ class CustomWorkoutsWorkspaceState extends State<CustomWorkoutsWorkspace>
       _openPlan(plan);
       return;
     }
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute(
+    _pushPlanRoute(
+      MaterialPageRoute<void>(
         builder: (_) => DuoSafeRoute(
           child: Theme(
             data: DigiGymWorkoutTheme.apply(Theme.of(context)),
@@ -225,11 +271,12 @@ class CustomWorkoutsWorkspaceState extends State<CustomWorkoutsWorkspace>
                 body: SafeArea(
                   top: false,
                   bottom: false,
-                  child: CustomWorkoutsWorkspace(
+                  child: CustomWorkoutsWorkspace._detail(
                     store: widget.store,
                     user: widget.user,
                     recommendedDetails: true,
                     recommendedDays: widget.recommendedDays,
+                    previewState: _preview,
                   ),
                 ),
               ),
@@ -244,6 +291,7 @@ class CustomWorkoutsWorkspaceState extends State<CustomWorkoutsWorkspace>
     listenable: widget.store,
     builder: (context, _) {
       final store = widget.store;
+      final day = _preview.day;
       if (store.ready && !_selectionInitialized) {
         _selectionInitialized = true;
         _selected = widget.detailPlanId ?? store.activePlanId;
@@ -433,18 +481,18 @@ class CustomWorkoutsWorkspaceState extends State<CustomWorkoutsWorkspace>
                         user: widget.user,
                         workoutDays: widget.recommendedDays,
                         date: DateTime.now(),
-                      ).firstWhere((d) => d.date.weekday == _day + 1).plan)
-              : selected.days[_day].rest
+                      ).firstWhere((d) => d.date.weekday == day + 1).plan)
+              : selected.days[day].rest
               ? null
               : WorkoutPlan.custom(
                   user: widget.user,
                   name: selected.name,
-                  exercises: selected.days[_day].exercises
+                  exercises: selected.days[day].exercises
                       .map((r) => r.exercise)
                       .toList(),
                   planId: selected.id,
-                  weekday: _day + 1,
-                  exerciseIds: selected.days[_day].exercises
+                  weekday: day + 1,
+                  exerciseIds: selected.days[day].exercises
                       .map((r) => r.id)
                       .toList(),
                 );
@@ -574,17 +622,21 @@ class CustomWorkoutsWorkspaceState extends State<CustomWorkoutsWorkspace>
               PlanWeekdaySelector(
                 keyPrefix: 'custom-preview-day',
                 compactSpacing: detailRoute,
-                selected: _day,
-                onSelected: (i) => setState(() => _day = i),
+                selected: day,
+                onSelected: (i) => setState(() => _preview.day = i),
               ),
               const SizedBox(height: 16),
               if (prescription == null)
                 const Text('Rest Day')
               else
                 WorkoutExerciseList(
-                  key: ValueKey(('custom-plan-exercises', id, _day)),
+                  key: ValueKey(('custom-plan-exercises', id, day)),
                   prescriptionChips: true,
                   plan: prescription,
+                  expandedExercises: _preview.expansions.putIfAbsent((
+                    id,
+                    day,
+                  ), () => <int>{}),
                 ),
               if (!wide) ...[
                 const SizedBox(height: 12),

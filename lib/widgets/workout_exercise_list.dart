@@ -97,6 +97,9 @@ class WorkoutExerciseList extends StatefulWidget {
   final bool prescriptionChips;
   final bool concise;
   final bool Function()? canRecord;
+
+  /// Optional presentation state shared between a folded route and its pane.
+  final Set<int>? expandedExercises;
   const WorkoutExerciseList({
     super.key,
     required this.plan,
@@ -106,6 +109,7 @@ class WorkoutExerciseList extends StatefulWidget {
     this.prescriptionChips = false,
     this.concise = false,
     this.canRecord,
+    this.expandedExercises,
   });
   @override
   State<WorkoutExerciseList> createState() => _WorkoutExerciseListState();
@@ -113,6 +117,7 @@ class WorkoutExerciseList extends StatefulWidget {
 
 class _WorkoutExerciseListState extends State<WorkoutExerciseList> {
   final _expanded = <int>{};
+  Set<int> get _expansion => widget.expandedExercises ?? _expanded;
   bool _reopening = false;
   @override
   void didUpdateWidget(WorkoutExerciseList oldWidget) {
@@ -157,7 +162,7 @@ class _WorkoutExerciseListState extends State<WorkoutExerciseList> {
         ? plan.exercises.length
         : widget.limit!.clamp(0, plan.exercises.length);
     final allExpanded =
-        count > 0 && List.generate(count, (i) => i).every(_expanded.contains);
+        count > 0 && List.generate(count, (i) => i).every(_expansion.contains);
     final logged =
         checklist != null &&
         (widget.history?.value.any(
@@ -237,9 +242,9 @@ class _WorkoutExerciseListState extends State<WorkoutExerciseList> {
                 onPressed: count == 0
                     ? null
                     : () => setState(() {
-                        _expanded.clear();
+                        _expansion.clear();
                         if (!allExpanded) {
-                          _expanded.addAll(List.generate(count, (i) => i));
+                          _expansion.addAll(List.generate(count, (i) => i));
                         }
                       }),
                 icon: Icon(
@@ -293,9 +298,9 @@ class _WorkoutExerciseListState extends State<WorkoutExerciseList> {
                     Expanded(
                       child: InkWell(
                         onTap: () => setState(
-                          () => _expanded.contains(i)
-                              ? _expanded.remove(i)
-                              : _expanded.add(i),
+                          () => _expansion.contains(i)
+                              ? _expansion.remove(i)
+                              : _expansion.add(i),
                         ),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(vertical: 10),
@@ -303,7 +308,7 @@ class _WorkoutExerciseListState extends State<WorkoutExerciseList> {
                             plan.exercises[i].name,
                             style: theme.textTheme.titleMedium?.copyWith(
                               fontWeight: FontWeight.w600,
-                              color: _expanded.contains(i)
+                              color: _expansion.contains(i)
                                   ? green
                                   : theme.colorScheme.onSurface,
                             ),
@@ -313,19 +318,19 @@ class _WorkoutExerciseListState extends State<WorkoutExerciseList> {
                     ),
                     IconButton(
                       key: ValueKey('checklist-expand-$i'),
-                      tooltip: _expanded.contains(i)
+                      tooltip: _expansion.contains(i)
                           ? 'Collapse ${plan.exercises[i].name}'
                           : 'Expand ${plan.exercises[i].name}',
                       onPressed: () => setState(
-                        () => _expanded.contains(i)
-                            ? _expanded.remove(i)
-                            : _expanded.add(i),
+                        () => _expansion.contains(i)
+                            ? _expansion.remove(i)
+                            : _expansion.add(i),
                       ),
                       icon: Icon(
-                        _expanded.contains(i)
+                        _expansion.contains(i)
                             ? Icons.expand_less
                             : Icons.expand_more,
-                        color: _expanded.contains(i)
+                        color: _expansion.contains(i)
                             ? green
                             : theme.colorScheme.onSurfaceVariant,
                       ),
@@ -359,7 +364,7 @@ class _WorkoutExerciseListState extends State<WorkoutExerciseList> {
                     );
                   },
                 ),
-                if (_expanded.contains(i))
+                if (_expansion.contains(i))
                   Padding(
                     key: ValueKey('checklist-instructions-$i'),
                     padding: const EdgeInsets.only(top: 12, bottom: 4),
