@@ -15,6 +15,8 @@ import 'package:digigym_backend_client/src/protocol/meal/meal_options.dart'
     as _iuclxmna;
 import 'package:digigym_backend_client/src/protocol/nutrition/food_entry.dart'
     as _iztfsiw8;
+import 'package:digigym_backend_client/src/protocol/nutrition/nutrition_result.dart'
+    as _iqh4w41s;
 import 'package:digigym_backend_client/src/protocol/workout/completed_workout.dart'
     as _iwms7kgh;
 import 'package:serverpod_auth_core_client/serverpod_auth_core_client.dart'
@@ -29,6 +31,7 @@ import 'meal/meal_ingredient_opt.dart' as _iy37bkub;
 import 'meal/meal_options.dart' as _ia9a4p3p;
 import 'meal/meal_recommendation.dart' as _icj2h90j;
 import 'nutrition/food_entry.dart' as _iyluxuq6;
+import 'nutrition/nutrition_result.dart' as _iypwz1bo;
 import 'user/fitness_goal.dart' as _ifss0aho;
 import 'user/fitness_level.dart' as _ifclzg6e;
 import 'user/user.dart' as _izvcgnx4;
@@ -43,6 +46,7 @@ export 'meal/meal_ingredient_opt.dart';
 export 'meal/meal_options.dart';
 export 'meal/meal_recommendation.dart';
 export 'nutrition/food_entry.dart';
+export 'nutrition/nutrition_result.dart';
 export 'user/fitness_goal.dart';
 export 'user/fitness_level.dart';
 export 'user/user.dart';
@@ -107,6 +111,9 @@ class Protocol extends _isc.SerializationManager {
     if (t == _iyluxuq6.FoodEntry) {
       return _iyluxuq6.FoodEntry.fromJson(data) as T;
     }
+    if (t == _iypwz1bo.NutritionResult) {
+      return _iypwz1bo.NutritionResult.fromJson(data) as T;
+    }
     if (t == _ifss0aho.FitnessGoal) {
       return _ifss0aho.FitnessGoal.fromJson(data) as T;
     }
@@ -153,6 +160,10 @@ class Protocol extends _isc.SerializationManager {
     }
     if (t == _isc.getType<_iyluxuq6.FoodEntry?>()) {
       return (data != null ? _iyluxuq6.FoodEntry.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_iypwz1bo.NutritionResult?>()) {
+      return (data != null ? _iypwz1bo.NutritionResult.fromJson(data) : null)
+          as T;
     }
     if (t == _isc.getType<_ifss0aho.FitnessGoal?>()) {
       return (data != null ? _ifss0aho.FitnessGoal.fromJson(data) : null) as T;
@@ -211,6 +222,12 @@ class Protocol extends _isc.SerializationManager {
               .toList()
           as T;
     }
+    if (t == List<_iqh4w41s.NutritionResult>) {
+      return (data as List)
+              .map((e) => deserialize<_iqh4w41s.NutritionResult>(e))
+              .toList()
+          as T;
+    }
     if (t == List<_iwms7kgh.CompletedWorkout>) {
       return (data as List)
               .map((e) => deserialize<_iwms7kgh.CompletedWorkout>(e))
@@ -244,6 +261,7 @@ class Protocol extends _isc.SerializationManager {
       _ia9a4p3p.MealOption => 'MealOption',
       _icj2h90j.MealRecommendation => 'MealRecommendation',
       _iyluxuq6.FoodEntry => 'FoodEntry',
+      _iypwz1bo.NutritionResult => 'NutritionResult',
       _ifss0aho.FitnessGoal => 'FitnessGoal',
       _ifclzg6e.FitnessLevel => 'FitnessLevel',
       _izvcgnx4.DigiGymUser => 'DigiGymUser',
@@ -282,6 +300,8 @@ class Protocol extends _isc.SerializationManager {
         return 'MealRecommendation';
       case _iyluxuq6.FoodEntry():
         return 'FoodEntry';
+      case _iypwz1bo.NutritionResult():
+        return 'NutritionResult';
       case _ifss0aho.FitnessGoal():
         return 'FitnessGoal';
       case _ifclzg6e.FitnessLevel():
@@ -338,6 +358,9 @@ class Protocol extends _isc.SerializationManager {
     }
     if (dataClassName == 'FoodEntry') {
       return deserialize<_iyluxuq6.FoodEntry>(data['data']);
+    }
+    if (dataClassName == 'NutritionResult') {
+      return deserialize<_iypwz1bo.NutritionResult>(data['data']);
     }
     if (dataClassName == 'FitnessGoal') {
       return deserialize<_ifss0aho.FitnessGoal>(data['data']);

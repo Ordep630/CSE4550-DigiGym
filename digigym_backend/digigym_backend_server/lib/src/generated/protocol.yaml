@@ -19,6 +19,8 @@ foodEntry:
   - findFoodEntries:
   - updateFoodEntry:
   - deleteFoodEntry:
+nutrition:
+  - searchFoods:
 profile:
   - getMyProfile:
   - updateMyProfile:

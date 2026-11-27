@@ -6,10 +6,13 @@ import '../widgets/dashboard_card_action.dart';
 import '../widgets/digigym_dialog.dart';
 import '../widgets/digigym_page_shell.dart';
 
+import '../services/digigym_api.dart';
 import '../client.dart';
 
 class CalorieTrackerScreen extends StatefulWidget {
-  const CalorieTrackerScreen({super.key});
+  final DigiGymApi api;
+
+  const CalorieTrackerScreen({super.key, this.api = digiGymApi});
 
   @override
   State<CalorieTrackerScreen> createState() => _CalorieTrackerScreenState();
@@ -48,6 +51,145 @@ class _CalorieTrackerScreenState extends State<CalorieTrackerScreen> {
         _error = error;
       });
     }
+  }
+
+  Future<List<NutritionResult>?> _searchNutrition(String query) async {
+    try {
+      return await widget.api.searchNutrition(query);
+    } catch (error) {
+      if (!mounted) return null;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Unable to retrieve nutrition information.'),
+        ),
+      );
+
+      return null;
+    }
+  }
+
+  Future<void> _showNutritionSearch() async {
+    final controller = TextEditingController();
+
+    final query = await showDialog<String>(
+      context: context,
+      builder: (context) => DigiGymDialog(
+        title: 'Search Nutrition',
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          textInputAction: TextInputAction.search,
+          decoration: const InputDecoration(
+            labelText: 'Food name',
+            hintText: 'Example: banana',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final query = controller.text.trim();
+              if (query.isNotEmpty) {
+                Navigator.pop(context, query);
+              }
+            },
+            child: const Text('Search'),
+          ),
+        ],
+      ),
+    );
+
+    controller.dispose();
+
+    if (query == null || query.isEmpty) return;
+
+    final results = await _searchNutrition(query);
+
+    if (!mounted || results == null) return;
+    if (results.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No nutrition information found for that food.'),
+        ),
+      );
+      return;
+    }
+
+    final selected = await showDialog<NutritionResult>(
+      context: context,
+      builder: (context) => DigiGymDialog(
+        title: 'Nutrition Results',
+        content: SizedBox(
+          width: double.maxFinite,
+          child: ListView.separated(
+            shrinkWrap: true,
+            itemCount: results.length,
+            separatorBuilder: (_, _) => const Divider(),
+            itemBuilder: (context, index) {
+              final result = results[index];
+
+              return ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(result.name),
+                subtitle: Text(
+                  [
+                    if (result.calories != null)
+                      '${result.calories!.round()} Cal',
+                    if (result.proteinGrams != null)
+                      '${result.proteinGrams}g protein',
+                    if (result.carbohydrateGrams != null)
+                      '${result.carbohydrateGrams}g carbs',
+                    if (result.fatGrams != null) '${result.fatGrams}g fat',
+                  ].join(' • '),
+                ),
+                onTap: () => Navigator.pop(context, result),
+              );
+            },
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+        ],
+      ),
+    );
+
+    if (!mounted || selected == null) return;
+
+    await _addNutritionFood(selected);
+  }
+
+  Future<void> _addNutritionFood(NutritionResult result) async {
+    final calories = result.calories;
+
+    if (calories == null) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Calories are unavailable for this food.'),
+        ),
+      );
+      return;
+    }
+
+    await client.foodEntry.addFoodEntry(
+      result.name,
+      calories.round(),
+      DateTime.now(),
+      foodId: result.foodId,
+      proteinGrams: result.proteinGrams,
+      carbohydrateGrams: result.carbohydrateGrams,
+      fatGrams: result.fatGrams,
+    );
+
+    await _loadEntries();
   }
 
   Future<(String, int)?> _showFoodDialog({FoodEntry? entry}) async {
@@ -200,6 +342,24 @@ class _CalorieTrackerScreenState extends State<CalorieTrackerScreen> {
                 ),
 
             const SizedBox(height: 20),
+            DashboardCardAction(
+              label: 'Search Nutrition',
+              onTap: () => _showNutritionSearch(),
+              child: DashboardGlassCard(
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      Icons.search_rounded,
+                      color: theme.colorScheme.primary,
+                    ),
+                    const SizedBox(width: 8),
+                    const Text('Search Nutrition'),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
             DashboardCardAction(
               label: 'Add Food',
               onTap: () => _addFood(),

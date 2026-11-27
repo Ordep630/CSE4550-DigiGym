@@ -23,6 +23,8 @@ import 'package:digigym_backend_server/src/generated/meal/meal_recommendation.da
     as _i6k5u2jh;
 import 'package:digigym_backend_server/src/generated/nutrition/food_entry.dart'
     as _ipfw0aai;
+import 'package:digigym_backend_server/src/generated/nutrition/nutrition_result.dart'
+    as _i6iimjct;
 import 'package:digigym_backend_server/src/generated/user/fitness_goal.dart'
     as _i4runcty;
 import 'package:digigym_backend_server/src/generated/user/fitness_level.dart'
@@ -175,6 +177,8 @@ class TestEndpoints {
 
   late final _FoodEntryEndpoint foodEntry;
 
+  late final _NutritionEndpoint nutrition;
+
   late final _ProfileEndpoint profile;
 
   late final _WorkoutHistoryEndpoint workoutHistory;
@@ -210,6 +214,10 @@ class _InternalTestEndpoints extends TestEndpoints
       serializationManager,
     );
     foodEntry = _FoodEntryEndpoint(
+      endpoints,
+      serializationManager,
+    );
+    nutrition = _NutritionEndpoint(
       endpoints,
       serializationManager,
     );
@@ -681,8 +689,12 @@ class _FoodEntryEndpoint {
     _ist.TestSessionBuilder sessionBuilder,
     String name,
     int calories,
-    DateTime consumedAt,
-  ) async {
+    DateTime consumedAt, {
+    int? foodId,
+    double? proteinGrams,
+    double? carbohydrateGrams,
+    double? fatGrams,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -698,6 +710,10 @@ class _FoodEntryEndpoint {
             'name': name,
             'calories': calories,
             'consumedAt': consumedAt,
+            'foodId': foodId,
+            'proteinGrams': proteinGrams,
+            'carbohydrateGrams': carbohydrateGrams,
+            'fatGrams': fatGrams,
           }),
           serializationManager: _serializationManager,
         );
@@ -750,8 +766,12 @@ class _FoodEntryEndpoint {
     int entryId,
     String name,
     int calories,
-    DateTime consumedAt,
-  ) async {
+    DateTime consumedAt, {
+    int? foodId,
+    double? proteinGrams,
+    double? carbohydrateGrams,
+    double? fatGrams,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -768,6 +788,10 @@ class _FoodEntryEndpoint {
             'name': name,
             'calories': calories,
             'consumedAt': consumedAt,
+            'foodId': foodId,
+            'proteinGrams': proteinGrams,
+            'carbohydrateGrams': carbohydrateGrams,
+            'fatGrams': fatGrams,
           }),
           serializationManager: _serializationManager,
         );
@@ -808,6 +832,48 @@ class _FoodEntryEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<bool>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+}
+
+class _NutritionEndpoint {
+  _NutritionEndpoint(
+    this._endpointDispatch,
+    this._serializationManager,
+  );
+
+  final _is.EndpointDispatch _endpointDispatch;
+
+  final _is.SerializationManager _serializationManager;
+
+  _ida.Future<List<_i6iimjct.NutritionResult>> searchFoods(
+    _ist.TestSessionBuilder sessionBuilder,
+    String query,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'nutrition',
+            method: 'searchFoods',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'nutrition',
+          methodName: 'searchFoods',
+          parameters: _ist.testObjectToJson({'query': query}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<List<_i6iimjct.NutritionResult>>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

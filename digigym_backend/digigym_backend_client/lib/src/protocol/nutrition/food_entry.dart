@@ -21,8 +21,12 @@ abstract class FoodEntry
     this.id,
     required this.authUserId,
     this.authUser,
+    this.foodId,
     required this.name,
     required this.calories,
+    this.proteinGrams,
+    this.carbohydrateGrams,
+    this.fatGrams,
     required this.consumedAt,
   });
 
@@ -30,8 +34,12 @@ abstract class FoodEntry
     int? id,
     required _isc.UuidValue authUserId,
     _iacc.AuthUser? authUser,
+    int? foodId,
     required String name,
     required int calories,
+    double? proteinGrams,
+    double? carbohydrateGrams,
+    double? fatGrams,
     required DateTime consumedAt,
   }) = _FoodEntryImpl;
 
@@ -46,8 +54,13 @@ abstract class FoodEntry
           : _ikjknwtv.Protocol().deserialize<_iacc.AuthUser>(
               jsonSerialization['authUser'],
             ),
+      foodId: jsonSerialization['foodId'] as int?,
       name: jsonSerialization['name'] as String,
       calories: jsonSerialization['calories'] as int,
+      proteinGrams: (jsonSerialization['proteinGrams'] as num?)?.toDouble(),
+      carbohydrateGrams: (jsonSerialization['carbohydrateGrams'] as num?)
+          ?.toDouble(),
+      fatGrams: (jsonSerialization['fatGrams'] as num?)?.toDouble(),
       consumedAt: _isc.DateTimeJsonExtension.fromJson(
         jsonSerialization['consumedAt'],
       ),
@@ -63,9 +76,17 @@ abstract class FoodEntry
 
   _iacc.AuthUser? authUser;
 
+  int? foodId;
+
   String name;
 
   int calories;
+
+  double? proteinGrams;
+
+  double? carbohydrateGrams;
+
+  double? fatGrams;
 
   DateTime consumedAt;
 
@@ -76,8 +97,12 @@ abstract class FoodEntry
     int? id,
     _isc.UuidValue? authUserId,
     _iacc.AuthUser? authUser,
+    int? foodId,
     String? name,
     int? calories,
+    double? proteinGrams,
+    double? carbohydrateGrams,
+    double? fatGrams,
     DateTime? consumedAt,
   });
   @override
@@ -87,8 +112,12 @@ abstract class FoodEntry
       if (id != null) 'id': id,
       'authUserId': authUserId.toJson(),
       if (authUser != null) 'authUser': authUser?.toJson(),
+      if (foodId != null) 'foodId': foodId,
       'name': name,
       'calories': calories,
+      if (proteinGrams != null) 'proteinGrams': proteinGrams,
+      if (carbohydrateGrams != null) 'carbohydrateGrams': carbohydrateGrams,
+      if (fatGrams != null) 'fatGrams': fatGrams,
       'consumedAt': consumedAt.toJson(),
     };
   }
@@ -100,8 +129,12 @@ abstract class FoodEntry
       if (id != null) 'id': id,
       'authUserId': authUserId.toJson(),
       if (authUser != null) 'authUser': authUser?.toJson(),
+      if (foodId != null) 'foodId': foodId,
       'name': name,
       'calories': calories,
+      if (proteinGrams != null) 'proteinGrams': proteinGrams,
+      if (carbohydrateGrams != null) 'carbohydrateGrams': carbohydrateGrams,
+      if (fatGrams != null) 'fatGrams': fatGrams,
       'consumedAt': consumedAt.toJson(),
     };
   }
@@ -119,15 +152,23 @@ class _FoodEntryImpl extends FoodEntry {
     int? id,
     required _isc.UuidValue authUserId,
     _iacc.AuthUser? authUser,
+    int? foodId,
     required String name,
     required int calories,
+    double? proteinGrams,
+    double? carbohydrateGrams,
+    double? fatGrams,
     required DateTime consumedAt,
   }) : super._(
          id: id,
          authUserId: authUserId,
          authUser: authUser,
+         foodId: foodId,
          name: name,
          calories: calories,
+         proteinGrams: proteinGrams,
+         carbohydrateGrams: carbohydrateGrams,
+         fatGrams: fatGrams,
          consumedAt: consumedAt,
        );
 
@@ -139,8 +180,12 @@ class _FoodEntryImpl extends FoodEntry {
     Object? id = _Undefined,
     _isc.UuidValue? authUserId,
     Object? authUser = _Undefined,
+    Object? foodId = _Undefined,
     String? name,
     int? calories,
+    Object? proteinGrams = _Undefined,
+    Object? carbohydrateGrams = _Undefined,
+    Object? fatGrams = _Undefined,
     DateTime? consumedAt,
   }) {
     return FoodEntry(
@@ -149,8 +194,14 @@ class _FoodEntryImpl extends FoodEntry {
       authUser: authUser is _iacc.AuthUser?
           ? authUser
           : this.authUser?.copyWith(),
+      foodId: foodId is int? ? foodId : this.foodId,
       name: name ?? this.name,
       calories: calories ?? this.calories,
+      proteinGrams: proteinGrams is double? ? proteinGrams : this.proteinGrams,
+      carbohydrateGrams: carbohydrateGrams is double?
+          ? carbohydrateGrams
+          : this.carbohydrateGrams,
+      fatGrams: fatGrams is double? ? fatGrams : this.fatGrams,
       consumedAt: consumedAt ?? this.consumedAt,
     );
   }
