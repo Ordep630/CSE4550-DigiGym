@@ -31,6 +31,7 @@ import 'meal_page.dart';
 import 'grocery_screen.dart';
 import 'profile_screen.dart';
 import 'edit_profile_screen.dart';
+import '../models/meal.dart';
 
 class HomeScreen extends StatefulWidget {
   final UserProfile user;
@@ -67,6 +68,9 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   int selectedIndex = 0;
   GroceryListController? _groceries;
+  List<Meal> _mealOptions = const [];
+  Set<String> _selectedMealIds = {};
+  bool _mealOptionsLoading = false;
   late WorkoutScheduleController _schedule;
   WorkoutSessionController? _workoutSession;
   LevelProgressController? _levelProgress;
@@ -180,6 +184,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _bindWorkoutStartPreference();
     WidgetsBinding.instance.addObserver(this);
     unawaited(_loadStreak());
+    unawaited(_loadMealOptions());
   }
 
   @override
@@ -294,6 +299,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (mounted) setState(() {});
   }
 
+  void _setMealSelected(String mealId, bool selected) {
+    setState(() {
+      if (selected) {
+        _selectedMealIds.add(mealId);
+      } else {
+        _selectedMealIds.remove(mealId);
+      }
+    });
+  }
+
   @override
   void didUpdateWidget(HomeScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -369,6 +384,36 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (mounted && updatedUser != null) widget.onUpdateProfile(updatedUser);
   }
 
+  Future<void> _loadMealOptions() async {
+    if (_mealOptionsLoading) return;
+
+    _mealOptionsLoading = true;
+
+    try {
+      final meals = await widget.api.getMealOptions();
+
+      if (!mounted) return;
+
+      setState(() {
+        _mealOptions = meals;
+        _selectedMealIds = meals.map((meal) => meal.id).toSet();
+      });
+    } catch (_) {
+      // Keep the existing local recommendations as a fallback if the
+      // authenticated backend is temporarily unavailable.
+      if (!mounted) return;
+
+      final meals = const MealRecommendationService().recommend(widget.user);
+
+      setState(() {
+        _mealOptions = meals;
+        _selectedMealIds = meals.map((meal) => meal.id).toSet();
+      });
+    } finally {
+      _mealOptionsLoading = false;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final account = widget.user.email.trim().toLowerCase();
@@ -376,10 +421,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _groceries?.dispose();
       _groceries = GroceryListController(accountKey: account);
     }
-    final meals = const MealRecommendationService().recommend(widget.user);
+    final meals = _mealOptions.isEmpty
+        ? const MealRecommendationService().recommend(widget.user)
+        : _mealOptions;
+
+    final selectedMeals = meals
+        .where((meal) => _selectedMealIds.contains(meal.id))
+        .toList();
+
     // Parent rebuild already updates the active page. Never notify descendants
     // while building; this controller survives replacement of the tab subtree.
-    _groceries!.reconcile(meals, notify: false);
+    _groceries!.reconcile(selectedMeals, notify: false);
+
     final pages = [
       DashboardPage(
         user: widget.user,
@@ -412,7 +465,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         onUpdateProfile: widget.onUpdateProfile,
         levelProgress: _levelProgress,
       ),
-      MealPage(user: widget.user, recommendations: meals),
+      MealPage(
+        user: widget.user,
+        recommendations: meals,
+        selectedMealIds: _selectedMealIds,
+        onMealSelected: _setMealSelected,
+      ),
       GroceryScreen(controller: _groceries),
       ProfilePage(
         user: widget.user,
