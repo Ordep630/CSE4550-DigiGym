@@ -3,7 +3,7 @@ BEGIN;
 --
 -- ACTION ALTER TABLE
 --
-ALTER TABLE "food_entry" ADD COLUMN "foodId" bigint;
+ALTER TABLE "food_entry" ADD COLUMN "fdcId" bigint;
 ALTER TABLE "food_entry" ADD COLUMN "proteinGrams" double precision;
 ALTER TABLE "food_entry" ADD COLUMN "carbohydrateGrams" double precision;
 ALTER TABLE "food_entry" ADD COLUMN "fatGrams" double precision;
@@ -12,9 +12,9 @@ ALTER TABLE "food_entry" ADD COLUMN "fatGrams" double precision;
 -- MIGRATION VERSION FOR digigym_backend
 --
 INSERT INTO "serverpod_migrations" ("module", "version", "timestamp")
-    VALUES ('digigym_backend', '20261127220732002', now())
+    VALUES ('digigym_backend', '20261128201211673', now())
     ON CONFLICT ("module")
-    DO UPDATE SET "version" = '20261127220732002', "timestamp" = now();
+    DO UPDATE SET "version" = '20261128201211673', "timestamp" = now();
 
 --
 -- MIGRATION VERSION FOR serverpod

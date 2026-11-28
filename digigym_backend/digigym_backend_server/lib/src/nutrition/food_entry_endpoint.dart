@@ -35,7 +35,7 @@ class FoodEntryEndpoint extends Endpoint {
       session,
       FoodEntry(
         authUserId: authUserId,
-        foodId: fdcId,
+        fdcId: fdcId,
         name: name.trim(),
         calories: calories,
         proteinGrams: proteinGrams,

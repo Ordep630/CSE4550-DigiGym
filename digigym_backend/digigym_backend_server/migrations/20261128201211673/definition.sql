@@ -70,7 +70,7 @@ CREATE UNIQUE INDEX "digigym_user_auth_user_idx" ON "digigym_user" USING btree (
 CREATE TABLE "food_entry" (
     "id" bigserial PRIMARY KEY,
     "authUserId" uuid NOT NULL,
-    "foodId" bigint,
+    "fdcId" bigint,
     "name" text NOT NULL,
     "calories" bigint NOT NULL,
     "proteinGrams" double precision,
@@ -892,9 +892,9 @@ ALTER TABLE ONLY "serverpod_auth_idp_passkey_account"
 -- MIGRATION VERSION FOR digigym_backend
 --
 INSERT INTO "serverpod_migrations" ("module", "version", "timestamp")
-    VALUES ('digigym_backend', '20261127220732002', now())
+    VALUES ('digigym_backend', '20261128201211673', now())
     ON CONFLICT ("module")
-    DO UPDATE SET "version" = '20261127220732002', "timestamp" = now();
+    DO UPDATE SET "version" = '20261128201211673', "timestamp" = now();
 
 --
 -- MIGRATION VERSION FOR serverpod

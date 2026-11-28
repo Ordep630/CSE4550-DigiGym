@@ -2,7 +2,7 @@ class: FoodEntry
 table: food_entry
 fields:
   authUser: module:serverpod_auth_core:AuthUser?, relation(onDelete=Cascade)
-  foodId: int?
+  fdcId: int?
   name: String
   calories: int
   proteinGrams: double?

@@ -256,8 +256,8 @@
         },
         {
           "__className__": "serverpod.ColumnDefinition",
-          "name": "foodId",
-          "fieldName": "foodId",
+          "name": "fdcId",
+          "fieldName": "fdcId",
           "columnType": 6,
           "isNullable": true,
           "dartType": "int?"
@@ -3678,7 +3678,7 @@
     {
       "__className__": "serverpod.DatabaseMigrationVersionModel",
       "module": "digigym_backend",
-      "version": "20261127220732002"
+      "version": "20261128201211673"
     },
     {
       "__className__": "serverpod.DatabaseMigrationVersion",
