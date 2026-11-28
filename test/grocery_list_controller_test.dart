@@ -35,6 +35,55 @@ void main() {
       350,
     );
   });
+  test('changing the selected meal plan updates the grocery list', () {
+    final controller = GroceryListController(accountKey: 'fit-109');
+    addTearDown(controller.dispose);
+
+    final firstMeal = mealCatalog[0];
+    final secondMeal = mealCatalog[1];
+
+    // Start with both meals selected.
+    controller.reconcile([firstMeal, secondMeal]);
+
+    final bothMealIngredientIds = controller.items
+        .map((item) => item.id)
+        .toSet();
+
+    final firstMealIngredientIds = firstMeal.ingredients
+        .map((item) => item.ingredient.id)
+        .toSet();
+
+    final secondMealOnlyIngredientIds = secondMeal.ingredients
+        .map((item) => item.ingredient.id)
+        .where((id) => !firstMealIngredientIds.contains(id))
+        .toSet();
+
+    expect(secondMealOnlyIngredientIds, isNotEmpty);
+    expect(bothMealIngredientIds, containsAll(secondMealOnlyIngredientIds));
+
+    // Change the selected plan by removing the second meal.
+    controller.reconcile([firstMeal]);
+
+    final firstOnlyIngredientIds = controller.items
+        .map((item) => item.id)
+        .toSet();
+
+    expect(firstOnlyIngredientIds, containsAll(firstMealIngredientIds));
+
+    for (final id in secondMealOnlyIngredientIds) {
+      expect(firstOnlyIngredientIds, isNot(contains(id)));
+    }
+
+    // Select the second meal again.
+    controller.reconcile([firstMeal, secondMeal]);
+
+    final restoredIngredientIds = controller.items
+        .map((item) => item.id)
+        .toSet();
+
+    expect(restoredIngredientIds, containsAll(secondMealOnlyIngredientIds));
+  });
+
   test('compatible units combine and incompatible units remain distinct in one ingredient row', () {
     final quantities = mergeIngredientQuantities([
       const IngredientQuantity(500, IngredientUnit.gram),

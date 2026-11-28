@@ -18,9 +18,13 @@ import 'package:digigym_backend_client/digigym_backend_client.dart'
         FoodPortion,
         MealPlan,
         MealPlanItem,
-        FoodSearchResult;
+        FoodSearchResult,
+        NutritionResult;
 
 import '../client.dart';
+import '../data/meal_data.dart';
+import '../models/meal.dart';
+import '../models/meal_option_mapping.dart';
 import '../models/profile_mapping.dart';
 import '../models/user_profile.dart';
 import '../models/nutrition.dart';
@@ -447,6 +451,37 @@ class DigiGymApi implements NutritionDataSource {
       durationMinutes,
       details,
     );
+  }
+
+  /// Maps recommendations with existing ingredient metadata, never invented
+  /// categories or zero nutrients. Unknown ingredients remain explicit errors.
+  Future<List<Meal>> getMealOptions() async {
+    final options = await getMyMealOptions();
+    final ingredients = {
+      for (final meal in mealCatalog)
+        for (final item in meal.ingredients)
+          item.ingredient.id: item.ingredient,
+    };
+    return List<Meal>.unmodifiable(
+      options.map(
+        (option) => mealFromOption(option, ingredientCatalog: ingredients),
+      ),
+    );
+  }
+
+  /// Returns USDA reference values per 100 g without scaling or filling nulls.
+  Future<List<NutritionResult>> searchNutrition(String query) async {
+    final normalized = query.trim();
+
+    if (normalized.isEmpty) {
+      throw ArgumentError.value(query, 'query', 'Food search cannot be empty.');
+    }
+
+    if (!isAuthenticated) {
+      throw StateError('Sign in to search nutrition information.');
+    }
+
+    return client.nutrition.searchFoods(normalized);
   }
 
   /// Local calendar day as yyyy-MM-dd; the streak is counted in this day.

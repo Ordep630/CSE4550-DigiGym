@@ -7,6 +7,7 @@ import 'package:digigym/screens/home_screen.dart';
 import 'package:digigym/screens/login_screen.dart';
 import 'package:digigym/screens/meal_details_screen.dart';
 import 'package:digigym/screens/meal_page.dart';
+import 'package:digigym/services/grocery_list_controller.dart';
 import 'package:digigym/services/meal_recommendation_service.dart';
 import 'package:digigym/theme/digigym_dashboard_theme.dart';
 import 'package:digigym/widgets/dashboard_number.dart';
@@ -17,6 +18,7 @@ import 'package:digigym/widgets/soft_glow_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:digigym/data/meal_data.dart';
 
 import 'support/fake_digigym_api.dart';
 
@@ -700,4 +702,67 @@ void main() {
       );
     }
   }
+  testWidgets('meal details add groceries only after explicit confirmation', (
+    tester,
+  ) async {
+    final meals = [mealCatalog[0], mealCatalog[1]];
+    final groceries = GroceryListController(accountKey: 'recipe-details-test');
+    addTearDown(groceries.dispose);
+    final manual = groceries.addCustom('Existing grocery');
+    final original = groceries.items.map((item) => item.toJson()).toList();
+    void expectUnchanged() =>
+        expect(groceries.items.map((item) => item.toJson()).toList(), original);
+
+    // Selection-chip automation is deferred. Browsing must not edit the list;
+    // the supported recipe action requires the user's explicit confirmation.
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MealPage(
+          user: testUser(),
+          recommendations: meals,
+          groceries: groceries,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expectUnchanged();
+
+    await press(tester, find.byKey(ValueKey('meal-${meals.first.id}')));
+    expect(find.byType(MealDetailsScreen), findsOneWidget);
+    expect(
+      tester.widget<MealDetailsScreen>(find.byType(MealDetailsScreen)).meal.id,
+      meals.first.id,
+    );
+    expectUnchanged();
+
+    final addIngredients = find.byKey(const ValueKey('recipe-add-groceries'));
+    await press(tester, addIngredients);
+    expect(
+      find.byKey(const ValueKey('grocery-confirm-update')),
+      findsOneWidget,
+    );
+    expectUnchanged();
+    await press(tester, find.widgetWithText(TextButton, 'Cancel'));
+    expectUnchanged();
+
+    await press(tester, addIngredients);
+    await press(tester, find.byKey(const ValueKey('grocery-confirm-update')));
+    expect(
+      groceries.items.singleWhere((item) => item.id == manual.id).toJson(),
+      manual.toJson(),
+    );
+    expect(
+      groceries.items
+          .where((item) => item.ingredientId != null)
+          .map((item) => item.ingredientId)
+          .toSet(),
+      meals.first.ingredients.map((item) => item.ingredient.id).toSet(),
+    );
+    final confirmed = groceries.items.map((item) => item.toJson()).toList();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.byType(MealPage), findsOneWidget);
+    expect(groceries.items.map((item) => item.toJson()).toList(), confirmed);
+    expect(tester.takeException(), isNull);
+  });
 }

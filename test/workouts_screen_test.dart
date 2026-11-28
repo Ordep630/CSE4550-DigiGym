@@ -13,6 +13,7 @@ import 'package:digigym/screens/home_screen.dart';
 import 'package:digigym/screens/workouts_screen.dart';
 import 'package:digigym/screens/workout_exercises_screen.dart';
 import 'package:digigym/widgets/dashboard_number.dart';
+import 'package:digigym/widgets/daily_overview_card.dart';
 import 'package:digigym/widgets/dashboard_glass_card.dart';
 import 'package:digigym/widgets/workout_overview.dart';
 import 'package:digigym/widgets/weekly_workout_schedule.dart';
@@ -345,6 +346,20 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       await start(tester);
       void expectSelected(String view) {
+        final pages = tester.widget<PageView>(
+          find.byKey(const ValueKey('workout-pages')),
+        );
+        expect(
+          pages.controller!.page,
+          closeTo(WorkoutView.values.byName(view).index.toDouble(), .001),
+        );
+        if (view == 'myWorkouts') {
+          expect(
+            find.text('Sign in to create local workout plans.'),
+            findsOneWidget,
+          );
+          return;
+        }
         final control = find
             .ancestor(
               of: find.byKey(ValueKey('workout-view-$view')),
@@ -396,7 +411,12 @@ void main() {
       expectSelected('moreWorkouts');
       expect(find.text('More workouts for you'), findsOneWidget);
       await swipeWorkout(tester, forward: true);
+      expectSelected('myWorkouts');
+      await swipeWorkout(tester, forward: true);
+      expectSelected('myWorkouts');
+      await swipeWorkout(tester, forward: false);
       expectSelected('moreWorkouts');
+      expect(find.text('More workouts for you'), findsOneWidget);
       await swipeWorkout(tester, forward: false);
       expectSelected('exercises');
       expect(find.text('How to perform'), findsOneWidget);
@@ -499,32 +519,124 @@ void main() {
   );
 
   testWidgets(
-    'guided walkthrough remains read-only and leaves progress and streak empty',
+    'exercise instructions remain read-only and leave progress and streak empty',
     (tester) async {
+      final user = profile();
       final api = FakeDigiGymApi();
-      await start(tester, api: api);
-      await activate(tester, 'workout-featured-exercises');
-      await activate(tester, 'workout-start');
-      expect(
-        find.textContaining('No workout session or completions are recorded.'),
-        findsOneWidget,
+      final controller = await schedule(days: {0, 2, 6});
+      final originalDays = {...controller.workoutDays!};
+      Object profileState() => (
+        user.accountId,
+        user.name,
+        user.email,
+        user.age,
+        user.height,
+        user.weight,
+        user.fitnessLevel,
+        user.fitnessGoal,
+        user.workoutTime,
+        user.dietaryPreference,
+        user.bodyType,
+        user.isDemo,
       );
-      final plan = WorkoutPlan.forUser(profile());
+      final originalProfile = profileState();
+      await start(tester, user: user, api: api, schedule: controller);
+      await activate(tester, 'workout-featured-exercises');
+      final details = find.byType(WorkoutExercisesScreen);
+      final screen = tester.widget<WorkoutExercisesScreen>(details);
+      final plan = WorkoutPlan.forUser(user);
+      expect(screen.plan.title, plan.title);
+      expect(screen.walkthrough, isFalse);
+      expect(screen.session, isNull);
+      expect(screen.checklist, isNull);
+      expect(find.text('Guide'), findsNothing);
+      expect(find.byKey(const ValueKey('workout-start')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('complete-workout-button')),
+        findsNothing,
+      );
+      expect(find.byKey(const ValueKey('checklist-set-0-0')), findsNothing);
       for (var i = 0; i < plan.exercises.length; i++) {
-        expect(find.text(plan.exercises[i].name), findsOneWidget);
-        expect(find.text(plan.exercises[i].description), findsOneWidget);
-        await activate(tester, 'workout-step-next');
+        final exercise = plan.exercises[i];
+        final tile = find.descendant(
+          of: details,
+          matching: find.byKey(PageStorageKey('exercise-$i')),
+        );
+        final title = find.descendant(
+          of: tile,
+          matching: find.text(exercise.name),
+        );
+        final instructions = find.descendant(
+          of: tile,
+          matching: find.text(exercise.description),
+        );
+        await tester.ensureVisible(title);
+        await tester.pumpAndSettle();
+        expect(title, findsOneWidget);
+        expect(
+          find.descendant(of: tile, matching: find.text(exercise.sets)),
+          findsOneWidget,
+        );
+        expect(instructions, findsNothing);
+        await tester.tap(title);
+        await tester.pumpAndSettle();
+        expect(instructions, findsOneWidget);
+        expect(
+          find.descendant(of: tile, matching: find.text('How to perform')),
+          findsOneWidget,
+        );
+        await tester.ensureVisible(instructions);
+        await tester.pumpAndSettle();
+        expect(instructions.hitTestable(), findsOneWidget);
+        await tester.ensureVisible(title);
+        await tester.pumpAndSettle();
+        await tester.tap(title);
+        await tester.pumpAndSettle();
+        expect(instructions, findsNothing);
       }
+      expect(screen.session, isNull);
+      expect(screen.checklist, isNull);
+      expect(
+        find.byKey(const ValueKey('complete-workout-button')),
+        findsNothing,
+      );
       expect(api.updateRequest, isNull);
       expect(api.signOutCalls, 0);
       await tester.pageBack();
       await tester.pumpAndSettle();
-      await tab(tester, 'Home');
+      expect(details, findsNothing);
       expect(
-        tester
-            .widget<SegmentedProgressRing>(find.byType(SegmentedProgressRing))
-            .progress,
-        0,
+        find.byKey(const ValueKey('workout-featured-exercises')),
+        findsOneWidget,
+      );
+      expect(
+        tester.widget<WorkoutOverview>(find.byType(WorkoutOverview)).plan.title,
+        plan.title,
+      );
+      await tab(tester, 'Home');
+      final rings = tester.widget<DailyOverviewRings>(
+        find.byType(DailyOverviewRings),
+      );
+      expect(rings.data.workoutProgress, isNull);
+      expect(rings.data.activeDays, isNull);
+      expect(rings.data.consistencyProgress, isNull);
+      for (final key in [
+        'daily-overview-workout-ring',
+        'daily-overview-consistency-ring',
+      ]) {
+        expect(
+          tester
+              .widget<CircularProgressIndicator>(find.byKey(ValueKey(key)))
+              .value,
+          0,
+        );
+      }
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('dashboard-workout-action')),
+          matching: find.text('History unavailable'),
+        ),
+        findsOneWidget,
       );
       expect(
         tester
@@ -532,6 +644,14 @@ void main() {
             .days,
         isNull,
       );
+      expect(find.byKey(const ValueKey('activity-state-25')), findsNothing);
+      expect(profileState(), originalProfile);
+      expect(controller.accountId, user.accountId);
+      expect(controller.workoutDays, originalDays);
+      expect(api.isAuthenticated, isFalse);
+      expect(api.updateRequest, isNull);
+      expect(api.signOutCalls, 0);
+      expect(tester.takeException(), isNull);
     },
   );
 
@@ -631,14 +751,14 @@ void main() {
         for (var i = 0; i < dates.length; i++) {
           expect(
             workoutStyles[i].color,
-            i == 0 ? const Color(0xFF67E780) : DigiGymDarkColors.secondaryText,
+            i == 0 ? const Color(0xFF3CBF5F) : DigiGymDarkColors.secondaryText,
           );
           expect(
             workoutStyles[i].shadows,
             i == 0
                 ? [
                     Shadow(
-                      color: const Color(0xFF67E780).withValues(alpha: .30),
+                      color: const Color(0xFF3CBF5F).withValues(alpha: .30),
                       blurRadius: 6,
                     ),
                   ]
@@ -700,11 +820,25 @@ void main() {
       expect(find.byKey(const ValueKey('schedule-view-workout')), findsNothing);
       await tester.tap(find.text('Close'));
       await tester.pumpAndSettle();
+      final rings = tester.widget<DailyOverviewRings>(
+        find.byType(DailyOverviewRings),
+      );
+      expect(rings.data.workoutProgress, isNull);
+      expect(rings.data.activeDays, isNull);
       expect(
         tester
-            .widget<SegmentedProgressRing>(find.byType(SegmentedProgressRing))
-            .progress,
+            .widget<CircularProgressIndicator>(
+              find.byKey(const ValueKey('daily-overview-workout-ring')),
+            )
+            .value,
         0,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('dashboard-workout-action')),
+          matching: find.text('History unavailable'),
+        ),
+        findsOneWidget,
       );
       expect(
         tester
@@ -891,11 +1025,15 @@ void main() {
           await tester.pumpAndSettle();
           await activate(tester, 'workout-featured-exercises');
           expectTitleFits(tester, 'Exercises');
+          final exerciseScrollables = find.descendant(
+            of: find.byType(WorkoutExercisesScreen),
+            matching: verticalScrollables,
+          );
           final pushUps = find.text('Push Ups');
           await tester.scrollUntilVisible(
             pushUps,
             100,
-            scrollable: verticalScrollables.first,
+            scrollable: exerciseScrollables.first,
           );
           await Scrollable.ensureVisible(
             tester.element(pushUps),
@@ -910,7 +1048,7 @@ void main() {
           await tester.scrollUntilVisible(
             instructions,
             100,
-            scrollable: verticalScrollables.first,
+            scrollable: exerciseScrollables.first,
           );
           expect(instructions, findsOneWidget);
           expect(tester.takeException(), isNull);

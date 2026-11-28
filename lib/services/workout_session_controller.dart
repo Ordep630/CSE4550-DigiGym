@@ -52,6 +52,15 @@ class WorkoutSessionController extends ChangeNotifier {
   final KeyValueStorage _storage;
   final Duration Function() _monotonicNow;
   final VoidCallback? onStreakUpdated;
+
+  /// Optional legacy notification after a durably checkpointed server save.
+  /// Restores do not replay it. Reliable progression needs persisted workout
+  /// identities; detailed receipts must not use this name/date-only hook.
+  final void Function(String workoutName, DateTime completedAt)?
+  onWorkoutConfirmed;
+
+  /// Only dismisses a settled legacy saved banner, never a detailed draft.
+  final Duration savedBannerDuration;
   final ValueNotifier<List<CompletedWorkout>> _history = ValueNotifier(
     const [],
   );
@@ -64,6 +73,8 @@ class WorkoutSessionController extends ChangeNotifier {
     KeyValueStorage? storage,
     Duration Function()? monotonicNow,
     this.onStreakUpdated,
+    this.onWorkoutConfirmed,
+    this.savedBannerDuration = const Duration(seconds: 5),
     DateTime Function()? wallNow,
     UuidValue Function()? newUuid,
     this.saveTimeout = const Duration(seconds: 25),
@@ -102,6 +113,8 @@ class WorkoutSessionController extends ChangeNotifier {
   Future<void>? _initialization;
   Future<void> _writes = Future.value();
   Timer? _ticker;
+  Timer? _savedDismissTimer;
+  String? _notifiedLegacySessionId;
   int _historyRevision = 0;
 
   String? _id;
@@ -159,6 +172,7 @@ class WorkoutSessionController extends ChangeNotifier {
       await initialize();
     } else {
       await _persist();
+      _scheduleSavedDismiss();
     }
   }
 
@@ -275,7 +289,37 @@ class WorkoutSessionController extends ChangeNotifier {
     if (!_closed) notifyListeners();
   }
 
+  void _cancelSavedDismiss() {
+    _savedDismissTimer?.cancel();
+    _savedDismissTimer = null;
+  }
+
+  bool get _canDismissSaved =>
+      _authorized &&
+      !isDetailed &&
+      !busy &&
+      !_storageFailed &&
+      !_streakPending &&
+      _phase == WorkoutSessionPhase.saved;
+
+  void _scheduleSavedDismiss() {
+    _cancelSavedDismiss();
+    if (!_canDismissSaved) return;
+    final sessionId = _id;
+    final savedAt = _savedAt;
+    late final Timer timer;
+    timer = Timer(savedBannerDuration, () {
+      if (!identical(_savedDismissTimer, timer)) return;
+      _savedDismissTimer = null;
+      if (_canDismissSaved && _id == sessionId && _savedAt == savedAt) {
+        unawaited(discard());
+      }
+    });
+    _savedDismissTimer = timer;
+  }
+
   void _prepare(WorkoutPlan plan, {required bool timed}) {
+    _cancelSavedDismiss();
     _detailed = null;
     _failedDetailed = null;
     final random = Random.secure();
@@ -369,6 +413,7 @@ class WorkoutSessionController extends ChangeNotifier {
   Future<bool> discard() async {
     if (isDetailed) return _discardDetailed();
     if (!canDiscard || !_authorized) return false;
+    _cancelSavedDismiss();
     _busy = true;
     _stopClock();
     final previous = _phase;
@@ -471,6 +516,7 @@ class WorkoutSessionController extends ChangeNotifier {
   }
 
   Future<void> _confirm(CompletedWorkout receipt) async {
+    final sessionId = _id;
     _savedAt = receipt.completedAt;
     _phase = WorkoutSessionPhase.saved;
     _streakPending = true;
@@ -480,8 +526,33 @@ class WorkoutSessionController extends ChangeNotifier {
         ..sort((a, b) => b.completedAt.compareTo(a.completedAt)),
     );
     _changed();
-    await _persist();
+    // Persist saved state before notifying: a restart restores it without
+    // replaying progression. A failed checkpoint must not dispatch the hook.
+    if (await _persist()) _notifyLegacyConfirmation(receipt, sessionId);
     await _writeStreak();
+  }
+
+  void _notifyLegacyConfirmation(CompletedWorkout receipt, String? sessionId) {
+    final callback = onWorkoutConfirmed;
+    if (callback == null ||
+        !_authorized ||
+        isDetailed ||
+        _phase != WorkoutSessionPhase.saved ||
+        sessionId == null ||
+        _id != sessionId ||
+        receipt.authUserId.toString() != accountId ||
+        WorkoutRecordDetails.decode(receipt.details).sessionId != sessionId ||
+        _notifiedLegacySessionId == sessionId) {
+      return;
+    }
+    _notifiedLegacySessionId = sessionId;
+    runZonedGuarded<void>(
+      () => callback(receipt.workoutName, receipt.completedAt),
+      (error, stack) {
+        // Optional progression failures cannot invalidate a confirmed save,
+        // including unawaited work started by the existing void callback.
+      },
+    );
   }
 
   Future<void> retryStreak() async {
@@ -505,6 +576,7 @@ class WorkoutSessionController extends ChangeNotifier {
     if (!_closed) {
       _busy = false;
       _changed();
+      _scheduleSavedDismiss();
     }
   }
 
@@ -545,6 +617,7 @@ class WorkoutSessionController extends ChangeNotifier {
   }
 
   Future<void> prepareLogout() async {
+    _cancelSavedDismiss();
     if (isDetailed) {
       await _serialDetailed(() async {
         if (_failedDetailed != null) {
@@ -771,7 +844,8 @@ class WorkoutSessionController extends ChangeNotifier {
       if (_authorized) {
         _failedDetailed = d.copy();
         _storageFailed = true;
-        _detailedError = 'Local storage failed. Retry storage before continuing; the latest action is not safely saved.';
+        _detailedError =
+            'Local storage failed. Retry storage before continuing; the latest action is not safely saved.';
         _changed();
       }
       return false;
@@ -1019,13 +1093,17 @@ class WorkoutSessionController extends ChangeNotifier {
     d.phase = 'running';
   });
 
-  String? _remoteDetailedError(WorkoutSessionDraft d) =>
-      switch (d.remoteState) {
-        'conflict' => 'The server has a different immutable payload for this session. Recorded data has been retained for recovery.',
-        'rejected' => 'The server rejected this immutable request. Recorded data is retained; recovery is required before retrying.',
-        'unconfirmed' => 'Save not confirmed. Recorded data and the exact pending request are retained; retry safely.',
-        _ => null,
-      };
+  String? _remoteDetailedError(
+    WorkoutSessionDraft d,
+  ) => switch (d.remoteState) {
+    'conflict' =>
+      'The server has a different immutable payload for this session. Recorded data has been retained for recovery.',
+    'rejected' =>
+      'The server rejected this immutable request. Recorded data is retained; recovery is required before retrying.',
+    'unconfirmed' =>
+      'Save not confirmed. Recorded data and the exact pending request are retained; retry safely.',
+    _ => null,
+  };
 
   bool _detailedActionFailed(Object error) {
     _detailedError =
@@ -1194,6 +1272,7 @@ class WorkoutSessionController extends ChangeNotifier {
       if (!isDetailed) unawaited(_persist());
     }
     _ticker?.cancel();
+    _cancelSavedDismiss();
     _history.dispose();
     super.dispose();
   }

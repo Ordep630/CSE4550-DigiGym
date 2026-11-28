@@ -53,7 +53,7 @@ void main() {
         expect(request.headers.value('X-Api-Key'), 'synthetic-unit-test-key');
         expect(request.uri.queryParameters.containsKey('api_key'), isFalse);
         final body = jsonDecode(await utf8.decoder.bind(request).join());
-        expect(body['query'], 'chicken');
+        expect(body['query'], startsWith('chicken'));
         expect(body['pageSize'], 15);
         request.response.statusCode = throttled ? 429 : 200;
         request.response.write(jsonEncode(fixture()));
@@ -66,7 +66,7 @@ void main() {
       expect(await provider.search('chicken'), hasLength(1));
       throttled = true;
       await expectLater(
-        provider.search('chicken'),
+        provider.search('chicken breast'),
         throwsA(isA<HttpException>()),
       );
     },

@@ -29,6 +29,8 @@ import 'package:digigym_backend_client/src/protocol/nutrition/meal_plan.dart'
     as _i6nmifq0;
 import 'package:digigym_backend_client/src/protocol/nutrition/meal_plan_item.dart'
     as _i7hb87o1;
+import 'package:digigym_backend_client/src/protocol/nutrition/nutrition_result.dart'
+    as _iqh4w41s;
 import 'package:digigym_backend_client/src/protocol/user/fitness_goal.dart'
     as _i1zhugzl;
 import 'package:digigym_backend_client/src/protocol/user/fitness_level.dart'
@@ -332,6 +334,10 @@ class EndpointFoodEntry extends _isc.EndpointRef {
     _iopqqnyr.FoodPortion? portion,
     String? mealCategory,
     String? requestId,
+    int? foodId,
+    double? proteinGrams,
+    double? carbohydrateGrams,
+    double? fatGrams,
   }) => caller.callServerEndpoint<_iztfsiw8.FoodEntry>(
     'foodEntry',
     'addFoodEntry',
@@ -342,6 +348,10 @@ class EndpointFoodEntry extends _isc.EndpointRef {
       'portion': portion,
       'mealCategory': mealCategory,
       'requestId': requestId,
+      'foodId': foodId,
+      'proteinGrams': proteinGrams,
+      'carbohydrateGrams': carbohydrateGrams,
+      'fatGrams': fatGrams,
     },
   );
 
@@ -367,6 +377,10 @@ class EndpointFoodEntry extends _isc.EndpointRef {
     DateTime consumedAt, {
     _iopqqnyr.FoodPortion? portion,
     String? mealCategory,
+    int? foodId,
+    double? proteinGrams,
+    double? carbohydrateGrams,
+    double? fatGrams,
   }) => caller.callServerEndpoint<_iztfsiw8.FoodEntry?>(
     'foodEntry',
     'updateFoodEntry',
@@ -377,6 +391,10 @@ class EndpointFoodEntry extends _isc.EndpointRef {
       'consumedAt': consumedAt,
       'portion': portion,
       'mealCategory': mealCategory,
+      'foodId': foodId,
+      'proteinGrams': proteinGrams,
+      'carbohydrateGrams': carbohydrateGrams,
+      'fatGrams': fatGrams,
     },
   );
 
@@ -523,6 +541,21 @@ class EndpointMealPlan extends _isc.EndpointRef {
       'requestId': requestId,
     },
   );
+}
+
+/// {@category Endpoint}
+class EndpointNutrition extends _isc.EndpointRef {
+  EndpointNutrition(_isc.EndpointCaller caller) : super(caller);
+
+  @override
+  String get name => 'nutrition';
+
+  _ida.Future<List<_iqh4w41s.NutritionResult>> searchFoods(String query) =>
+      caller.callServerEndpoint<List<_iqh4w41s.NutritionResult>>(
+        'nutrition',
+        'searchFoods',
+        {'query': query},
+      );
 }
 
 /// Lets the currently logged-in user manage their DigiGym fitness profile.
@@ -779,6 +812,7 @@ class Client extends _isc.ServerpodClientShared {
     foodEntry = EndpointFoodEntry(this);
     foodSearch = EndpointFoodSearch(this);
     mealPlan = EndpointMealPlan(this);
+    nutrition = EndpointNutrition(this);
     profile = EndpointProfile(this);
     workoutHistory = EndpointWorkoutHistory(this);
     workoutRecommendation = EndpointWorkoutRecommendation(this);
@@ -801,6 +835,8 @@ class Client extends _isc.ServerpodClientShared {
 
   late final EndpointMealPlan mealPlan;
 
+  late final EndpointNutrition nutrition;
+
   late final EndpointProfile profile;
 
   late final EndpointWorkoutHistory workoutHistory;
@@ -822,6 +858,7 @@ class Client extends _isc.ServerpodClientShared {
     'foodEntry': foodEntry,
     'foodSearch': foodSearch,
     'mealPlan': mealPlan,
+    'nutrition': nutrition,
     'profile': profile,
     'workoutHistory': workoutHistory,
     'workoutRecommendation': workoutRecommendation,

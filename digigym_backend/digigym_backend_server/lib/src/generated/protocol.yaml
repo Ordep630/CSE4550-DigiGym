@@ -33,6 +33,8 @@ mealPlan:
   - updateItem:
   - deleteItem:
   - logItem:
+nutrition:
+  - searchFoods:
 profile:
   - getMyProfile:
   - updateMyProfile:

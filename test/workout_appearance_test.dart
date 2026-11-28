@@ -33,8 +33,11 @@ void expectLightSurface(WidgetTester tester, Finder finder) {
   expect(theme.colorScheme.onSurface, const Color(0xFF121418));
 }
 
-Future<void> expandFirst(WidgetTester tester) async {
-  final tile = find.byKey(const PageStorageKey<String>('exercise-0'));
+Future<void> expandFirst(
+  WidgetTester tester, {
+  String key = 'exercise-0',
+}) async {
+  final tile = find.byKey(PageStorageKey<String>(key));
   if (tile.evaluate().isEmpty) {
     tester
         .state<ScrollableState>(actions.verticalScrollables.first)

@@ -37,6 +37,7 @@ void main() {
           final saved = c.saveCurrentList('Keep snapshot');
           await c.flush();
           final rawBefore = store.values[c.storageKey];
+          final storageBefore = Map<String, String>.of(store.values);
           final preferences = c.personalLibrary.map((i) => i.toJson()).toList();
           await prior.host(
             t,
@@ -48,7 +49,36 @@ void main() {
           );
           if (libraryOnly) await section(t, wide, 'library');
           final add = k('personal-add-grocery');
-          await prior.tap(t, add);
+          void expectLibrarySelected() {
+            if (wide) return;
+            final tabs = t.widget<TabBar>(k('groceries-tabs'));
+            expect(
+              tabs.tabs[tabs.controller!.index].key,
+              const ValueKey('grocery-tab-library'),
+            );
+            expect(tabs.controller!.indexIsChanging, isFalse);
+            expect(
+              tabs.controller!.animation!.value,
+              tabs.controller!.index.toDouble(),
+            );
+          }
+
+          Future<void> openAddGrocery() async {
+            if (wide) {
+              await prior.tap(t, add);
+              return;
+            }
+            expectLibrarySelected();
+            expect(add, findsOneWidget);
+            expect(add.hitTestable(), findsOneWidget);
+            // This stationary control is already visible. ensureVisible would
+            // scroll its horizontal TabBarView toward Saved Lists.
+            await t.tap(add);
+            await t.pumpAndSettle();
+            expectLibrarySelected();
+          }
+
+          await openAddGrocery();
           expect(find.text('Add Custom Item'), findsOneWidget);
           expect(find.byType(AddGroceriesScreen), findsNothing);
           expect(k('grocery-catalog-search'), findsNothing);
@@ -62,12 +92,38 @@ void main() {
             findsOneWidget,
           );
           await prior.tap(t, find.text('Cancel'));
+          await c.flush();
+          expectLibrarySelected();
+          expect(find.text('Add Custom Item'), findsNothing);
+          expect(k('grocery-custom-name'), findsNothing);
+          expect(store.values, storageBefore);
           expect(store.values[c.storageKey], rawBefore);
+          expect(c.items.single.id, existing.id);
+          expect(c.items.single.amount!.label, '2 bag');
+          expect(c.items.single.purchased, isTrue);
+          expect(c.savedLists.single.toJson(), saved.toJson());
           expect(
             c.personalLibrary.map((i) => i.toJson()).toList(),
             preferences,
           );
-          await prior.tap(t, add);
+          await openAddGrocery();
+          expect(find.text('Add Custom Item'), findsOneWidget);
+          expect(
+            t.widget<TextFormField>(k('grocery-custom-name')).controller!.text,
+            isEmpty,
+          );
+          expect(
+            t
+                .widget<TextFormField>(k('grocery-custom-quantity'))
+                .controller!
+                .text,
+            '1',
+          );
+          expect(find.text('Enter an item name.'), findsNothing);
+          expect(
+            find.text('Use a positive number, up to 3 decimal places.'),
+            findsNothing,
+          );
           await t.enterText(k('grocery-custom-name'), 'Custom duplicate');
           await chooseUnit(t, GroceryUnit.bag);
           await t.enterText(k('grocery-custom-quantity'), '3');

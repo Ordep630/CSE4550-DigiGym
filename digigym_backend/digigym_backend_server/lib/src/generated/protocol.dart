@@ -19,6 +19,8 @@ import 'package:digigym_backend_server/src/generated/nutrition/meal_plan.dart'
     as _i2rmc2ag;
 import 'package:digigym_backend_server/src/generated/nutrition/meal_plan_item.dart'
     as _i1xwa2k3;
+import 'package:digigym_backend_server/src/generated/nutrition/nutrition_result.dart'
+    as _i6iimjct;
 import 'package:digigym_backend_server/src/generated/workout/completed_workout.dart'
     as _ihjluj51;
 import 'package:serverpod/protocol.dart' as _isp;
@@ -39,6 +41,7 @@ import 'nutrition/food_search_food.dart' as _iz9zfb9z;
 import 'nutrition/food_search_result.dart' as _i1morkk7;
 import 'nutrition/meal_plan.dart' as _ikszzehe;
 import 'nutrition/meal_plan_item.dart' as _i8kk9y0v;
+import 'nutrition/nutrition_result.dart' as _iypwz1bo;
 import 'user/fitness_goal.dart' as _ifss0aho;
 import 'user/fitness_level.dart' as _ifclzg6e;
 import 'user/user.dart' as _izvcgnx4;
@@ -72,6 +75,7 @@ export 'nutrition/food_search_food.dart';
 export 'nutrition/food_search_result.dart';
 export 'nutrition/meal_plan.dart';
 export 'nutrition/meal_plan_item.dart';
+export 'nutrition/nutrition_result.dart';
 export 'user/fitness_goal.dart';
 export 'user/fitness_level.dart';
 export 'user/user.dart';
@@ -419,6 +423,12 @@ class Protocol extends _is.DatabaseSerializationManager {
           columnType: _isp.ColumnType.uuid,
           isNullable: false,
           dartType: 'UuidValue',
+        ),
+        _isp.ColumnDefinition(
+          name: 'foodId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
         ),
         _isp.ColumnDefinition(
           name: 'name',
@@ -1247,6 +1257,9 @@ class Protocol extends _is.DatabaseSerializationManager {
     if (t == _i8kk9y0v.MealPlanItem) {
       return _i8kk9y0v.MealPlanItem.fromJson(data) as T;
     }
+    if (t == _iypwz1bo.NutritionResult) {
+      return _iypwz1bo.NutritionResult.fromJson(data) as T;
+    }
     if (t == _ifss0aho.FitnessGoal) {
       return _ifss0aho.FitnessGoal.fromJson(data) as T;
     }
@@ -1352,6 +1365,10 @@ class Protocol extends _is.DatabaseSerializationManager {
     }
     if (t == _is.getType<_i8kk9y0v.MealPlanItem?>()) {
       return (data != null ? _i8kk9y0v.MealPlanItem.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_iypwz1bo.NutritionResult?>()) {
+      return (data != null ? _iypwz1bo.NutritionResult.fromJson(data) : null)
+          as T;
     }
     if (t == _is.getType<_ifss0aho.FitnessGoal?>()) {
       return (data != null ? _ifss0aho.FitnessGoal.fromJson(data) : null) as T;
@@ -1524,6 +1541,12 @@ class Protocol extends _is.DatabaseSerializationManager {
               .toList()
           as T;
     }
+    if (t == List<_i6iimjct.NutritionResult>) {
+      return (data as List)
+              .map((e) => deserialize<_i6iimjct.NutritionResult>(e))
+              .toList()
+          as T;
+    }
     if (t == List<_ihjluj51.CompletedWorkout>) {
       return (data as List)
               .map((e) => deserialize<_ihjluj51.CompletedWorkout>(e))
@@ -1565,6 +1588,7 @@ class Protocol extends _is.DatabaseSerializationManager {
       _i1morkk7.FoodSearchResult => 'FoodSearchResult',
       _ikszzehe.MealPlan => 'MealPlan',
       _i8kk9y0v.MealPlanItem => 'MealPlanItem',
+      _iypwz1bo.NutritionResult => 'NutritionResult',
       _ifss0aho.FitnessGoal => 'FitnessGoal',
       _ifclzg6e.FitnessLevel => 'FitnessLevel',
       _izvcgnx4.DigiGymUser => 'DigiGymUser',
@@ -1627,6 +1651,8 @@ class Protocol extends _is.DatabaseSerializationManager {
         return 'MealPlan';
       case _i8kk9y0v.MealPlanItem():
         return 'MealPlanItem';
+      case _iypwz1bo.NutritionResult():
+        return 'NutritionResult';
       case _ifss0aho.FitnessGoal():
         return 'FitnessGoal';
       case _ifclzg6e.FitnessLevel():
@@ -1730,6 +1756,9 @@ class Protocol extends _is.DatabaseSerializationManager {
     }
     if (dataClassName == 'MealPlanItem') {
       return deserialize<_i8kk9y0v.MealPlanItem>(data['data']);
+    }
+    if (dataClassName == 'NutritionResult') {
+      return deserialize<_iypwz1bo.NutritionResult>(data['data']);
     }
     if (dataClassName == 'FitnessGoal') {
       return deserialize<_ifss0aho.FitnessGoal>(data['data']);

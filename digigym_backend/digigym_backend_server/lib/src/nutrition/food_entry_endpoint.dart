@@ -1,3 +1,4 @@
+import 'package:digigym_nutrition/digigym_nutrition.dart';
 import 'package:serverpod/serverpod.dart';
 import 'package:serverpod_auth_idp_server/core.dart';
 
@@ -17,10 +18,14 @@ class FoodEntryEndpoint extends Endpoint {
     FoodPortion? portion,
     String? mealCategory,
     String? requestId,
+    int? foodId,
+    double? proteinGrams,
+    double? carbohydrateGrams,
+    double? fatGrams,
   }) async {
-    return NutritionRules.saveNew(
+    return _saveNew(
       session,
-      NutritionRules.entry(
+      _entry(
         session,
         name,
         calories,
@@ -28,6 +33,10 @@ class FoodEntryEndpoint extends Endpoint {
         portion: portion,
         mealCategory: mealCategory,
         requestId: requestId,
+        foodId: foodId,
+        proteinGrams: proteinGrams,
+        carbohydrateGrams: carbohydrateGrams,
+        fatGrams: fatGrams,
       ),
     );
   }
@@ -77,19 +86,18 @@ class FoodEntryEndpoint extends Endpoint {
     DateTime consumedAt, {
     FoodPortion? portion,
     String? mealCategory,
+    int? foodId,
+    double? proteinGrams,
+    double? carbohydrateGrams,
+    double? fatGrams,
   }) async {
     final authUserId = session.authenticated?.authUserId;
     if (authUserId == null) {
       throw StateError('User is not authenticated');
     }
 
-    if (name.trim().isEmpty) {
-      throw ArgumentError.value(name, 'name');
-    }
-
-    if (calories < 0) {
-      throw ArgumentError.value(calories, 'calories');
-    }
+    NutritionMath.name(name);
+    NutritionMath.amount(calories.toDouble());
 
     final existingEntry = await FoodEntry.db.findFirstRow(
       session,
@@ -116,17 +124,39 @@ class FoodEntryEndpoint extends Endpoint {
     // Omitted new fields preserve an existing snapshot for older app builds.
     // Changing calories alone on a portion-backed record is rejected, rather
     // than silently desynchronizing its macros and reference serving.
-    final next = NutritionRules.entry(
+    final nextPortion = portion ?? existingEntry.portion;
+    final next = _entry(
       session,
       name,
       calories,
       consumedAt,
-      portion: portion ?? existingEntry.portion,
+      portion: nextPortion,
       mealCategory: mealCategory ?? existingEntry.mealCategory,
+      foodId: foodId ?? existingEntry.foodId,
+      // Null update arguments preserve known direct nutrients. With a portion,
+      // supplied macros instead assert its already-scaled consumed totals.
+      proteinGrams: nextPortion == null
+          ? proteinGrams ?? existingEntry.proteinGrams
+          : proteinGrams,
+      carbohydrateGrams: nextPortion == null
+          ? carbohydrateGrams ?? existingEntry.carbohydrateGrams
+          : carbohydrateGrams,
+      fatGrams: nextPortion == null
+          ? fatGrams ?? existingEntry.fatGrams
+          : fatGrams,
     );
+    if ((existingEntry.proteinGrams != null && next.proteinGrams == null) ||
+        (existingEntry.carbohydrateGrams != null &&
+            next.carbohydrateGrams == null) ||
+        (existingEntry.fatGrams != null && next.fatGrams == null)) {
+      throw ArgumentError(
+        'Include existing known nutrients when adding a portion snapshot.',
+      );
+    }
     return FoodEntry.db.updateRow(
       session,
       existingEntry.copyWith(
+        foodId: next.foodId,
         name: next.name,
         calories: next.calories,
         consumedAt: next.consumedAt,
@@ -165,5 +195,96 @@ class FoodEntryEndpoint extends Endpoint {
       orderBy: (t) => t.consumedAt.desc(),
       limit: 100,
     );
+  }
+
+  /// Keep USDA identity explicit: custom, recipe and plan source IDs are never
+  /// converted into foodId or rewritten. If both USDA IDs are known, they agree.
+  /// Portion snapshots remain authoritative; direct macros describe consumed
+  /// grams, not reference-serving grams, and are never scaled a second time.
+  FoodEntry _entry(
+    Session session,
+    String name,
+    int calories,
+    DateTime consumedAt, {
+    FoodPortion? portion,
+    String? mealCategory,
+    String? requestId,
+    int? foodId,
+    double? proteinGrams,
+    double? carbohydrateGrams,
+    double? fatGrams,
+  }) {
+    final row = NutritionRules.entry(
+      session,
+      name,
+      calories,
+      consumedAt,
+      portion: portion,
+      mealCategory: mealCategory,
+      requestId: requestId,
+    );
+    if (foodId != null) {
+      if (foodId <= 0) {
+        throw ArgumentError.value(foodId, 'foodId', 'Use a positive USDA ID.');
+      }
+      if (portion?.sourceType?.trim().toUpperCase() == 'USDA' &&
+          portion?.sourceId != null) {
+        final sourceId = int.tryParse(portion!.sourceId!.trim());
+        if (sourceId != foodId) {
+          throw ArgumentError('foodId must match the USDA portion source ID.');
+        }
+      }
+    }
+    row.foodId = foodId;
+    row.proteinGrams = _macro(
+      'proteinGrams',
+      proteinGrams,
+      row.proteinGrams,
+      portion != null,
+    );
+    row.carbohydrateGrams = _macro(
+      'carbohydrateGrams',
+      carbohydrateGrams,
+      row.carbohydrateGrams,
+      portion != null,
+    );
+    row.fatGrams = _macro('fatGrams', fatGrams, row.fatGrams, portion != null);
+    return row;
+  }
+
+  double? _macro(
+    String field,
+    double? supplied,
+    double? scaled,
+    bool hasPortion,
+  ) {
+    if (supplied != null) {
+      NutritionMath.amount(supplied);
+      // Allow only floating-point arithmetic noise, not a different serving.
+      if (hasPortion &&
+          (scaled == null || (supplied - scaled).abs() > .000001)) {
+        throw ArgumentError.value(
+          supplied,
+          field,
+          'Must match the portion consumed grams.',
+        );
+      }
+    }
+    return hasPortion ? scaled : supplied;
+  }
+
+  Future<FoodEntry> _saveNew(Session session, FoodEntry row) async {
+    // Reuse the atomic owner/request insertion and snapshot checks used by
+    // Meal Plans, then cover the additional team-facing snapshot fields too.
+    final saved = await NutritionRules.saveNew(session, row);
+    if (saved.foodId != row.foodId ||
+        saved.proteinGrams != row.proteinGrams ||
+        saved.carbohydrateGrams != row.carbohydrateGrams ||
+        saved.fatGrams != row.fatGrams) {
+      throw ArgumentError(
+        'This request identifier was already used for another entry.',
+      );
+    }
+    return saved;
   }
 }
