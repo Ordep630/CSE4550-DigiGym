@@ -100,6 +100,9 @@ class HomeLiveMetric extends StatelessWidget {
       final landscape =
           Theme.of(context).platform == TargetPlatform.iOS &&
           DuoLayout.poseOf(context) == DuoPose.expandedLandscape;
+      final folded =
+          Theme.of(context).platform == TargetPlatform.iOS &&
+          DuoLayout.isOuterDisplay(context);
       final card = StatCard(
         title: title,
         value: value,
@@ -113,7 +116,7 @@ class HomeLiveMetric extends StatelessWidget {
         compactNumber: true,
         // A full-width row anchors the icon/value/label group to the card's
         // actual interior padding instead of centering its intrinsic width.
-        centerContent: !landscape,
+        centerContent: !landscape && !folded,
         fitNumber: true,
         dotted: RegExp(r'^\d').hasMatch(value),
       );

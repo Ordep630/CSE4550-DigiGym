@@ -3,6 +3,7 @@ import 'package:digigym/screens/workouts_screen.dart';
 import 'package:digigym/widgets/daily_overview_card.dart';
 import 'package:digigym/widgets/dashboard_glass_card.dart';
 import 'package:digigym/widgets/dashboard_number.dart';
+import 'package:digigym/widgets/dot_matrix_text.dart';
 import 'package:digigym/widgets/duo_layout.dart';
 import 'package:digigym/widgets/monthly_activity_calendar.dart';
 import 'package:digigym/widgets/soft_glow_icon.dart';
@@ -26,7 +27,7 @@ void main() {
   setUpAll(loadWorkoutVisualFonts);
   for (final mode in [ThemeMode.light, ThemeMode.dark]) {
     testWidgets(
-      'folded Home centers content without changing card geometry ${mode.name}',
+      'folded Home left-aligns content without changing card geometry ${mode.name}',
       (tester) async {
         final fixture = integration.IntegrationFixture();
         await fixture.seed();
@@ -60,6 +61,49 @@ void main() {
           final number = tester.widget<DashboardNumber>(
             find.descendant(of: stat, matching: find.byType(DashboardNumber)),
           );
+          final glyph = find.descendant(
+            of: stat,
+            matching: find.byType(SoftGlowIcon),
+          );
+          final numberWidget = find.descendant(
+            of: stat,
+            matching: find.byType(DashboardNumber),
+          );
+          final subtitle = find.descendant(
+            of: stat,
+            matching: find.text(tester.widget<StatCard>(stat).title),
+          );
+          expect(tester.getRect(glyph).left, closeTo(rect.left + 12, .01));
+          expect(
+            tester.getRect(numberWidget).left - tester.getRect(glyph).right,
+            closeTo(StatCard.iconGap, .01),
+          );
+          expect(
+            tester.getRect(subtitle).left,
+            closeTo(tester.getRect(numberWidget).left, .01),
+          );
+          final dots = find.descendant(
+            of: numberWidget,
+            matching: find.byType(DotMatrixText),
+          );
+          expect(
+            tester.getRect(dots).left,
+            closeTo(tester.getRect(subtitle).left, .01),
+          );
+          final unit = find.descendant(
+            of: numberWidget,
+            matching: find.text(i == 0 ? 'min' : 'g'),
+          );
+          expect(unit, findsOneWidget);
+          expect(
+            tester.getRect(unit).left,
+            greaterThan(tester.getRect(dots).left),
+          );
+          expect(
+            tester.getRect(unit).right,
+            lessThanOrEqualTo(rect.right - 12),
+          );
+          expect(tester.widget<StatCard>(stat).centerContent, isFalse);
           expect(number.fontSize, StatCard.compactFontSize);
           expect(number.unitFontSize, StatCard.compactUnitFontSize);
           expect(
@@ -74,6 +118,27 @@ void main() {
             StatCard.iconSize,
           );
         }
+        final rings = tester.widget<DailyOverviewRings>(
+          find.byType(DailyOverviewRings),
+        );
+        expect(
+          rings.workoutColor,
+          mode == ThemeMode.dark
+              ? const Color(0xFF3CBF5F)
+              : const Color(0xFF237C47),
+        );
+        expect(
+          rings.consistencyColor,
+          mode == ThemeMode.dark
+              ? const Color(0xFF63B9EE)
+              : const Color(0xFF2375A3),
+        );
+        expect(
+          rings.calorieColor,
+          mode == ThemeMode.dark
+              ? const Color(0xFFFF8800)
+              : const Color(0xFFC45412),
+        );
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox());
       },

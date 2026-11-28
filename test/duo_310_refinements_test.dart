@@ -2,6 +2,7 @@ import 'package:digigym/models/custom_workout_plan.dart';
 import 'package:digigym/screens/custom_workouts_workspace.dart';
 import 'package:digigym/screens/profile_details_screen.dart';
 import 'package:digigym/widgets/dashboard_glass_card.dart';
+import 'package:digigym/widgets/duo_layout.dart';
 import 'package:digigym/widgets/home_live_metric.dart';
 import 'package:digigym/widgets/profile_components.dart';
 import 'package:digigym/widgets/soft_glow_icon.dart';
@@ -34,13 +35,15 @@ void main() {
         ? const Color(0xFF3CBF5F)
         : const Color(0xFF237C47);
     testWidgets(
-      'Home uses a real 22-point left inset only in landscape ${mode.name}',
+      'Home metrics follow native posture alignment and retain landscape insets ${mode.name}',
       (t) async {
         final f = integration.IntegrationFixture();
         await f.seed();
         for (final pose in [
           native.rightRegions,
           native.outerPortraitRegions,
+          native.leftRegions,
+          native.outerLandscapeRightRegions,
           native.innerPortraitRegions,
         ]) {
           await mount(t, f, pose, mode: mode);
@@ -65,7 +68,8 @@ void main() {
                 .descendant(of: stat, matching: find.byType(Row))
                 .first;
             final wide = pose == native.rightRegions;
-            expect(t.widget<StatCard>(stat).centerContent, !wide);
+            final folded = pose.display == DuoDisplay.outer;
+            expect(t.widget<StatCard>(stat).centerContent, !wide && !folded);
             if (wide) {
               expect(
                 t.getRect(glyph).left - t.getRect(surface).left,
@@ -74,6 +78,15 @@ void main() {
               expect(
                 t.getSize(row).width,
                 closeTo(t.getSize(surface).width - 44, .1),
+              );
+            } else if (folded) {
+              expect(
+                t.getRect(glyph).left - t.getRect(surface).left,
+                closeTo(12, .1),
+              );
+              expect(
+                t.getSize(row).width,
+                closeTo(t.getSize(surface).width - 24, .1),
               );
             } else {
               expect(
