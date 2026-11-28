@@ -385,8 +385,8 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<DateTime>(),
               nullable: false,
             ),
-            'foodId': _is.ParameterDescription(
-              name: 'foodId',
+            'fdcId': _is.ParameterDescription(
+              name: 'fdcId',
               type: _is.getType<int?>(),
               nullable: true,
             ),
@@ -416,7 +416,7 @@ class Endpoints extends _is.EndpointDispatch {
                     params['name'],
                     params['calories'],
                     params['consumedAt'],
-                    foodId: params['foodId'],
+                    fdcId: params['fdcId'],
                     proteinGrams: params['proteinGrams'],
                     carbohydrateGrams: params['carbohydrateGrams'],
                     fatGrams: params['fatGrams'],
@@ -464,8 +464,8 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<DateTime>(),
               nullable: false,
             ),
-            'foodId': _is.ParameterDescription(
-              name: 'foodId',
+            'fdcId': _is.ParameterDescription(
+              name: 'fdcId',
               type: _is.getType<int?>(),
               nullable: true,
             ),
@@ -496,7 +496,7 @@ class Endpoints extends _is.EndpointDispatch {
                     params['name'],
                     params['calories'],
                     params['consumedAt'],
-                    foodId: params['foodId'],
+                    fdcId: params['fdcId'],
                     proteinGrams: params['proteinGrams'],
                     carbohydrateGrams: params['carbohydrateGrams'],
                     fatGrams: params['fatGrams'],

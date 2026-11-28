@@ -241,7 +241,7 @@ class _CalorieTrackerScreenState extends State<CalorieTrackerScreen> {
       result.name,
       calories.round(),
       DateTime.now(),
-      foodId: result.foodId,
+      fdcId: result.fdcId,
       proteinGrams: result.proteinGrams,
       carbohydrateGrams: result.carbohydrateGrams,
       fatGrams: result.fatGrams,

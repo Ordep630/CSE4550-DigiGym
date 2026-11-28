@@ -20,7 +20,7 @@ void main() {
       ],
     });
 
-    expect(result.foodId, 123456);
+    expect(result.fdcId, 123456);
     expect(result.name, 'Test Food');
     expect(result.calories, 250);
     expect(result.proteinGrams, 12.5);
@@ -39,7 +39,7 @@ void main() {
       ],
     });
 
-    expect(result.foodId, 123456);
+    expect(result.fdcId, 123456);
     expect(result.calories, 100);
     expect(result.proteinGrams, isNull);
     expect(result.carbohydrateGrams, isNull);
@@ -94,7 +94,7 @@ void main() {
     );
 
     expect(results, hasLength(1));
-    expect(results.single.foodId, 123456);
+    expect(results.single.fdcId, 123456);
     expect(results.single.name, 'Banana');
     expect(results.single.calories, 89);
     expect(results.single.proteinGrams, 1.09);

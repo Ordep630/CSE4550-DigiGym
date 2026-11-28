@@ -62,10 +62,10 @@ class NutritionService {
   }
 
   NutritionResult parseFood(Map<String, dynamic> food) {
-    final foodId = food['fdcId'];
+    final fdcId = food['fdcId'];
     final description = food['description'];
 
-    if (foodId is! int ||
+    if (fdcId is! int ||
         description is! String ||
         description.trim().isEmpty) {
       throw const FormatException('Invalid USDA food data.');
@@ -74,7 +74,7 @@ class NutritionService {
     final nutrients = food['foodNutrients'];
 
     return NutritionResult(
-      foodId: foodId,
+      fdcId: fdcId,
       name: description.trim(),
       calories: _nutrientValue(nutrients, 'Energy'),
       proteinGrams: _nutrientValue(nutrients, 'Protein'),

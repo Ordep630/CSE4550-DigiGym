@@ -13,7 +13,7 @@ class FoodEntryEndpoint extends Endpoint {
     String name,
     int calories,
     DateTime consumedAt, {
-    int? foodId,
+    int? fdcId,
     double? proteinGrams,
     double? carbohydrateGrams,
     double? fatGrams,
@@ -35,7 +35,7 @@ class FoodEntryEndpoint extends Endpoint {
       session,
       FoodEntry(
         authUserId: authUserId,
-        foodId: foodId,
+        foodId: fdcId,
         name: name.trim(),
         calories: calories,
         proteinGrams: proteinGrams,
@@ -77,7 +77,7 @@ class FoodEntryEndpoint extends Endpoint {
     String name,
     int calories,
     DateTime consumedAt, {
-    int? foodId,
+    int? fdcId,
     double? proteinGrams,
     double? carbohydrateGrams,
     double? fatGrams,
