@@ -29,7 +29,7 @@ void main() {
   for (final wide in [false, true]) {
     for (final dark in [false, true]) {
       testWidgets(
-        'independent personal preferences and contextual catalog wide=$wide dark=$dark',
+        'independent personal preferences and direct custom-item actions wide=$wide dark=$dark',
         (t) async {
           final c = GroceryListController(accountKey: 'views');
           addTearDown(c.dispose);
@@ -48,11 +48,13 @@ void main() {
           );
           expect(k('groceries-tabs'), wide ? findsNothing : findsOneWidget);
           if (!wide) {
-            expect(find.byType(Tab), findsNWidgets(2));
+            expect(find.byType(Tab), findsNWidgets(3));
           }
           await section(t, wide, 'library');
           expect(
-            find.text('Your groceries are saved here until you remove them.'),
+            find.text(
+              'Tap + beside a grocery to add it to your Shopping List, or create your own above.',
+            ),
             findsOneWidget,
           );
           expect(
@@ -84,31 +86,28 @@ void main() {
           );
           expect(c.personalMember(pref)!.amount!.label, '1 lb');
           await tap(t, k('personal-shopping-${pref.id}'));
-          expect(find.text('Edit Grocery Item'), findsOneWidget);
+          expect(find.text('Remove from Shopping List?'), findsOneWidget);
           await tap(t, find.text('Cancel'));
-          expect(
-            k('personal-add-grocery'),
-            wide ? findsNothing : findsOneWidget,
-          );
-          await tap(t, k(wide ? 'grocery-add' : 'personal-add-grocery'));
-          expect(find.text('Saving to My Groceries'), findsOneWidget);
-          await t.enterText(k('grocery-catalog-search'), 'Apples');
-          await t.pumpAndSettle();
-          await tap(t, k('grocery-quick-apples'));
+          expect(k('personal-add-grocery'), findsOneWidget);
+          await tap(t, k('personal-add-grocery'));
+          expect(find.text('Add Custom Item'), findsOneWidget);
+          expect(find.byType(AddGroceriesScreen), findsNothing);
+          expect(find.text('Save grocery'), findsOneWidget);
+          await t.enterText(k('grocery-custom-name'), 'Library apples');
+          await tap(t, k('grocery-save-item'));
           expect(c.items, hasLength(2));
-          expect(c.personalLibrary.any((i) => i.catalogId == 'apples'), isTrue);
-          await closeCatalog(t, wide);
-          await section(t, wide, 'list');
-          await tap(t, k('grocery-add'));
-          expect(find.text('Adding to My List'), findsOneWidget);
-          await t.enterText(k('grocery-catalog-search'), 'Oranges');
-          await t.pumpAndSettle();
-          await tap(t, k('grocery-quick-oranges'));
-          expect(c.items, hasLength(3));
           expect(
-            c.personalLibrary.any((i) => i.catalogId == 'oranges'),
+            c.personalLibrary.any((i) => i.name == 'Library apples'),
             isTrue,
           );
+          await section(t, wide, 'list');
+          expect(k('grocery-add'), findsNothing);
+          await section(t, wide, 'library');
+          final apples = c.personalLibrary.singleWhere(
+            (i) => i.name == 'Library apples',
+          );
+          await tap(t, k('personal-shopping-${apples.id}'));
+          expect(c.items, hasLength(3));
           expect(c.purchasedCount, 0);
           expect(t.takeException(), isNull);
         },
@@ -147,15 +146,15 @@ void main() {
         await tap(t, k('grocery-list-options'));
         await tap(t, k('grocery-saved-lists'));
         final saved = c.savedLists.single;
-        await tap(t, k('saved-list-${saved.id}'));
+        await tap(t, k('saved-list-load-${saved.id}'));
         await tap(t, k('saved-list-replace'));
-        expect(find.text('Replace My List?'), findsOneWidget);
+        expect(find.text('Replace Shopping List?'), findsOneWidget);
         await tap(t, find.text('Cancel'));
         expect(c.items.map((i) => i.toJson()).toList(), before);
-        await tap(t, k('saved-list-${saved.id}'));
+        await tap(t, k('saved-list-load-${saved.id}'));
         await tap(t, k('saved-list-merge'));
         expect(c.items, hasLength(2));
-        expect(k('grocery-add'), findsOneWidget);
+        expect(k('grocery-add'), findsNothing);
         await tap(t, k('grocery-list-options'));
         await tap(t, k('grocery-saved-lists'));
         await tap(t, find.byTooltip('Manage Weekly'));
@@ -169,14 +168,17 @@ void main() {
         expect(c.savedLists, isEmpty);
         expect(c.items, hasLength(2));
         expect(c.personalLibrary, hasLength(2));
-        expect(find.text('No saved lists yet.'), findsOneWidget);
+        expect(
+          find.text('No saved lists yet.'),
+          wide ? findsNWidgets(2) : findsOneWidget,
+        );
         expect(t.takeException(), isNull);
       },
     );
   }
 
   testWidgets(
-    'folded swipe and section/catalog/form transitions preserve stable section and draft',
+    'folded swipe and direct form transitions preserve stable library context and draft',
     (t) async {
       final c = GroceryListController(accountKey: 'postures');
       addTearDown(c.dispose);
@@ -190,16 +192,14 @@ void main() {
       expect(k('grocery-tab-library'), findsOneWidget);
       expect(
         find.text('Your groceries are saved here until you remove them.'),
-        findsOneWidget,
+        findsNothing,
       );
       await t.drag(find.byType(TabBarView), const Offset(500, 0));
       await t.pumpAndSettle();
-      expect(k('grocery-add').hitTestable(), findsOneWidget);
+      expect(k('grocery-add'), findsNothing);
       await section(t, false, 'library');
       await tap(t, k('personal-add-grocery'));
-      await t.enterText(k('grocery-catalog-search'), 'rice');
-      await t.pumpAndSettle();
-      await tap(t, k('grocery-add-custom'));
+      expect(find.byType(AddGroceriesScreen), findsNothing);
       await t.enterText(k('grocery-custom-name'), 'Unsaved draft');
       pose.value = DuoPose.expandedLandscape;
       t.view.physicalSize = const Size(956, 672);
@@ -209,14 +209,18 @@ void main() {
         'Unsaved draft',
       );
       await tap(t, find.text('Cancel'));
-      expect(find.byType(AddGroceriesScreen), findsOneWidget);
-      expect(
-        t.widget<TextField>(k('grocery-catalog-search')).controller!.text,
-        'rice',
+      expect(find.byType(AddGroceriesScreen), findsNothing);
+      expect(c.items, hasLength(1));
+      expect(c.personalLibrary, hasLength(1));
+      expect(k('grocery-add'), findsNothing);
+      await tap(t, k('personal-add-grocery'));
+      await t.enterText(
+        k('grocery-custom-name'),
+        'Library only after unfolding',
       );
-      expect(find.text('Saving to My Groceries'), findsOneWidget);
-      await closeCatalog(t, true);
-      expect(k('grocery-add'), findsOneWidget);
+      await tap(t, k('grocery-save-item'));
+      expect(c.items, hasLength(1));
+      expect(c.personalLibrary, hasLength(2));
       await section(t, true, 'savedLists');
       pose.value = DuoPose.closedPortrait;
       t.view.physicalSize = const Size(466, 678);
@@ -267,7 +271,7 @@ void main() {
       await t.pumpAndSettle();
       await section(t, false, 'library');
       await tap(t, k('personal-category-menu'));
-      await tap(t, find.text('Produce').last);
+      await tap(t, k('personal-category-produce'));
       expect(find.text('Produce one'), findsOneWidget);
       expect(find.text('Saved 00'), findsNothing);
       await tap(t, find.byTooltip('Remove saved Produce one'));
@@ -278,7 +282,7 @@ void main() {
       expect(c.personalLibrary, hasLength(30));
       expect(c.items, isEmpty);
       await tap(t, k('personal-category-menu'));
-      await tap(t, find.text('All Categories').last);
+      await tap(t, k('personal-category-all'));
       await t.scrollUntilVisible(
         find.text('Saved 29').hitTestable(),
         200,

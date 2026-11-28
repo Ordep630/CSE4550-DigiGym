@@ -52,6 +52,9 @@ class GroceryListController extends ChangeNotifier {
   final List<GroceryItem> _recent = [];
   final Map<String, GroceryLibraryItem> _personal = {};
   final Map<String, SavedGroceryList> _savedLists = {};
+  static const _currentCatalogVersion = 1;
+  int _catalogVersion = 0;
+  bool _catalogPending = false;
   int _nextCustom = 0;
   bool _disposed = false;
   bool ready;
@@ -59,6 +62,7 @@ class GroceryListController extends ChangeNotifier {
   String? sourceId;
   String? sourceName;
   Future<void>? _loading;
+  Future<void>? _catalogRefresh;
   Future<void> _writes = Future.value();
   bool get hasGenerated => _contributions.containsKey('active-plan');
 
@@ -250,7 +254,10 @@ class GroceryListController extends ChangeNotifier {
   }
 
   List<SavedGroceryList> get savedLists => List.unmodifiable(
-    _savedLists.values.toList()..sort((a, b) => a.name.compareTo(b.name)),
+    _savedLists.values.toList()..sort((a, b) {
+      final newestFirst = b.createdAt.compareTo(a.createdAt);
+      return newestFirst != 0 ? newestFirst : a.id.compareTo(b.id);
+    }),
   );
   SavedGroceryList? savedListNamed(String name) => _savedLists.values
       .where(
@@ -382,11 +389,69 @@ class GroceryListController extends ChangeNotifier {
     return initialize();
   }
 
+  /// Also supports a controller retained across hot reload. Check the stored
+  /// marker before adding defaults so completed accounts retain deletions.
+  Future<void> refreshCatalogLibrary() => _catalogRefresh ??=
+      _refreshCatalogLibrary().whenComplete(() => _catalogRefresh = null);
+
+  Future<void> _refreshCatalogLibrary() async {
+    await initialize();
+    await flush();
+    if (_disposed ||
+        !ready ||
+        error != null ||
+        _catalogVersion >= _currentCatalogVersion) {
+      return;
+    }
+    try {
+      final raw = await storage?.get(storageKey);
+      if (_disposed || !ready || error != null) return;
+      if (raw != null && raw.isNotEmpty) {
+        final j = jsonDecode(raw) as Map<String, dynamic>;
+        if (j['version'] != 1 || j['account'] != accountKey) {
+          throw const FormatException('Wrong grocery owner/version');
+        }
+        final version = j['catalogLibraryVersion'] as int? ?? 0;
+        if (version < 0) throw const FormatException('Invalid catalog version');
+        _catalogVersion = version;
+      }
+      if (!_initializeCatalogLibrary()) return;
+      if (storage == null) {
+        _catalogVersion = _currentCatalogVersion;
+        _catalogPending = false;
+      } else {
+        _save();
+        await flush();
+      }
+    } catch (_) {
+      error = 'Could not initialize saved groceries. Your shopping list is unchanged. Retry loading when storage is available.';
+    }
+    _notify();
+  }
+
+  bool _initializeCatalogLibrary() {
+    if (_catalogVersion >= _currentCatalogVersion) return false;
+    // Library-only, additive initialization. Existing matches retain their
+    // names, categories and purchase preferences; neither list is changed.
+    for (final entry in groceryCatalog) {
+      _savePersonal(
+        GroceryItem(
+          id: 'catalog:${entry.id}',
+          name: entry.name,
+          category: entry.category,
+          amount: entry.amount,
+          catalogId: entry.id,
+        ),
+      );
+    }
+    _catalogPending = true;
+    return true;
+  }
+
   Future<void> _load() async {
-    if (storage == null) return;
     try {
       var migrated = false;
-      final raw = await storage!.get(storageKey);
+      final raw = await storage?.get(storageKey);
       if (_disposed) return;
       if (raw != null && raw.isNotEmpty) {
         final j = jsonDecode(raw) as Map<String, dynamic>;
@@ -420,6 +485,10 @@ class GroceryListController extends ChangeNotifier {
           for (final row in j['savedLists'] as List? ?? const [])
             SavedGroceryList.fromJson(Map<String, dynamic>.from(row as Map)),
         ];
+        final catalogVersion = j['catalogLibraryVersion'] as int? ?? 0;
+        if (catalogVersion < 0) {
+          throw const FormatException('Invalid catalog version');
+        }
         if (nextCustom < 0) throw const FormatException('Invalid sequence');
         // Decode everything before changing live state.
         _generated.addEntries(generated.map((i) => MapEntry(i.id, i)));
@@ -434,6 +503,7 @@ class GroceryListController extends ChangeNotifier {
         _savedLists.addEntries(
           savedLists.map((item) => MapEntry(item.id, item)),
         );
+        _catalogVersion = catalogVersion;
         if (j['personalLibrary'] == null) {
           // Old version-1 lists are read verbatim. Only reusable preferences
           // are derived from existing manual items/history; no list is rebuilt.
@@ -450,9 +520,16 @@ class GroceryListController extends ChangeNotifier {
           migrated = true;
         }
       }
+      _initializeCatalogLibrary();
       ready = true;
       error = null;
-      if (migrated) _save();
+      if (storage == null) {
+        _catalogVersion = _currentCatalogVersion;
+        _catalogPending = false;
+      } else if (migrated || _catalogPending) {
+        _save();
+        await flush();
+      }
     } catch (_) {
       ready = false;
       error = 'Could not load this account’s shopping list. Retry to keep saved items safe.';
@@ -460,7 +537,7 @@ class GroceryListController extends ChangeNotifier {
     _notify();
   }
 
-  String _serialize() => jsonEncode({
+  String _serialize({required int catalogVersion}) => jsonEncode({
     'version': 1,
     'account': accountKey,
     'generated': _generated.values.map((i) => i.toJson()).toList(),
@@ -469,6 +546,7 @@ class GroceryListController extends ChangeNotifier {
     'recent': _recent.map((i) => i.toJson()).toList(),
     'personalLibrary': _personal.values.map((i) => i.toJson()).toList(),
     'personalLibraryVersion': 2,
+    'catalogLibraryVersion': catalogVersion,
     'savedLists': _savedLists.values.map((i) => i.toJson()).toList(),
     'nextCustom': _nextCustom,
     'sourceId': sourceId,
@@ -479,12 +557,21 @@ class GroceryListController extends ChangeNotifier {
   });
   void _save() {
     if (storage == null || !ready) return;
-    final snapshot = _serialize();
+    final catalogVersion = _catalogPending
+        ? _currentCatalogVersion
+        : _catalogVersion;
+    final snapshot = _serialize(catalogVersion: catalogVersion);
     _writes = _writes.then((_) async {
       try {
         await storage!.set(storageKey, snapshot);
+        if (_disposed) return;
+        // Commit the marker only after the same write saved its library rows.
+        // Failed writes keep the initialization pending for Retry saving.
+        _catalogVersion = catalogVersion;
+        if (catalogVersion >= _currentCatalogVersion) _catalogPending = false;
         error = null;
       } catch (_) {
+        if (_disposed) return;
         error = 'Shopping changes could not be saved on this device. Retry saving before leaving.';
       }
       _notify();

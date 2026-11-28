@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:digigym/data/grocery_catalog.dart';
 import 'package:digigym/data/meal_data.dart';
 import 'package:digigym/models/grocery_amount.dart';
+import 'package:digigym/models/meal.dart';
 import 'package:digigym/models/nutrition.dart';
 import 'package:digigym/models/user_profile.dart';
 import 'package:digigym/screens/add_groceries_screen.dart';
@@ -52,6 +53,7 @@ Future<ValueNotifier<DuoPose>> host(
   double keyboard = 0,
   UserProfile? user,
   NutritionController? nutrition,
+  Widget? child,
 }) async {
   final layout = ValueNotifier(pose);
   addTearDown(layout.dispose);
@@ -98,13 +100,34 @@ Future<ValueNotifier<DuoPose>> host(
         child: SafeArea(
           top: false,
           bottom: false,
-          child: GroceryScreen(controller: c, user: user, nutrition: nutrition),
+          child:
+              child ??
+              GroceryScreen(controller: c, user: user, nutrition: nutrition),
         ),
       ),
     ),
   );
   await t.pumpAndSettle();
   return layout;
+}
+
+Future<void> selectSection(WidgetTester t, bool wide, String section) =>
+    tap(t, k(wide ? 'grocery-section-$section' : 'grocery-tab-$section'));
+
+Future<void> selectLibraryCategory(
+  WidgetTester t,
+  GroceryCategory category,
+) async {
+  final scroll = find.descendant(
+    of: find.byKey(const PageStorageKey('duo-shopping-controls')),
+    matching: find.byType(Scrollable),
+  );
+  await t.scrollUntilVisible(
+    k('personal-sidebar-${category.name}').hitTestable(),
+    80,
+    scrollable: scroll,
+  );
+  await tap(t, k('personal-sidebar-${category.name}'));
 }
 
 void main() {
@@ -173,7 +196,7 @@ void main() {
       expect(k('grocery-generate'), findsNothing);
       final user = UserProfile(name: 'Test', email: 'fixture@example.test');
       await host(t, c, pose: DuoPose.closedPortrait, user: user);
-      expect(find.text('Generate Ingredients'), findsOneWidget);
+      expect(find.text('Generate Ingredients'), findsNothing);
       c.apply(
         c.preview(
           GroceryPlanSnapshot.recommended(
@@ -212,27 +235,60 @@ void main() {
   for (final pose in DuoPose.values) {
     for (final dark in [false, true]) {
       testWidgets(
-        'one wide Add Item inside summary without source copy, ${pose.name} dark=$dark',
+        'grocery creation controls follow native posture without source copy, ${pose.name} dark=$dark',
         (t) async {
           final c = GroceryListController(accountKey: 'a');
           addTearDown(c.dispose);
           await host(t, c, pose: pose, dark: dark);
-          expect(k('grocery-add'), findsOneWidget);
-          expect(
-            find.descendant(
-              of: k('grocery-summary'),
-              matching: k('grocery-add'),
-            ),
-            findsOneWidget,
-          );
-          expect(
-            t.getSize(k('grocery-add')).width,
-            closeTo(t.getSize(k('grocery-summary')).width - 36, .01),
-          );
-          expect(t.getSize(k('grocery-add')).height, greaterThanOrEqualTo(48));
+          final portrait = pose == DuoPose.expandedPortrait;
+          if (portrait) {
+            // Expanded portrait retains its existing summary action.
+            expect(
+              find.descendant(
+                of: k('grocery-summary'),
+                matching: k('grocery-add'),
+              ),
+              findsOneWidget,
+            );
+            expect(
+              t.getSize(k('grocery-add')).width,
+              closeTo(t.getSize(k('grocery-summary')).width - 36, .01),
+            );
+            expect(
+              t.getSize(k('grocery-add')).height,
+              greaterThanOrEqualTo(48),
+            );
+            expect(
+              t.widget<FilledButton>(k('grocery-add')).onPressed,
+              isNotNull,
+            );
+          } else {
+            expect(k('grocery-add'), findsNothing);
+            expect(find.text('Add Item'), findsNothing);
+          }
           expect(k('grocery-source-label'), findsNothing);
-          expect(find.text('Add Item'), findsOneWidget);
-          expect(t.widget<FilledButton>(k('grocery-add')).onPressed, isNotNull);
+          final wide = pose == DuoPose.expandedLandscape;
+          await selectSection(t, wide, 'library');
+          final add = k('personal-add-grocery');
+          expect(add, findsOneWidget);
+          if (!portrait) {
+            final button = t.widget<IconButton>(add);
+            expect(button.tooltip, 'Add Grocery');
+            expect(t.getSize(add), const Size(48, 48));
+            expect(
+              t.getSize(
+                find.descendant(of: add, matching: find.byType(Material)),
+              ),
+              const Size(36, 36),
+            );
+          }
+          await tap(t, add);
+          expect(find.text('Add Custom Item'), findsOneWidget);
+          expect(find.text('Save grocery'), findsOneWidget);
+          expect(find.byType(AddGroceriesScreen), findsNothing);
+          await tap(t, find.text('Cancel'));
+          expect(c.items, isEmpty);
+          expect(c.personalLibrary, isEmpty);
           expect(t.takeException(), isNull);
         },
       );
@@ -240,10 +296,14 @@ void main() {
   }
 
   testWidgets(
-    'inline catalog preserves left geometry filters, scroll and multiple additions; no barrier',
+    'library additions preserve summary geometry and shopping filters without opening the catalog',
     (t) async {
-      final c = GroceryListController(accountKey: 'a');
+      final c = GroceryListController(
+        accountKey: 'a',
+        storage: GroceryMemoryStore(),
+      );
       addTearDown(c.dispose);
+      await c.initialize();
       final banana = c.addCatalog(groceryCatalog.first);
       c.setPurchased(banana.id, true);
       for (final e in groceryCatalog.skip(1).take(25)) {
@@ -253,26 +313,47 @@ void main() {
       await tap(t, k('grocery-filter-purchased'));
       await tap(t, k('grocery-sidebar-produce'));
       final summary = t.getRect(k('grocery-summary'));
-      await tap(t, k('grocery-add'));
-      expect(t.getRect(k('grocery-summary')).topLeft, summary.topLeft);
-      expect(t.getRect(k('grocery-summary')).width, summary.width);
-      expect(t.getRect(k('grocery-summary')).height, lessThan(summary.height));
+      final preferences = c.personalLibrary.map((i) => i.toJson()).toList();
+      await selectSection(t, true, 'library');
+      await selectLibraryCategory(t, GroceryCategory.dairyAndEggs);
+      await tap(t, k('personal-add-grocery'));
+      expect(find.text('Add Custom Item'), findsOneWidget);
+      expect(find.text('Save grocery'), findsOneWidget);
+      expect(t.getRect(k('grocery-summary')), summary);
+      await tap(t, find.text('Cancel'));
       expect(k('grocery-add'), findsNothing);
       expect(
         find.byWidgetPredicate((w) => w is ModalBarrier && w.color != null),
         findsNothing,
       );
-      expect(k('grocery-inline-catalog'), findsOneWidget);
-      await t.enterText(k('grocery-catalog-search'), 'milk');
-      await t.pumpAndSettle();
-      await tap(t, k('grocery-catalog-sidebar-dairyAndEggs'));
-      expect(find.text('Common Groceries'), findsOneWidget);
-      expect(k('grocery-catalog-whole-milk'), findsOneWidget);
-      expect(k('grocery-catalog-chicken-breast'), findsNothing);
-      await tap(t, k('grocery-quick-whole-milk'));
-      await tap(t, k('grocery-quick-low-fat-milk'));
-      expect(k('grocery-inline-catalog'), findsOneWidget);
-      await tap(t, find.byTooltip('Close Add Groceries'));
+      expect(find.byType(AddGroceriesScreen), findsNothing);
+      for (final id in ['whole-milk', 'low-fat-milk']) {
+        final saved = c.personalLibrary.singleWhere((i) => i.catalogId == id);
+        final action = k('personal-shopping-${saved.id}');
+        final scroll = find.descendant(
+          of: find.byKey(const PageStorageKey('my-groceries-scroll')),
+          matching: find.byType(Scrollable),
+        );
+        t.state<ScrollableState>(scroll).position.jumpTo(0);
+        await t.pumpAndSettle();
+        await t.scrollUntilVisible(
+          action.hitTestable(),
+          180,
+          scrollable: scroll,
+        );
+        await t.pumpAndSettle();
+        expect(t.widget<IconButton>(action).onPressed, isNotNull);
+        await tap(t, action);
+        expect(
+          c.personalMember(saved)!.amount!.toJson(),
+          saved.preferredAmount.toJson(),
+        );
+      }
+      expect(
+        t.widget<ListTile>(k('personal-sidebar-dairyAndEggs')).selected,
+        isTrue,
+      );
+      await selectSection(t, true, 'list');
       expect(
         t.widget<ChoiceChip>(k('grocery-filter-purchased')).selected,
         isTrue,
@@ -281,21 +362,26 @@ void main() {
       expect(k('grocery-row-${banana.id}'), findsOneWidget);
       expect(t.getRect(k('grocery-summary')), summary);
       expect(c.items.where((i) => i.catalogId == 'low-fat-milk'), hasLength(1));
+      expect(c.personalLibrary.map((i) => i.toJson()).toList(), preferences);
       expect(t.takeException(), isNull);
     },
   );
 
   testWidgets(
-    'catalog moves between route and pane preserving query category and an unsaved form',
+    'library creation preserves category and an unsaved form through posture changes',
     (t) async {
       final c = GroceryListController(accountKey: 'a');
       addTearDown(c.dispose);
       final pose = await host(t, c);
-      await tap(t, k('grocery-add'));
-      await t.enterText(k('grocery-catalog-search'), 'milk');
+      c.saveGrocery(
+        'Milk fixture',
+        GroceryAmount(1, GroceryUnit.liter),
+        GroceryCategory.dairyAndEggs,
+      );
       await t.pumpAndSettle();
-      await tap(t, k('grocery-catalog-sidebar-dairyAndEggs'));
-      await tap(t, k('grocery-add-custom'));
+      await selectSection(t, true, 'library');
+      await selectLibraryCategory(t, GroceryCategory.dairyAndEggs);
+      await tap(t, k('personal-add-grocery'));
       await t.enterText(k('grocery-custom-name'), 'Unsaved posture item');
       await t.enterText(k('grocery-custom-quantity'), '7');
       t.view.physicalSize = const Size(466, 778);
@@ -306,28 +392,33 @@ void main() {
         'Unsaved posture item',
       );
       await tap(t, k('grocery-save-item'));
-      expect(c.items.single.amount!.value, 7);
-      expect(find.byType(AddGroceriesScreen), findsOneWidget);
+      expect(c.items, isEmpty);
       expect(
-        t.widget<TextField>(k('grocery-catalog-search')).controller!.text,
-        'milk',
+        c.personalLibrary
+            .singleWhere((i) => i.name == 'Unsaved posture item')
+            .preferredAmount
+            .value,
+        7,
       );
-      expect(find.text('Common Groceries'), findsOneWidget);
-      expect(k('grocery-catalog-whole-milk'), findsOneWidget);
-      expect(k('grocery-catalog-chicken-breast'), findsNothing);
+      expect(find.byType(AddGroceriesScreen), findsNothing);
+      expect(
+        t.widget<PopupMenuButton<String>>(k('personal-category-menu')).tooltip,
+        'My Groceries category: Dairy & Eggs',
+      );
       t.view.physicalSize = const Size(956, 672);
       pose.value = DuoPose.expandedLandscape;
       await t.pumpAndSettle();
-      expect(k('grocery-inline-catalog'), findsOneWidget);
-      expect(find.byType(AddGroceriesScreen), findsOneWidget);
+      expect(k('personal-add-grocery'), findsOneWidget);
+      expect(find.byType(AddGroceriesScreen), findsNothing);
       expect(
         find.byWidgetPredicate((w) => w is ModalBarrier && w.color != null),
         findsNothing,
       );
-      expect(find.text('Common Groceries'), findsOneWidget);
-      expect(k('grocery-catalog-whole-milk'), findsOneWidget);
-      expect(k('grocery-catalog-chicken-breast'), findsNothing);
-      await tap(t, k('grocery-add-custom'));
+      expect(
+        t.widget<ListTile>(k('personal-sidebar-dairyAndEggs')).selected,
+        isTrue,
+      );
+      await tap(t, k('personal-add-grocery'));
       await t.enterText(k('grocery-custom-name'), 'Second unsaved item');
       t.view.physicalSize = const Size(466, 778);
       pose.value = DuoPose.closedPortrait;
@@ -335,21 +426,39 @@ void main() {
       t.view.physicalSize = const Size(956, 672);
       pose.value = DuoPose.expandedLandscape;
       await t.pumpAndSettle();
+      expect(
+        t.widget<TextFormField>(k('grocery-custom-name')).controller!.text,
+        'Second unsaved item',
+      );
       await tap(t, k('grocery-save-item'));
-      expect(c.items, hasLength(2));
-      await tap(t, find.byTooltip('Close Add Groceries'));
+      expect(c.items, isEmpty);
+      expect(c.personalLibrary, hasLength(3));
+      expect(
+        c.personalLibrary
+            .singleWhere((i) => i.name == 'Second unsaved item')
+            .preferredAmount
+            .value,
+        1,
+      );
       expect(find.byType(AddGroceriesScreen), findsNothing);
       expect(t.takeException(), isNull);
     },
   );
 
   testWidgets(
-    'inline last item and custom editor reachable with large text and keyboard',
+    'retained catalog supports search category and last item with large text and keyboard',
     (t) async {
       final c = GroceryListController(accountKey: 'a');
       addTearDown(c.dispose);
-      await host(t, c, scale: 1.5, keyboard: 220);
-      await tap(t, k('grocery-add'));
+      final session = GroceryCatalogSession();
+      addTearDown(session.dispose);
+      await host(
+        t,
+        c,
+        scale: 1.5,
+        keyboard: 220,
+        child: AddGroceriesScreen(controller: c, session: session),
+      );
       final scrollable = find
           .descendant(
             of: k('grocery-catalog-list'),
@@ -364,15 +473,22 @@ void main() {
       );
       await t.pumpAndSettle();
       expect(k('grocery-quick-coconut-water').hitTestable(), findsOneWidget);
+      await t.enterText(k('grocery-catalog-search'), 'coconut');
+      await t.pumpAndSettle();
+      expect(k('grocery-catalog-coconut-water'), findsOneWidget);
+      expect(k('grocery-catalog-chicken-breast'), findsNothing);
+      await tap(t, k('grocery-catalog-category'));
+      await tap(t, find.text('Beverages').last);
+      expect(session.category, GroceryCategory.beverages);
       await tap(t, k('grocery-quick-coconut-water'));
-      await tap(t, find.byTooltip('Close Add Groceries'));
       expect(c.items.single.catalogId, 'coconut-water');
+      expect(session.search.text, 'coconut');
       expect(t.takeException(), isNull);
     },
   );
 
   testWidgets(
-    'meaningful source changes require confirmation and preserve manual overrides and checks',
+    'meal-plan changes expose no grocery integration action and preserve existing shopping entries',
     (t) async {
       final source = MemoryNutritionSource();
       final store = GroceryMemoryStore();
@@ -426,26 +542,18 @@ void main() {
       );
       await data.loadItems(plan.id!);
       await t.pumpAndSettle();
-      expect(find.text('Update Ingredients'), findsOneWidget);
-      expect(k('grocery-source-label'), findsNothing);
-      expect(
-        t.getTopLeft(k('grocery-generate')).dy,
-        greaterThanOrEqualTo(t.getBottomLeft(k('grocery-summary')).dy),
-      );
-      await capture(t, 'fixture-14-meaningful-update');
-      await tap(t, k('grocery-generate'));
-      expect(
-        find.textContaining('Your meal selections have changed.'),
-        findsOneWidget,
-      );
-      expect(find.textContaining('0 new'), findsNothing);
-      await capture(t, 'fixture-15-meaningful-confirmation');
-      // A late save/check notification is not a source change and must not
-      // invalidate the user's approval of this same ingredient source.
       c.setPurchased(manual.id, true);
       await t.pumpAndSettle();
-      await tap(t, k('grocery-confirm-update'));
-      expect(k('grocery-generate'), findsNothing);
+      final before = c.items.map((i) => i.toJson()).toList();
+      for (final pose in [DuoPose.expandedLandscape, DuoPose.closedPortrait]) {
+        await host(t, c, nutrition: data, pose: pose);
+        expect(find.text('Update Ingredients'), findsNothing);
+        expect(k('grocery-generate'), findsNothing);
+        expect(k('grocery-source-label'), findsNothing);
+        expect(k('grocery-add'), findsNothing);
+        expect(k('grocery-list-options'), findsOneWidget);
+        expect(c.items.map((i) => i.toJson()).toList(), before);
+      }
       expect(c.items.any((i) => i.id == manual.id), isTrue);
       expect(c.items.singleWhere((i) => i.id == manual.id).purchased, isTrue);
       expect(c.items.singleWhere((i) => i.id == first.id).purchased, isTrue);
@@ -458,7 +566,7 @@ void main() {
   );
 
   testWidgets(
-    'shopping detail scroll offset survives opening and closing the inline catalog',
+    'shopping detail scroll offset survives switching to the library and cancelling creation',
     (t) async {
       final c = GroceryListController(accountKey: 'scroll');
       addTearDown(c.dispose);
@@ -475,23 +583,25 @@ void main() {
       t.state<ScrollableState>(detail()).position.jumpTo(400);
       await t.pumpAndSettle();
       final offset = t.state<ScrollableState>(detail()).position.pixels;
-      await tap(t, k('grocery-add'));
-      await tap(t, find.byTooltip('Close Add Groceries'));
+      final rows = c.items.map((i) => i.toJson()).toList();
+      await selectSection(t, true, 'library');
+      await tap(t, k('personal-add-grocery'));
+      await tap(t, find.text('Cancel'));
+      await selectSection(t, true, 'list');
       expect(t.state<ScrollableState>(detail()).position.pixels, offset);
+      expect(c.items.map((i) => i.toJson()).toList(), rows);
       expect(t.takeException(), isNull);
     },
   );
 
   testWidgets(
-    'a form opened on the folded catalog survives unfolding beneath it',
+    'a library-only form opened folded survives unfolding beneath it',
     (t) async {
       final c = GroceryListController(accountKey: 'folded-editor');
       addTearDown(c.dispose);
       final pose = await host(t, c, pose: DuoPose.closedPortrait);
-      await tap(t, k('grocery-add'));
-      await t.enterText(k('grocery-catalog-search'), 'eggs');
-      await t.pumpAndSettle();
-      await tap(t, k('grocery-add-custom'));
+      await selectSection(t, false, 'library');
+      await tap(t, k('personal-add-grocery'));
       await t.enterText(k('grocery-custom-name'), 'Folded unsaved entry');
       await t.enterText(k('grocery-custom-quantity'), '3');
       t.view.physicalSize = const Size(956, 672);
@@ -502,13 +612,13 @@ void main() {
         'Folded unsaved entry',
       );
       await tap(t, k('grocery-save-item'));
-      expect(c.items.single.amount!.value, 3);
-      expect(k('grocery-inline-catalog'), findsOneWidget);
+      expect(c.items, isEmpty);
+      expect(c.personalLibrary.single.name, 'Folded unsaved entry');
+      expect(c.personalLibrary.single.preferredAmount.value, 3);
       expect(
-        t.widget<TextField>(k('grocery-catalog-search')).controller!.text,
-        'eggs',
+        t.widget<ChoiceChip>(k('grocery-section-library')).selected,
+        isTrue,
       );
-      await tap(t, find.byTooltip('Close Add Groceries'));
       expect(find.byType(AddGroceriesScreen), findsNothing);
       expect(t.takeException(), isNull);
     },

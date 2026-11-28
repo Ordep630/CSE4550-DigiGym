@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../models/saved_grocery_list.dart';
+import '../theme/digigym_dashboard_theme.dart';
 import '../services/grocery_list_controller.dart';
 import '../widgets/dashboard_glass_card.dart';
+import '../widgets/duo_layout.dart';
 import '../widgets/grocery_dialog.dart';
 import '../widgets/workout_app_bar.dart';
+import 'saved_grocery_list_detail_screen.dart';
 
 Future<void> saveCurrentGroceryList(
   BuildContext context,
@@ -112,10 +115,222 @@ class SavedGroceryListsScreen extends StatelessWidget {
     required this.controller,
     required this.onLoaded,
     this.embedded = false,
+    this.selectionMode = false,
+    this.selectedId,
+    this.onSelected,
   });
   final GroceryListController controller;
   final VoidCallback onLoaded;
   final bool embedded;
+  final bool selectionMode;
+  final String? selectedId;
+  final ValueChanged<SavedGroceryList>? onSelected;
+
+  Future<void> _load(BuildContext context, SavedGroceryList list) =>
+      SavedGroceryListActions(
+        controller: controller,
+        list: list,
+        onLoaded: onLoaded,
+      )._load(context, list);
+
+  Future<void> _openDetail(BuildContext context, SavedGroceryList list) async {
+    if (ModalRoute.of(context)?.isCurrent == false) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        settings: RouteSettings(
+          name: '/groceries/saved-lists/detail',
+          arguments: list.id,
+        ),
+        builder: (_) => SavedGroceryListDetailScreen(
+          list: list,
+          actions: SavedGroceryListActions(
+            controller: controller,
+            list: list,
+            onLoaded: onLoaded,
+          ),
+        ),
+      ),
+    );
+  }
+
+  String _savedListSummary(BuildContext context, SavedGroceryList list) {
+    // Both dates are persisted; createdAt remains the original save time even
+    // when a list is renamed. Never substitute a display-time timestamp.
+    final local = list.createdAt.toLocal();
+    final labels = MaterialLocalizations.of(context);
+    final date = labels.formatShortDate(local);
+    final time = labels.formatTimeOfDay(
+      TimeOfDay.fromDateTime(local),
+      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+    );
+    return '${list.entries.length} groceries · $date, $time';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final foldedDuo =
+        Theme.of(context).platform == TargetPlatform.iOS &&
+        DuoLayout.isOuterDisplay(context);
+    final content = AnimatedBuilder(
+      animation: controller,
+      builder: (context, _) {
+        final selected =
+            controller.savedLists
+                .where((list) => list.id == selectedId)
+                .firstOrNull ??
+            controller.savedLists.firstOrNull;
+        return ListView(
+          key: const PageStorageKey('saved-lists-scroll'),
+          primary: false,
+          padding: EdgeInsets.fromLTRB(
+            embedded ? 0 : 20,
+            selectionMode ? 0 : 20,
+            embedded ? 0 : 20,
+            selectionMode ? 20 : 20 + MediaQuery.paddingOf(context).bottom,
+          ),
+          children: [
+            if (embedded && !selectionMode)
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Saved Lists',
+                      style: Theme.of(context).textTheme.titleLarge
+                          ?.copyWith(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ],
+              ),
+            if (controller.savedLists.isEmpty) ...[
+              const SizedBox(height: 20),
+              const Text('No saved lists yet.'),
+              if (controller.items.isNotEmpty)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: () =>
+                        saveCurrentGroceryList(context, controller),
+                    icon: const Icon(Icons.playlist_add),
+                    label: const Text('Save Current List'),
+                  ),
+                ),
+            ],
+            for (final list in controller.savedLists)
+              Padding(
+                padding: const EdgeInsets.only(top: 16),
+                child: Container(
+                  key: ValueKey('saved-list-outline-${list.id}'),
+                  foregroundDecoration: selectionMode && list.id == selected?.id
+                      ? BoxDecoration(
+                          borderRadius: BorderRadius.circular(
+                            DigiGymDashboardTheme.cardRadius,
+                          ),
+                          border: Border.all(
+                            color: DigiGymActionColors.of(context)
+                                .withValues(alpha: .5),
+                          ),
+                        )
+                      : null,
+                  child: DashboardGlassCard(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 4,
+                    ),
+                    child: Builder(
+                      builder: (context) {
+                        final theme = Theme.of(context);
+                        final accent = theme.brightness == Brightness.dark
+                            ? DigiGymDarkColors.loginGreen
+                            : DigiGymActionColors.of(context);
+                        final tile = ListTile(
+                          key: ValueKey('saved-list-${list.id}'),
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(
+                            list.name,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              color: selectionMode && list.id == selected?.id
+                                  ? accent
+                                  : null,
+                            ),
+                          ),
+                          subtitle: Text(
+                            _savedListSummary(context, list),
+                            style: TextStyle(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                          dense: selectionMode ? true : null,
+                          selected: selectionMode && list.id == selected?.id,
+                          selectedTileColor: selectionMode
+                              ? Colors.transparent
+                              : null,
+                          selectedColor: selectionMode ? accent : null,
+                          shape: selectionMode
+                              ? RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                )
+                              : null,
+                          onTap: () {
+                            if (selectionMode ||
+                                (foldedDuo && onSelected != null)) {
+                              onSelected?.call(list);
+                            } else if (foldedDuo) {
+                              _openDetail(context, list);
+                            } else {
+                              _load(context, list);
+                            }
+                          },
+                          trailing: selectionMode
+                              ? null
+                              : SavedGroceryListActions(
+                                  controller: controller,
+                                  list: list,
+                                  onLoaded: onLoaded,
+                                ),
+                        );
+                        return selectionMode
+                            ? Material(
+                                type: MaterialType.transparency,
+                                child: tile,
+                              )
+                            : tile;
+                      },
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+    return embedded
+        ? content
+        : Scaffold(
+            backgroundColor: Colors.transparent,
+            appBar: workoutAppBar(
+              context,
+              title: 'Saved Lists',
+              showBack: true,
+            ),
+            // Keep the native bottom inset inside scroll padding, as Workout
+            // details do, instead of clipping the viewport above a bottom band.
+            body: SafeArea(top: false, bottom: !foldedDuo, child: content),
+          );
+  }
+}
+
+/// The same explicit actions accompany a saved card or its read-only detail.
+class SavedGroceryListActions extends StatelessWidget {
+  const SavedGroceryListActions({
+    super.key,
+    required this.controller,
+    required this.list,
+    required this.onLoaded,
+  });
+  final GroceryListController controller;
+  final SavedGroceryList list;
+  final VoidCallback onLoaded;
 
   Future<void> _load(BuildContext context, SavedGroceryList list) async {
     final choice = await showDialog<String>(
@@ -124,19 +339,52 @@ class SavedGroceryListsScreen extends StatelessWidget {
         title: 'Load Saved List',
         content: Text('“${list.name}” · ${list.entries.length} groceries'),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            key: const ValueKey('saved-list-replace'),
-            onPressed: () => Navigator.pop(context, 'replace'),
-            child: const Text('Replace My List'),
-          ),
-          FilledButton(
-            key: const ValueKey('saved-list-merge'),
-            onPressed: () => Navigator.pop(context, 'merge'),
-            child: const Text('Add to My List'),
+          SizedBox(
+            width: double.infinity,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                FilledButton(
+                  key: const ValueKey('saved-list-merge'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: DigiGymSurfaces.light.accent,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size(48, 48),
+                    shape: const StadiumBorder(),
+                  ),
+                  onPressed: () => Navigator.pop(context, 'merge'),
+                  child: const Text('Add to Shopping List'),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton(
+                  key: const ValueKey('saved-list-replace'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Theme.of(context).colorScheme.onSurface,
+                    side: BorderSide(
+                      color: Theme.of(context).colorScheme.outline,
+                    ),
+                    minimumSize: const Size(48, 48),
+                    shape: const StadiumBorder(),
+                  ),
+                  onPressed: () => Navigator.pop(context, 'replace'),
+                  child: const Text('Replace Shopping List'),
+                ),
+                const SizedBox(height: 4),
+                Center(
+                  child: TextButton(
+                    key: const ValueKey('saved-list-load-cancel'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: Theme.of(context)
+                          .colorScheme
+                          .onSurfaceVariant,
+                    ),
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Cancel'),
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -146,7 +394,7 @@ class SavedGroceryListsScreen extends StatelessWidget {
       final yes = await showDialog<bool>(
         context: context,
         builder: (context) => GroceryDialog(
-          title: 'Replace My List?',
+          title: 'Replace Shopping List?',
           content: const Text(
             'Your current shopping items will be replaced. Loaded groceries start unchecked. My Groceries and saved lists stay unchanged.',
           ),
@@ -158,7 +406,7 @@ class SavedGroceryListsScreen extends StatelessWidget {
             FilledButton(
               key: const ValueKey('saved-list-confirm-replace'),
               onPressed: () => Navigator.pop(context, true),
-              child: const Text('Replace My List'),
+              child: const Text('Replace Shopping List'),
             ),
           ],
         ),
@@ -171,136 +419,62 @@ class SavedGroceryListsScreen extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final content = AnimatedBuilder(
-      animation: controller,
-      builder: (context, _) => ListView(
-        key: const PageStorageKey('saved-lists-scroll'),
-        primary: false,
-        padding: EdgeInsets.fromLTRB(
-          embedded ? 0 : 20,
-          20,
-          embedded ? 0 : 20,
-          20 + MediaQuery.paddingOf(context).bottom,
-        ),
-        children: [
-          if (embedded)
-            Text(
-              'Saved Lists',
-              style: Theme.of(context).textTheme.titleLarge
-                  ?.copyWith(fontWeight: FontWeight.w600),
-            ),
-          if (controller.savedLists.isEmpty) ...[
-            const SizedBox(height: 20),
-            const Text('No saved lists yet.'),
-            if (controller.items.isNotEmpty)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  onPressed: () => saveCurrentGroceryList(context, controller),
-                  icon: const Icon(Icons.playlist_add),
-                  label: const Text('Save Current List'),
-                ),
-              ),
-          ],
-          for (final list in controller.savedLists)
-            Padding(
-              padding: const EdgeInsets.only(top: 16),
-              child: DashboardGlassCard(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 4,
-                ),
-                child: ListTile(
-                  key: ValueKey('saved-list-${list.id}'),
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(list.name),
-                  subtitle: Text('${list.entries.length} groceries'),
-                  onTap: () => _load(context, list),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        tooltip: 'Load ${list.name}',
-                        icon: const Icon(Icons.playlist_add),
-                        onPressed: () => _load(context, list),
-                      ),
-                      PopupMenuButton<String>(
-                        tooltip: 'Manage ${list.name}',
-                        icon: const Icon(Icons.more_horiz),
-                        itemBuilder: (_) => [
-                          const PopupMenuItem(
-                            value: 'rename',
-                            child: Text('Rename'),
-                          ),
-                          const PopupMenuItem(
-                            value: 'delete',
-                            child: Text('Delete'),
-                          ),
-                        ],
-                        onSelected: (value) async {
-                          if (value == 'rename') {
-                            final name = await showDialog<String>(
-                              context: context,
-                              builder: (_) => _ListNameDialog(
-                                controller: controller,
-                                list: list,
-                              ),
-                            );
-                            if (name != null) {
-                              controller.renameSavedList(list.id, name);
-                              await controller.flush();
-                            }
-                          } else {
-                            final yes = await showDialog<bool>(
-                              context: context,
-                              builder: (context) => GroceryDialog(
-                                title: 'Delete saved list?',
-                                content: Text(
-                                  'Delete “${list.name}”? My List and My Groceries will stay unchanged.',
-                                ),
-                                actions: [
-                                  TextButton(
-                                    onPressed: () =>
-                                        Navigator.pop(context, false),
-                                    child: const Text('Cancel'),
-                                  ),
-                                  FilledButton(
-                                    key: const ValueKey(
-                                      'saved-list-confirm-delete',
-                                    ),
-                                    onPressed: () =>
-                                        Navigator.pop(context, true),
-                                    child: const Text('Delete list'),
-                                  ),
-                                ],
-                              ),
-                            );
-                            if (yes == true) {
-                              controller.deleteSavedList(list.id);
-                              await controller.flush();
-                            }
-                          }
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-        ],
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      IconButton(
+        key: ValueKey('saved-list-load-${list.id}'),
+        tooltip: 'Load ${list.name}',
+        icon: const Icon(Icons.playlist_add),
+        onPressed: () => _load(context, list),
       ),
-    );
-    return embedded
-        ? content
-        : Scaffold(
-            backgroundColor: Colors.transparent,
-            appBar: workoutAppBar(
-              context,
-              title: 'Saved Lists',
-              showBack: true,
-            ),
-            body: SafeArea(top: false, child: content),
-          );
-  }
+      PopupMenuButton<String>(
+        key: ValueKey('saved-list-manage-${list.id}'),
+        tooltip: 'Manage ${list.name}',
+        icon: const Icon(Icons.more_horiz),
+        itemBuilder: (_) => [
+          const PopupMenuItem(value: 'rename', child: Text('Rename')),
+          const PopupMenuItem(value: 'delete', child: Text('Delete')),
+        ],
+        onSelected: (value) async {
+          if (value == 'rename') {
+            final name = await showDialog<String>(
+              context: context,
+              builder: (_) =>
+                  _ListNameDialog(controller: controller, list: list),
+            );
+            if (name != null) {
+              controller.renameSavedList(list.id, name);
+              await controller.flush();
+            }
+          } else {
+            final yes = await showDialog<bool>(
+              context: context,
+              builder: (context) => GroceryDialog(
+                title: 'Delete saved list?',
+                content: Text(
+                  'Delete “${list.name}”? Shopping List and My Groceries will stay unchanged.',
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(context, false),
+                    child: const Text('Cancel'),
+                  ),
+                  FilledButton(
+                    key: const ValueKey('saved-list-confirm-delete'),
+                    onPressed: () => Navigator.pop(context, true),
+                    child: const Text('Delete list'),
+                  ),
+                ],
+              ),
+            );
+            if (yes == true) {
+              controller.deleteSavedList(list.id);
+              await controller.flush();
+            }
+          }
+        },
+      ),
+    ],
+  );
 }

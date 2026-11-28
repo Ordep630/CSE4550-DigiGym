@@ -83,9 +83,17 @@ void main() {
               of: k('grocery-summary'),
               matching: k('grocery-add'),
             ),
-            findsOneWidget,
+            findsNothing,
           );
-          if (wide) expect(find.text('My List'), findsOneWidget);
+          if (wide) {
+            expect(
+              find.descendant(
+                of: k('grocery-section-list'),
+                matching: find.text('Shopping List'),
+              ),
+              findsOneWidget,
+            );
+          }
           await tap(t, k('grocery-list-options'));
           expect(find.text('Reset Checkmarks'), findsOneWidget);
           expect(find.text('Clear List'), findsOneWidget);
@@ -126,10 +134,47 @@ void main() {
           if (!wide && !dark) {
             await prior.capture(t, 'fixture-07-empty-after-clear');
           }
-          await tap(t, k('grocery-add'));
-          expect(find.text('Saved Groceries'), findsOneWidget);
-          expect(find.text('Common Groceries'), findsOneWidget);
+          expect(k('grocery-add'), findsNothing);
+          await prior.selectSection(t, wide, 'library');
+          expect(k('personal-add-grocery').hitTestable(), findsOneWidget);
+          await t.tap(k('personal-add-grocery'));
+          await t.pumpAndSettle();
+          expect(find.text('Add Custom Item'), findsOneWidget);
+          expect(find.text('Save grocery'), findsOneWidget);
+          await tap(t, find.text('Cancel'));
+          if (!wide) {
+            expect(t.widget<TabBar>(k('groceries-tabs')).controller!.index, 1);
+          }
           expect(c.items, isEmpty);
+          final saved = c.libraryFor(
+            GroceryItem(
+              id: groceryCatalog.first.id,
+              name: groceryCatalog.first.name,
+              category: groceryCatalog.first.category,
+              catalogId: groceryCatalog.first.id,
+            ),
+          )!;
+          final scroll = find.descendant(
+            of: find.byKey(const PageStorageKey('my-groceries-scroll')),
+            matching: find.byType(Scrollable),
+          );
+          t.state<ScrollableState>(scroll).position.jumpTo(0);
+          await t.pumpAndSettle();
+          final membership = k('personal-shopping-${saved.id}');
+          await t.scrollUntilVisible(
+            membership.hitTestable(),
+            180,
+            scrollable: scroll,
+          );
+          await t.pumpAndSettle();
+          expect(t.widget<IconButton>(membership).onPressed, isNotNull);
+          await tap(t, membership);
+          expect(
+            c.items.single.amount!.toJson(),
+            saved.preferredAmount.toJson(),
+          );
+          expect(c.items.single.purchased, isFalse);
+          expect(c.personalLibrary.map((i) => i.toJson()).toList(), library);
           expect(t.takeException(), isNull);
         },
       );
@@ -249,27 +294,34 @@ void main() {
           pose: wide ? DuoPose.expandedLandscape : DuoPose.closedPortrait,
         );
         expect(find.text('0 / 0'), findsOneWidget);
-        await tap(t, k('grocery-add'));
-        await t.enterText(k('grocery-catalog-search'), 'reusable snack');
-        await t.pumpAndSettle();
-        expect(find.text('Saved Groceries'), findsOneWidget);
-        expect(find.textContaining('No groceries match'), findsNothing);
-        await tap(t, k('grocery-personal-${template.id}'));
+        await prior.selectSection(t, wide, 'library');
+        expect(k('personal-row-${template.id}'), findsOneWidget);
+        await tap(t, k('personal-shopping-${template.id}'));
+        expect(c.items.single.amount!.label, '2 bag');
+        await prior.selectSection(t, wide, 'list');
+        await tap(t, k('grocery-edit-${c.items.single.id}'));
         expect(find.byType(GroceryUnitSelector), findsOneWidget);
         await t.enterText(k('grocery-custom-quantity'), '7');
         await tap(t, k('grocery-save-item'));
         expect(c.items.single.amount!.label, '7 bag');
         expect(c.personalLibrary.single.preferredAmount.label, '2 bag');
-        await closeCatalog(t, wide);
         await tap(t, find.byTooltip('Remove My reusable snack'));
         expect(c.items, isEmpty);
-        await tap(t, k('grocery-add'));
-        await t.enterText(k('grocery-catalog-search'), 'reusable snack');
-        await t.pumpAndSettle();
-        await tap(t, k('grocery-personal-add-${template.id}'));
+        await prior.selectSection(t, wide, 'library');
+        final membership = k('personal-shopping-${template.id}');
+        expect(
+          (t.widget<IconButton>(membership).icon as Icon).icon,
+          Icons.add_circle_outline,
+        );
+        await tap(t, membership);
         expect(c.items.single.amount!.label, '2 bag');
         expect(c.items.single.purchased, isFalse);
         expect(c.personalLibrary.single.id, template.id);
+        await tap(t, membership);
+        expect(find.text('Remove from Shopping List?'), findsOneWidget);
+        await tap(t, find.text('Cancel'));
+        expect(c.items.single.amount!.label, '2 bag');
+        expect(c.personalLibrary.single.preferredAmount.label, '2 bag');
         expect(t.takeException(), isNull);
       },
     );
@@ -320,7 +372,7 @@ void main() {
   );
 
   testWidgets(
-    'cleared persisted lists stay empty across reopening and posture changes until explicit generation',
+    'cleared persisted lists and saved groceries survive reopening without ingredient actions',
     (t) async {
       final store = GroceryMemoryStore();
       final c = GroceryListController(accountKey: 'opt-in', storage: store);
@@ -346,16 +398,12 @@ void main() {
       await restored.initialize();
       await prior.host(t, restored, user: user);
       expect(restored.items, isEmpty);
-      expect(find.text('Generate Ingredients'), findsOneWidget);
+      expect(find.text('Generate Ingredients'), findsNothing);
       await prior.host(t, restored, user: user, pose: DuoPose.closedPortrait);
       expect(restored.items, isEmpty);
       expect(restored.personalLibrary.map((i) => i.toJson()).toList(), library);
-      await tap(t, k('grocery-generate'));
-      await tap(t, find.text('Cancel'));
+      expect(k('grocery-generate'), findsNothing);
       expect(restored.items, isEmpty);
-      await tap(t, k('grocery-generate'));
-      await tap(t, k('grocery-confirm-update'));
-      expect(restored.items, isNotEmpty);
       expect(restored.personalLibrary.map((i) => i.toJson()).toList(), library);
       expect(t.takeException(), isNull);
     },

@@ -153,7 +153,7 @@ class _AddGroceriesScreenState extends State<AddGroceriesScreen> {
         }
         await controller.flush();
         _session.notice =
-            '${entry.name} saved to My Groceries. My List is unchanged.';
+            '${entry.name} saved to My Groceries. Shopping List is unchanged.';
         return;
       }
       final existing = controller.catalogMember(entry);
@@ -209,7 +209,7 @@ class _AddGroceriesScreenState extends State<AddGroceriesScreen> {
         await controller.flush();
         if (result != null) {
           _session.notice =
-              '${result.name} saved to My Groceries. My List is unchanged.';
+              '${result.name} saved to My Groceries. Shopping List is unchanged.';
         }
         return;
       }
@@ -415,7 +415,7 @@ class _AddGroceriesScreenState extends State<AddGroceriesScreen> {
                           ? 'Edit saved ${item.name}'
                           : widget.controller.personalMember(item) == null
                           ? 'Add saved ${item.name}'
-                          : 'Edit ${item.name} on My List',
+                          : 'Edit ${item.name} on Shopping List',
                       onPressed: _session.busy
                           ? null
                           : () => _custom(saved: item, quick: true),
@@ -454,7 +454,7 @@ class _AddGroceriesScreenState extends State<AddGroceriesScreen> {
                               : 'Save ${entry.name} to My Groceries')
                         : widget.controller.catalogMember(entry) == null
                         ? 'Add ${entry.name}'
-                        : 'Edit ${entry.name} on My List',
+                        : 'Edit ${entry.name} on Shopping List',
                     onPressed: _session.busy ? null : () => _add(entry),
                     icon: Icon(
                       !_catalogSelected(entry)
@@ -504,7 +504,7 @@ class _AddGroceriesScreenState extends State<AddGroceriesScreen> {
                     child: Text(
                       _session.target == GroceryCatalogTarget.personal
                           ? 'Saving to My Groceries'
-                          : 'Adding to My List',
+                          : 'Adding to Shopping List',
                       key: const ValueKey('grocery-catalog-target'),
                       style: theme.textTheme.bodySmall,
                     ),

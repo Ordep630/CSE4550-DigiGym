@@ -20,7 +20,6 @@ import '../widgets/workout_app_bar.dart';
 import 'meal_schedule_dialog.dart';
 import 'food_entry_editor.dart';
 import '../services/grocery_list_controller.dart';
-import '../widgets/grocery_plan_actions.dart';
 import '../widgets/workout_glass_card.dart';
 
 Future<bool> confirmNutritionDelete(BuildContext context, String title) async =>
@@ -314,28 +313,6 @@ class _MealPlanEditorState extends State<MealPlanEditor> {
                       onPressed: data.busy ? null : () => _edit(),
                       icon: const Icon(Icons.add),
                       label: const Text('Add Planned Meal'),
-                    ),
-                  ],
-                  if (widget.groceries != null) ...[
-                    const SizedBox(height: 8),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: OutlinedButton.icon(
-                        key: const ValueKey('plan-add-groceries'),
-                        onPressed: data.busy
-                            ? null
-                            : () => _interaction(
-                                () => addMealPlanGroceries(
-                                  context,
-                                  widget.groceries!,
-                                  data,
-                                  widget.plan,
-                                  _day,
-                                ),
-                              ),
-                        icon: const Icon(Icons.shopping_basket_outlined),
-                        label: const Text('Add Ingredients to Groceries'),
-                      ),
                     ),
                   ],
                   if (_loading) const LinearProgressIndicator(),

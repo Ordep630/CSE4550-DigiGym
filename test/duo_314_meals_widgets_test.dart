@@ -720,27 +720,48 @@ void main() {
       expect(t.takeException(), isNull);
     },
   );
-  testWidgets(
-    'selected day and week ingredient previews are explicit and cancellation is inert',
-    (t) async {
-      await host(t);
-      await tap(t, find.text('My Plans'));
-      await reveal(t, k('plan-add-groceries'));
-      await tap(t, k('plan-add-groceries'));
-      await tap(t, k('ingredients-selected-day'));
-      expect(groceries.items, isEmpty);
-      await tap(t, find.text('Cancel'));
-      expect(groceries.items, isEmpty);
-      await tap(t, k('plan-add-groceries'));
-      await tap(t, k('ingredients-full-week'));
-      await tap(t, k('grocery-confirm-update'));
-      expect(groceries.items, isNotEmpty);
-      expect(groceries.personalLibrary, isNotEmpty);
-      expect(groceries.savedLists, isEmpty);
-      expect(source.rows, isEmpty);
-      expect(t.takeException(), isNull);
-    },
-  );
+  for (final wide in [false, true]) {
+    testWidgets(
+      'meal plans omit grocery integration while recipe actions remain available wide=$wide',
+      (t) async {
+        final plan = await source.createPlan('Keep editing meals');
+        await host(t, wide: wide);
+        await tap(t, find.text('My Plans'));
+        await tap(t, k('meal-plan-select-${plan.id}'));
+        expect(k('plan-add-groceries'), findsNothing);
+        expect(find.text('Add Ingredients to Groceries'), findsNothing);
+        expect(k('add-planned-meal'), findsOneWidget);
+        expect(k('plan-day-1'), findsOneWidget);
+        await tap(t, k('plan-day-3'));
+        expect(data.viewedPlanDay(plan.id!), 3);
+        await tap(t, k('add-planned-meal'));
+        expect(k('save-scheduled-meal'), findsOneWidget);
+        await tap(t, find.text('Cancel'));
+        if (!wide) await tap(t, find.byType(BackButton));
+        await tap(
+          t,
+          find.descendant(
+            of: find.byType(TabBar),
+            matching: find.text('Recommended'),
+          ),
+        );
+        if (!wide) await tap(t, k('meal-${meals.first.id}'));
+        final recipeAction = t.widget<OutlinedButton>(
+          k('recipe-add-groceries'),
+        );
+        expect(recipeAction.onPressed, isNotNull);
+        recipeAction.onPressed!();
+        await t.pumpAndSettle();
+        expect(k('grocery-confirm-update'), findsOneWidget);
+        await tap(t, find.text('Cancel'));
+        expect(groceries.items, isEmpty);
+        expect(groceries.personalLibrary, isEmpty);
+        expect(groceries.savedLists, isEmpty);
+        expect(source.rows, isEmpty);
+        expect(t.takeException(), isNull);
+      },
+    );
+  }
   testWidgets(
     'search and plan day survive posture changes; large keyboard dialogs remain scrollable',
     (t) async {

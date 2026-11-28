@@ -78,6 +78,7 @@ void main() {
     await c.flush();
     final old = jsonDecode(store.values[c.storageKey]!) as Map<String, dynamic>;
     old.remove('personalLibraryVersion');
+    old.remove('catalogLibraryVersion');
     old.remove('savedLists');
     old['personalLibrary'] = [
       c.personalLibrary.singleWhere((i) => i.name == 'Snack').toJson()
@@ -91,7 +92,19 @@ void main() {
     await migrated.initialize();
     await migrated.flush();
     expect(rows(migrated), before);
-    expect(migrated.personalLibrary.length, migrated.items.length);
+    for (final entry in groceryCatalog) {
+      expect(
+        migrated.libraryFor(
+          GroceryItem(
+            id: entry.id,
+            name: entry.name,
+            category: entry.category,
+            catalogId: entry.id,
+          ),
+        ),
+        isNotNull,
+      );
+    }
     expect(
       migrated.personalLibrary
           .singleWhere((i) => i.name == 'Avocado')
@@ -189,8 +202,8 @@ void main() {
     final store = GroceryMemoryStore();
     final c = GroceryListController(accountKey: 'delete', storage: store);
     await c.initialize();
-    c.addCatalog(groceryCatalog.first);
-    final saved = c.personalLibrary.single;
+    final shopping = c.addCatalog(groceryCatalog.first);
+    final saved = c.libraryFor(shopping)!;
     final list = c.saveCurrentList('Weekly');
     final before = rows(c);
     c.removePersonal(saved.id);
@@ -201,11 +214,13 @@ void main() {
     final next = GroceryListController(accountKey: 'delete', storage: store);
     addTearDown(next.dispose);
     await next.initialize();
-    expect(next.personalLibrary, isEmpty);
+    expect(next.personalLibrary, hasLength(89));
+    expect(next.personalLibrary.any((i) => i.id == saved.id), isFalse);
     expect(rows(next), before);
     next.clearList();
     next.loadSavedList(list.id, replace: true);
-    expect(next.personalLibrary, isEmpty);
+    expect(next.personalLibrary, hasLength(89));
+    expect(next.personalLibrary.any((i) => i.id == saved.id), isFalse);
     expect(next.items, hasLength(1));
   });
 
@@ -355,7 +370,7 @@ void main() {
     final other = GroceryListController(accountKey: 'other', storage: store);
     addTearDown(other.dispose);
     await other.initialize();
-    expect(other.personalLibrary, isEmpty);
+    expect(other.personalLibrary, hasLength(90));
     expect(other.savedLists, isEmpty);
     final foreign = store.values[next.storageKey]!;
     store.values[other.storageKey] = foreign;
