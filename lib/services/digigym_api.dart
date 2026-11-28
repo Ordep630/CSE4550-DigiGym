@@ -12,6 +12,8 @@ import 'package:digigym_backend_client/digigym_backend_client.dart'
 import '../client.dart';
 import '../models/profile_mapping.dart';
 import '../models/user_profile.dart';
+import '../models/meal.dart';
+import '../models/meal_option_mapping.dart';
 
 class ProfileSetupRequiredException implements Exception {
   final String email;
@@ -263,6 +265,12 @@ class DigiGymApi {
       durationMinutes,
       details,
     );
+  }
+
+  Future<List<Meal>> getMealOptions() async {
+    final options = await client.mealRecommendation.getMyMealOptions();
+
+    return List.unmodifiable(options.map(mealFromOption));
   }
 
   /// Local calendar day as yyyy-MM-dd; the streak is counted in this day.

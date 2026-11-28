@@ -17,6 +17,7 @@ import 'package:digigym/widgets/soft_glow_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:digigym/data/meal_data.dart';
 
 import 'support/fake_digigym_api.dart';
 
@@ -683,4 +684,44 @@ void main() {
       );
     }
   }
+  testWidgets('meal selection updates the selected meal plan', (tester) async {
+    final meals = [mealCatalog[0], mealCatalog[1]];
+    final selectedIds = <String>{meals[0].id, meals[1].id};
+    String? changedMealId;
+    bool? changedSelection;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MealPage(
+          user: testUser(),
+          recommendations: meals,
+          selectedMealIds: selectedIds,
+          onMealSelected: (mealId, selected) {
+            changedMealId = mealId;
+            changedSelection = selected;
+          },
+        ),
+      ),
+    );
+
+    final selector = find.byKey(ValueKey('meal-select-${meals[0].id}'));
+
+    await tester.scrollUntilVisible(
+      selector,
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+
+    expect(selector, findsOneWidget);
+
+    final chip = tester.widget<FilterChip>(selector);
+
+    expect(chip.selected, isTrue);
+
+    chip.onSelected!(false);
+    await tester.pump();
+
+    expect(changedMealId, meals[0].id);
+    expect(changedSelection, isFalse);
+  });
 }

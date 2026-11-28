@@ -12,8 +12,16 @@ import 'calorie_tracker_screen.dart';
 class MealPage extends StatelessWidget {
   final UserProfile user;
   final List<Meal>? recommendations;
+  final Set<String> selectedMealIds;
+  final void Function(String mealId, bool selected)? onMealSelected;
 
-  const MealPage({super.key, required this.user, this.recommendations});
+  const MealPage({
+    super.key,
+    required this.user,
+    this.recommendations,
+    this.selectedMealIds = const {},
+    this.onMealSelected,
+  });
 
   List<Meal> getMeals() =>
       recommendations ?? const MealRecommendationService().recommend(user);
@@ -183,7 +191,7 @@ class MealPage extends StatelessWidget {
 
             DashboardCardAction(
               label: 'Open Calorie Tracker',
-              
+
               onTap: () => Navigator.of(context).push<void>(
                 MaterialPageRoute(builder: (_) => const CalorieTrackerScreen()),
               ),
@@ -201,7 +209,8 @@ class MealPage extends StatelessWidget {
                       ? null
                       : [
                           BoxShadow(
-                            color: const Color(0xFF152A20).withValues(alpha: .055),
+                            color: const Color(0xFF152A20)
+                                .withValues(alpha: .055),
                             blurRadius: 18,
                             offset: const Offset(0, 6),
                           ),
@@ -293,6 +302,9 @@ class MealPage extends StatelessWidget {
                 meal: meals[i],
                 index: i,
                 isDark: isDark,
+                selected: selectedMealIds.contains(meals[i].id),
+                onSelected: (selected) =>
+                    onMealSelected?.call(meals[i].id, selected),
                 onTap: () => Navigator.of(context).push<void>(
                   MaterialPageRoute(
                     builder: (_) => MealDetailsScreen(meal: meals[i]),
@@ -343,12 +355,16 @@ class _MealRecommendationCard extends StatelessWidget {
   final Meal meal;
   final int index;
   final bool isDark;
+  final bool selected;
+  final ValueChanged<bool>? onSelected;
   final VoidCallback onTap;
 
   const _MealRecommendationCard({
     required this.meal,
     required this.index,
     required this.isDark,
+    required this.selected,
+    required this.onSelected,
     required this.onTap,
   });
 
@@ -469,6 +485,20 @@ class _MealRecommendationCard extends StatelessWidget {
               meal.serving,
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: FilterChip(
+                key: ValueKey('meal-select-${meal.id}'),
+                label: Text(
+                  selected
+                      ? 'Selected for grocery list'
+                      : 'Add to grocery list',
+                ),
+                selected: selected,
+                onSelected: onSelected,
               ),
             ),
           ],
