@@ -15,7 +15,7 @@ import 'package:serverpod/serverpod.dart' as _is;
 abstract class NutritionResult
     implements _is.SerializableModel, _is.ProtocolSerialization {
   NutritionResult._({
-    required this.foodId,
+    required this.fdcId,
     required this.name,
     this.calories,
     this.proteinGrams,
@@ -24,7 +24,7 @@ abstract class NutritionResult
   });
 
   factory NutritionResult({
-    required int foodId,
+    required int fdcId,
     required String name,
     double? calories,
     double? proteinGrams,
@@ -34,7 +34,7 @@ abstract class NutritionResult
 
   factory NutritionResult.fromJson(Map<String, dynamic> jsonSerialization) {
     return NutritionResult(
-      foodId: jsonSerialization['foodId'] as int,
+      fdcId: jsonSerialization['fdcId'] as int,
       name: jsonSerialization['name'] as String,
       calories: (jsonSerialization['calories'] as num?)?.toDouble(),
       proteinGrams: (jsonSerialization['proteinGrams'] as num?)?.toDouble(),
@@ -44,7 +44,7 @@ abstract class NutritionResult
     );
   }
 
-  int foodId;
+  int fdcId;
 
   String name;
 
@@ -60,7 +60,7 @@ abstract class NutritionResult
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
   NutritionResult copyWith({
-    int? foodId,
+    int? fdcId,
     String? name,
     double? calories,
     double? proteinGrams,
@@ -71,7 +71,7 @@ abstract class NutritionResult
   Map<String, dynamic> toJson() {
     return {
       '__className__': 'NutritionResult',
-      'foodId': foodId,
+      'fdcId': fdcId,
       'name': name,
       if (calories != null) 'calories': calories,
       if (proteinGrams != null) 'proteinGrams': proteinGrams,
@@ -84,7 +84,7 @@ abstract class NutritionResult
   Map<String, dynamic> toJsonForProtocol() {
     return {
       '__className__': 'NutritionResult',
-      'foodId': foodId,
+      'fdcId': fdcId,
       'name': name,
       if (calories != null) 'calories': calories,
       if (proteinGrams != null) 'proteinGrams': proteinGrams,
@@ -103,14 +103,14 @@ class _Undefined {}
 
 class _NutritionResultImpl extends NutritionResult {
   _NutritionResultImpl({
-    required int foodId,
+    required int fdcId,
     required String name,
     double? calories,
     double? proteinGrams,
     double? carbohydrateGrams,
     double? fatGrams,
   }) : super._(
-         foodId: foodId,
+         fdcId: fdcId,
          name: name,
          calories: calories,
          proteinGrams: proteinGrams,
@@ -123,7 +123,7 @@ class _NutritionResultImpl extends NutritionResult {
   @_is.useResult
   @override
   NutritionResult copyWith({
-    int? foodId,
+    int? fdcId,
     String? name,
     Object? calories = _Undefined,
     Object? proteinGrams = _Undefined,
@@ -131,7 +131,7 @@ class _NutritionResultImpl extends NutritionResult {
     Object? fatGrams = _Undefined,
   }) {
     return NutritionResult(
-      foodId: foodId ?? this.foodId,
+      fdcId: fdcId ?? this.fdcId,
       name: name ?? this.name,
       calories: calories is double? ? calories : this.calories,
       proteinGrams: proteinGrams is double? ? proteinGrams : this.proteinGrams,

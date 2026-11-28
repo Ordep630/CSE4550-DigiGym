@@ -256,8 +256,8 @@
         },
         {
           "__className__": "serverpod.ColumnDefinition",
-          "name": "foodId",
-          "fieldName": "foodId",
+          "name": "fdcId",
+          "fieldName": "fdcId",
           "columnType": 6,
           "isNullable": true,
           "dartType": "int?"

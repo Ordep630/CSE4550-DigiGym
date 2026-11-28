@@ -1,6 +1,6 @@
 class: NutritionResult
 fields:
-  foodId: int
+  fdcId: int
   name: String
   calories: double?
   proteinGrams: double?

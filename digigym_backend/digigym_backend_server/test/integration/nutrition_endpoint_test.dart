@@ -36,7 +36,7 @@ void main() {
 
         final result = results.first;
 
-        expect(result.foodId, greaterThan(0));
+        expect(result.fdcId, greaterThan(0));
         expect(result.name, isNotEmpty);
 
         expect(

@@ -23,7 +23,7 @@ abstract class FoodEntry
     this.id,
     required this.authUserId,
     this.authUser,
-    this.foodId,
+    this.fdcId,
     required this.name,
     required this.calories,
     this.proteinGrams,
@@ -36,7 +36,7 @@ abstract class FoodEntry
     int? id,
     required _is.UuidValue authUserId,
     _iacs.AuthUser? authUser,
-    int? foodId,
+    int? fdcId,
     required String name,
     required int calories,
     double? proteinGrams,
@@ -56,7 +56,7 @@ abstract class FoodEntry
           : _iy52kuyx.Protocol().deserialize<_iacs.AuthUser>(
               jsonSerialization['authUser'],
             ),
-      foodId: jsonSerialization['foodId'] as int?,
+      fdcId: jsonSerialization['fdcId'] as int?,
       name: jsonSerialization['name'] as String,
       calories: jsonSerialization['calories'] as int,
       proteinGrams: (jsonSerialization['proteinGrams'] as num?)?.toDouble(),
@@ -80,7 +80,7 @@ abstract class FoodEntry
 
   _iacs.AuthUser? authUser;
 
-  int? foodId;
+  int? fdcId;
 
   String name;
 
@@ -104,7 +104,7 @@ abstract class FoodEntry
     int? id,
     _is.UuidValue? authUserId,
     _iacs.AuthUser? authUser,
-    int? foodId,
+    int? fdcId,
     String? name,
     int? calories,
     double? proteinGrams,
@@ -119,7 +119,7 @@ abstract class FoodEntry
       if (id != null) 'id': id,
       'authUserId': authUserId.toJson(),
       if (authUser != null) 'authUser': authUser?.toJson(),
-      if (foodId != null) 'foodId': foodId,
+      if (fdcId != null) 'fdcId': fdcId,
       'name': name,
       'calories': calories,
       if (proteinGrams != null) 'proteinGrams': proteinGrams,
@@ -136,7 +136,7 @@ abstract class FoodEntry
       if (id != null) 'id': id,
       'authUserId': authUserId.toJson(),
       if (authUser != null) 'authUser': authUser?.toJson(),
-      if (foodId != null) 'foodId': foodId,
+      if (fdcId != null) 'fdcId': fdcId,
       'name': name,
       'calories': calories,
       if (proteinGrams != null) 'proteinGrams': proteinGrams,
@@ -181,7 +181,7 @@ class _FoodEntryImpl extends FoodEntry {
     int? id,
     required _is.UuidValue authUserId,
     _iacs.AuthUser? authUser,
-    int? foodId,
+    int? fdcId,
     required String name,
     required int calories,
     double? proteinGrams,
@@ -192,7 +192,7 @@ class _FoodEntryImpl extends FoodEntry {
          id: id,
          authUserId: authUserId,
          authUser: authUser,
-         foodId: foodId,
+         fdcId: fdcId,
          name: name,
          calories: calories,
          proteinGrams: proteinGrams,
@@ -209,7 +209,7 @@ class _FoodEntryImpl extends FoodEntry {
     Object? id = _Undefined,
     _is.UuidValue? authUserId,
     Object? authUser = _Undefined,
-    Object? foodId = _Undefined,
+    Object? fdcId = _Undefined,
     String? name,
     int? calories,
     Object? proteinGrams = _Undefined,
@@ -223,7 +223,7 @@ class _FoodEntryImpl extends FoodEntry {
       authUser: authUser is _iacs.AuthUser?
           ? authUser
           : this.authUser?.copyWith(),
-      foodId: foodId is int? ? foodId : this.foodId,
+      fdcId: fdcId is int? ? fdcId : this.fdcId,
       name: name ?? this.name,
       calories: calories ?? this.calories,
       proteinGrams: proteinGrams is double? ? proteinGrams : this.proteinGrams,
@@ -246,8 +246,8 @@ class FoodEntryUpdateTable extends _is.UpdateTable<FoodEntryTable> {
     value,
   );
 
-  _is.ColumnValue<int, int> foodId(int? value) => _is.ColumnValue(
-    table.foodId,
+  _is.ColumnValue<int, int> fdcId(int? value) => _is.ColumnValue(
+    table.fdcId,
     value,
   );
 
@@ -292,8 +292,8 @@ class FoodEntryTable extends _is.Table<int?> {
       'authUserId',
       this,
     );
-    foodId = _is.ColumnInt(
-      'foodId',
+    fdcId = _is.ColumnInt(
+      'fdcId',
       this,
     );
     name = _is.ColumnString(
@@ -328,7 +328,7 @@ class FoodEntryTable extends _is.Table<int?> {
 
   _iacs.AuthUserTable? _authUser;
 
-  late final _is.ColumnInt foodId;
+  late final _is.ColumnInt fdcId;
 
   late final _is.ColumnString name;
 
@@ -359,7 +359,7 @@ class FoodEntryTable extends _is.Table<int?> {
   List<_is.Column> get columns => [
     id,
     authUserId,
-    foodId,
+    fdcId,
     name,
     calories,
     proteinGrams,

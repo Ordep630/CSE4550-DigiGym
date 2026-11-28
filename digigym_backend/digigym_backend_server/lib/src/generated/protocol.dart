@@ -264,7 +264,7 @@ class Protocol extends _is.DatabaseSerializationManager {
           dartType: 'UuidValue',
         ),
         _isp.ColumnDefinition(
-          name: 'foodId',
+          name: 'fdcId',
           columnType: _isp.ColumnType.bigint,
           isNullable: true,
           dartType: 'int?',
