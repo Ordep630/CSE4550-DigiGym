@@ -15,6 +15,7 @@ import 'package:digigym/services/nutrition_controller.dart';
 import 'package:digigym/theme/digigym_dashboard_theme.dart';
 import 'package:digigym/widgets/duo_layout.dart';
 import 'package:digigym/widgets/daily_calorie_progress_card.dart';
+import 'package:digigym/widgets/dashboard_glass_card.dart';
 import 'package:digigym_backend_client/digigym_backend_client.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -375,8 +376,9 @@ void main() {
       expect(k('diary-entry-${logged.id}'), findsNothing);
       await reveal(t, k('quick-log'));
       await tap(t, k('quick-log'));
-      await tap(t, k('detailed-food-log'));
-      expect(k('food-picker-search'), findsOneWidget);
+      expect(k('detailed-food-log'), findsNothing);
+      await tap(t, k('cancel-quick-log'));
+      expect(k('food-picker-search'), findsNothing);
       expect(source.rows, hasLength(2));
       expect(source.writes, 0);
       expect(t.takeException(), isNull);
@@ -431,7 +433,8 @@ void main() {
             expect(k('duo-nutrition-diary'), findsOneWidget);
           }
           await tap(t, k('quick-log'));
-          expect(k('detailed-food-log'), findsOneWidget);
+          expect(k('detailed-food-log'), findsNothing);
+          expect(find.text('Detailed Food Log'), findsNothing);
           await t.enterText(k('quick-log-name'), '  Quick snack  ');
           await t.enterText(k('quick-log-calories'), '125');
           await tap(t, k('save-quick-log'));
@@ -532,7 +535,7 @@ void main() {
     await t.pump();
     expect(source.writes, 1);
     expect(t.widget<FilledButton>(k('save-quick-log')).onPressed, isNull);
-    expect(t.widget<TextButton>(k('detailed-food-log')).onPressed, isNull);
+    expect(t.widget<OutlinedButton>(k('cancel-quick-log')).onPressed, isNull);
     await t.binding.handlePopRoute();
     await t.pump();
     expect(find.byType(QuickFoodLogDialog), findsOneWidget);
@@ -604,21 +607,83 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  testWidgets(
-    'folded Detailed Food Log opens the original chooser and manual editor',
-    (t) async {
-      await host(t, wide: false);
-      await reveal(t, k('quick-log'));
-      await tap(t, k('quick-log'));
-      await tap(t, k('detailed-food-log'));
-      expect(k('food-picker-search'), findsOneWidget);
-      expect(find.byType(QuickFoodLogDialog), findsNothing);
-      await tap(t, k('manual-food-entry'));
-      expect(find.byType(FoodEntryEditor), findsOneWidget);
-      expect(source.writes, 0);
-      expect(t.takeException(), isNull);
-    },
-  );
+  for (final wide in [false, true]) {
+    for (final dark in [false, true]) {
+      testWidgets(
+        'Quick Log has equal pill actions without a detailed shortcut wide=$wide dark=$dark',
+        (t) async {
+          await host(t, wide: wide, dark: dark);
+          await reveal(t, k('quick-log'));
+          await tap(t, k('quick-log'));
+          expect(find.text('Detailed Food Log'), findsNothing);
+          expect(k('detailed-food-log'), findsNothing);
+          expect(k('food-picker-search'), findsNothing);
+          final cancel = t.getRect(k('cancel-quick-log'));
+          final save = t.getRect(k('save-quick-log'));
+          expect(cancel.width, closeTo(save.width, .001));
+          expect(cancel.height, save.height);
+          expect(cancel.height, greaterThanOrEqualTo(48));
+          expect(cancel.top, save.top);
+          expect(save.left - cancel.right, 8);
+          final glass = find.descendant(
+            of: find.byType(QuickFoodLogDialog),
+            matching: find.byType(DashboardGlassCard),
+          );
+          expect(cancel.left, t.getRect(glass).left + 20);
+          expect(save.right, t.getRect(glass).right - 20);
+          expect(t.getRect(glass).width, lessThanOrEqualTo(420));
+          final cancelStyle = t
+              .widget<OutlinedButton>(k('cancel-quick-log'))
+              .style!;
+          final saveStyle = t.widget<FilledButton>(k('save-quick-log')).style!;
+          expect(cancelStyle.shape!.resolve({}), isA<StadiumBorder>());
+          expect(saveStyle.shape!.resolve({}), isA<StadiumBorder>());
+          expect(saveStyle.foregroundColor!.resolve({}), Colors.white);
+          final cancelInk = cancelStyle.foregroundColor!.resolve({})!;
+          final redFill = cancelStyle.backgroundColor!.resolve({})!;
+          expect(redFill.a, inExclusiveRange(0, .2));
+          expect(
+            cancelStyle.side!.resolve({})!.color.a,
+            inExclusiveRange(0, 1),
+          );
+          final cancelBackground = Color.alphaBlend(
+            redFill,
+            Theme.of(t.element(k('cancel-quick-log'))).colorScheme.surface,
+          );
+          double contrast(Color a, Color b) {
+            final first = a.computeLuminance() + .05;
+            final second = b.computeLuminance() + .05;
+            return first > second ? first / second : second / first;
+          }
+
+          expect(
+            contrast(cancelInk, cancelBackground),
+            greaterThanOrEqualTo(4.5),
+          );
+          expect(
+            contrast(Colors.white, saveStyle.backgroundColor!.resolve({})!),
+            greaterThanOrEqualTo(4.5),
+          );
+          for (final style in [cancelStyle, saveStyle]) {
+            expect(
+              style.overlayColor!.resolve({WidgetState.pressed})!.a,
+              greaterThan(0),
+            );
+          }
+          expect(k('cancel-quick-log').hitTestable(), findsOneWidget);
+          expect(k('save-quick-log').hitTestable(), findsOneWidget);
+          await t.enterText(k('quick-log-name'), 'Cancelled snack');
+          await t.enterText(k('quick-log-calories'), '120');
+          await tap(t, k('cancel-quick-log'));
+          expect(find.byType(QuickFoodLogDialog), findsNothing);
+          expect(k('food-picker-search'), findsNothing);
+          expect(source.writes, 0);
+          expect(source.rows, isEmpty);
+          expect(t.takeException(), isNull);
+        },
+      );
+    }
+  }
 
   testWidgets('Android keeps Add Food even with folded geometry', (t) async {
     await host(t, wide: false, platform: TargetPlatform.android);
@@ -630,28 +695,41 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('Quick Log remains scrollable with a large font and keyboard', (
+  for (final wide in [false, true]) {
+    testWidgets(
+      'Quick Log remains scrollable with a large font and keyboard wide=$wide',
+      (t) async {
+        await host(t, wide: wide, dark: true, scale: 1.5, keyboard: 220);
+        await reveal(t, k('quick-log'));
+        await tap(t, k('quick-log'));
+        await t.ensureVisible(k('quick-log-name'));
+        await t.enterText(k('quick-log-name'), 'Compact snack');
+        await t.ensureVisible(k('quick-log-calories'));
+        await t.enterText(k('quick-log-calories'), '120');
+        await t.ensureVisible(k('quick-log-fat'));
+        await t.enterText(k('quick-log-fat'), '2.5');
+        final cancel = t.getRect(k('cancel-quick-log'));
+        final save = t.getRect(k('save-quick-log'));
+        expect(cancel.width, closeTo(save.width, .001));
+        expect(cancel.height, save.height);
+        expect(cancel.top, save.top);
+        expect(
+          save.bottom,
+          lessThanOrEqualTo(t.view.physicalSize.height - 220),
+        );
+        expect(k('cancel-quick-log').hitTestable(), findsOneWidget);
+        expect(k('save-quick-log').hitTestable(), findsOneWidget);
+        await tap(t, k('save-quick-log'));
+        expect(source.rows.single.fatGrams, 2.5);
+        expect(t.takeException(), isNull);
+      },
+    );
+  }
+  testWidgets('Android detailed manual editor stays available from Add Food', (
     t,
   ) async {
-    await host(t, wide: false, dark: true, scale: 1.5, keyboard: 220);
-    await reveal(t, k('quick-log'));
-    await tap(t, k('quick-log'));
-    await t.ensureVisible(k('quick-log-name'));
-    await t.enterText(k('quick-log-name'), 'Compact snack');
-    await t.ensureVisible(k('quick-log-calories'));
-    await t.enterText(k('quick-log-calories'), '120');
-    await t.ensureVisible(k('quick-log-fat'));
-    await t.enterText(k('quick-log-fat'), '2.5');
-    await tap(t, k('save-quick-log'));
-    expect(source.rows.single.fatGrams, 2.5);
-    expect(t.takeException(), isNull);
-  });
-  testWidgets('unfolded Quick Log keeps the detailed manual editor available', (
-    t,
-  ) async {
-    await host(t);
-    await tap(t, k('quick-log'));
-    await tap(t, k('detailed-food-log'));
+    await host(t, platform: TargetPlatform.android);
+    await tap(t, k('add-food'));
     expect(k('food-picker-search'), findsOneWidget);
     await tap(t, k('manual-food-entry'));
     expect(find.byType(FoodEntryEditor), findsOneWidget);

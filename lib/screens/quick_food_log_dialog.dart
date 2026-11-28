@@ -3,6 +3,7 @@ import 'package:digigym_nutrition/digigym_nutrition.dart';
 import 'package:flutter/material.dart';
 
 import '../services/nutrition_controller.dart';
+import '../theme/digigym_dashboard_theme.dart';
 import '../widgets/digigym_dialog.dart';
 
 enum QuickFoodLogResult { saved, detailed }
@@ -32,6 +33,58 @@ class _QuickFoodLogDialogState extends State<QuickFoodLogDialog> {
   void initState() {
     super.initState();
     _day = widget.controller.date;
+  }
+
+  Widget _actions(BuildContext context) {
+    final theme = Theme.of(context);
+    final red = theme.colorScheme.error;
+    const shape = StadiumBorder();
+    const size = Size(48, 48);
+    const padding = EdgeInsets.symmetric(horizontal: 12);
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: OutlinedButton(
+              key: const ValueKey('cancel-quick-log'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: red,
+                backgroundColor: red.withValues(
+                  alpha: theme.brightness == Brightness.dark ? .10 : .05,
+                ),
+                side: BorderSide(color: red.withValues(alpha: .4)),
+                minimumSize: size,
+                padding: padding,
+                shape: shape,
+              ),
+              onPressed: _saving ? null : () => Navigator.pop(context),
+              child: const Text('Cancel', textAlign: TextAlign.center),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: FilledButton(
+              key: const ValueKey('save-quick-log'),
+              style: FilledButton.styleFrom(
+                // The existing deep brand green keeps white text legible in
+                // both palettes, including the dark theme's brighter accents.
+                backgroundColor: DigiGymSurfaces.light.accent,
+                foregroundColor: Colors.white,
+                minimumSize: size,
+                padding: padding,
+                shape: shape,
+              ),
+              onPressed: _saving ? null : _save,
+              child: Text(
+                _saving ? 'Saving…' : 'Save Entry',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -187,47 +240,7 @@ class _QuickFoodLogDialogState extends State<QuickFoodLogDialog> {
           ],
         ),
       ),
-      actions: [
-        Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            FilledButton(
-              key: const ValueKey('save-quick-log'),
-              onPressed: _saving ? null : _save,
-              child: Text(_saving ? 'Saving…' : 'Save Entry'),
-            ),
-            Row(
-              children: [
-                TextButton(
-                  onPressed: _saving ? null : () => Navigator.pop(context),
-                  child: const Text('Cancel'),
-                ),
-                const Spacer(),
-                Flexible(
-                  flex: 4,
-                  child: TextButton(
-                    key: const ValueKey('detailed-food-log'),
-                    style: TextButton.styleFrom(
-                      foregroundColor: Theme.of(context)
-                          .colorScheme
-                          .onSurfaceVariant,
-                      textStyle: Theme.of(context).textTheme.bodySmall,
-                    ),
-                    onPressed: _saving
-                        ? null
-                        : () => Navigator.pop(
-                            context,
-                            QuickFoodLogResult.detailed,
-                          ),
-                    child: const Text('Detailed Food Log'),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ],
+      actions: [_actions(context)],
     ),
   );
 }

@@ -334,9 +334,14 @@ void main() {
           await tap(t, key('view-daily-meal-plan'));
           await tap(t, find.text(entry!.name));
         } else {
-          await tap(t, key('quick-log'));
-          await tap(t, key('detailed-food-log'));
-          await tap(t, key('manual-food-entry'));
+          // Exercise the existing editor independently of Quick Log, which no
+          // longer offers a detailed-log navigation shortcut.
+          Navigator.of(t.element(find.byType(NutritionWorkspace))).push(
+            MaterialPageRoute<void>(
+              builder: (_) => FoodEntryEditor(controller: data),
+            ),
+          );
+          await t.pumpAndSettle();
         }
         expect(find.byType(FoodEntryEditor), findsOneWidget);
         final state = t.state(find.byType(FoodEntryEditor));
