@@ -1,19 +1,39 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../models/exercise_tutorials.dart';
 import 'workout_glass_card.dart';
 
-/// One expandable box per entry in [exerciseTutorials]. Purely for reading:
-/// it shows no sets or rest times and is not tied to any workout plan.
+/// One expandable box per entry in [exerciseTutorials].
+/// Not tied to any workout plan.
 class ExerciseTutorialList extends StatelessWidget {
-  /// Defaults to the shared list; tests can pass their own.
   final List<ExerciseTutorial> tutorials;
 
   const ExerciseTutorialList({super.key, this.tutorials = exerciseTutorials});
 
+  Future<void> _openVideo(BuildContext context, String videoUrl) async {
+    try {
+      final opened = await launchUrl(
+        Uri.parse(videoUrl),
+        mode: LaunchMode.externalApplication,
+      );
+
+      if (opened) return;
+    } catch (_) {
+      // Handle errors when opening YouTube.
+    }
+
+    if (!context.mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Unable to open YouTube video.')),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+
     return Column(
       key: const PageStorageKey('exercise-tutorial-list'),
       children: [
@@ -44,6 +64,28 @@ class ExerciseTutorialList extends StatelessWidget {
                           ),
                           const SizedBox(height: 8),
                           Text(tutorials[i].description),
+                          const SizedBox(height: 16),
+
+                          // Watch on YouTube button
+                          SizedBox(
+                            width: double.infinity,
+                            child: FilledButton.icon(
+                              onPressed: () =>
+                                  _openVideo(context, tutorials[i].videoUrl),
+                              icon: const Icon(Icons.play_circle_fill),
+                              label: const Text('Watch on YouTube'),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: const Color(0xFFFF0000),
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 12,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                            ),
+                          ),
                         ],
                       ),
                     ),
