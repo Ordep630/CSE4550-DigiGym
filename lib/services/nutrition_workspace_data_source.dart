@@ -2,6 +2,15 @@ import 'package:digigym_backend_client/digigym_backend_client.dart';
 
 import 'nutrition_data_source.dart';
 
+/// Optional capability: other repositories retain snapshot-based food logging.
+abstract interface class MealPlanItemLoggingDataSource {
+  Future<FoodEntry> logPlanItem(
+    int itemId,
+    DateTime consumedAt,
+    String requestId,
+  );
+}
+
 /// Explicit production capability. No global client is accessed by the UI.
 abstract interface class NutritionWorkspaceDataSource
     implements NutritionDataSource {

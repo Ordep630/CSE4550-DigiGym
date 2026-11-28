@@ -234,6 +234,15 @@ class DigiGymApi implements NutritionDataSource {
         : client.mealPlan.updateItem(id, day, category, name, portion);
   }
 
+  Future<FoodEntry> logPlanItem(
+    int itemId,
+    DateTime consumedAt,
+    String requestId,
+  ) {
+    _requireNutritionAccount();
+    return client.mealPlan.logItem(itemId, consumedAt, requestId);
+  }
+
   Future<bool> deletePlanItem(int id) {
     _requireNutritionAccount();
     return client.mealPlan.deleteItem(id);

@@ -219,7 +219,15 @@ class NutritionController extends ChangeNotifier {
     return candidates.length == 1 && logs.length == 1 ? logs.single : null;
   }
 
-  final Map<String, FoodPortion> _scheduledAttempts = {};
+  final Map<String, _ScheduledMealAttempt> _scheduledAttempts = {};
+
+  bool _samePlannedMeal(MealPlanItem a, MealPlanItem b) =>
+      a.id == b.id &&
+      a.planId == b.planId &&
+      a.dayOfWeek == b.dayOfWeek &&
+      a.mealCategory == b.mealCategory &&
+      a.name == b.name &&
+      mapEquals(a.portion.toJson(), b.portion.toJson());
   Future<FoodEntry?> logScheduledMeal(
     MealPlanItem item,
     DateTime selectedDate,
@@ -249,21 +257,55 @@ class NutritionController extends ChangeNotifier {
       sourceId: scheduledSource(item),
     );
     portionTotals(portion);
-    final attempt = _scheduledAttempts.putIfAbsent(request, () => portion);
-    if (attempt.quantity != servings) {
+    final attempt = _scheduledAttempts.putIfAbsent(request, () {
+      final persisted =
+          source is MealPlanItemLoggingDataSource &&
+          (item.id ?? 0) > 0 &&
+          item.planId > 0 &&
+          servings == item.portion.quantity &&
+          plans.any(
+            (p) => p.id == item.planId && p.authUserId.toString() == accountId,
+          ) &&
+          itemsFor(item.planId).any((saved) => _samePlannedMeal(saved, item));
+      return _ScheduledMealAttempt(
+        item.copyWith(portion: item.portion.copyWith()),
+        portion,
+        usePlanItem: persisted ? null : false,
+      );
+    });
+    if (attempt.portion.quantity != servings) {
       throw StateError('Retry the original serving amount before changing it.');
     }
     final at = DateTime(day.year, day.month, day.day, 12);
-    return mutate(
-      () => source.saveFood(
-        name: item.name,
-        portion: attempt,
+    return mutate(() async {
+      final planned = attempt.item;
+      if (attempt.usePlanItem != false) {
+        // The endpoint logs the stored portion, not the caller's snapshot.
+        // Verify it still matches before using it, including on retries.
+        final saved = await source.planItems(planned.planId);
+        if (!current) throw StateError('The active account changed.');
+        final matches = saved.any((row) => _samePlannedMeal(row, planned));
+        if (attempt.usePlanItem == true && !matches) {
+          throw StateError('The planned meal changed. Reopen Log Meal.');
+        }
+        attempt.usePlanItem = matches;
+      }
+      if (attempt.usePlanItem == true) {
+        // Never switch write paths after a failed/ambiguous endpoint result.
+        return (source as MealPlanItemLoggingDataSource).logPlanItem(
+          planned.id!,
+          at,
+          request,
+        );
+      }
+      return source.saveFood(
+        name: planned.name,
+        portion: attempt.portion,
         consumedAt: at,
-        category: item.mealCategory,
+        category: planned.mealCategory,
         requestId: request,
-      ),
-      food: true,
-    );
+      );
+    }, food: true);
   }
 
   final DateTime Function() clock;
@@ -573,4 +615,13 @@ class NutritionController extends ChangeNotifier {
     _plans = [];
     super.dispose();
   }
+}
+
+/// Pins the original snapshot and write path for this request's retries.
+class _ScheduledMealAttempt {
+  final MealPlanItem item;
+  final FoodPortion portion;
+  bool? usePlanItem;
+
+  _ScheduledMealAttempt(this.item, this.portion, {required this.usePlanItem});
 }

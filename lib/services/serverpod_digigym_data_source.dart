@@ -24,6 +24,7 @@ class ServerpodDigiGymDataSource
     implements
         DigiGymDataSource,
         NutritionWorkspaceDataSource,
+        MealPlanItemLoggingDataSource,
         DetailedWorkoutDataSource {
   final DigiGymApi api;
 
@@ -141,6 +142,12 @@ class ServerpodDigiGymDataSource
   );
   @override
   Future<bool> deletePlanItem(int id) => api.deletePlanItem(id);
+  @override
+  Future<FoodEntry> logPlanItem(
+    int itemId,
+    DateTime consumedAt,
+    String requestId,
+  ) => api.logPlanItem(itemId, consumedAt, requestId);
 
   @override
   String? get ownerId => api.authenticatedAccountId;
