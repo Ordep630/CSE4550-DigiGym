@@ -23,8 +23,12 @@ abstract class FoodEntry
     this.id,
     required this.authUserId,
     this.authUser,
+    this.foodId,
     required this.name,
     required this.calories,
+    this.proteinGrams,
+    this.carbohydrateGrams,
+    this.fatGrams,
     required this.consumedAt,
   });
 
@@ -32,8 +36,12 @@ abstract class FoodEntry
     int? id,
     required _is.UuidValue authUserId,
     _iacs.AuthUser? authUser,
+    int? foodId,
     required String name,
     required int calories,
+    double? proteinGrams,
+    double? carbohydrateGrams,
+    double? fatGrams,
     required DateTime consumedAt,
   }) = _FoodEntryImpl;
 
@@ -48,8 +56,13 @@ abstract class FoodEntry
           : _iy52kuyx.Protocol().deserialize<_iacs.AuthUser>(
               jsonSerialization['authUser'],
             ),
+      foodId: jsonSerialization['foodId'] as int?,
       name: jsonSerialization['name'] as String,
       calories: jsonSerialization['calories'] as int,
+      proteinGrams: (jsonSerialization['proteinGrams'] as num?)?.toDouble(),
+      carbohydrateGrams: (jsonSerialization['carbohydrateGrams'] as num?)
+          ?.toDouble(),
+      fatGrams: (jsonSerialization['fatGrams'] as num?)?.toDouble(),
       consumedAt: _is.DateTimeJsonExtension.fromJson(
         jsonSerialization['consumedAt'],
       ),
@@ -67,9 +80,17 @@ abstract class FoodEntry
 
   _iacs.AuthUser? authUser;
 
+  int? foodId;
+
   String name;
 
   int calories;
+
+  double? proteinGrams;
+
+  double? carbohydrateGrams;
+
+  double? fatGrams;
 
   DateTime consumedAt;
 
@@ -83,8 +104,12 @@ abstract class FoodEntry
     int? id,
     _is.UuidValue? authUserId,
     _iacs.AuthUser? authUser,
+    int? foodId,
     String? name,
     int? calories,
+    double? proteinGrams,
+    double? carbohydrateGrams,
+    double? fatGrams,
     DateTime? consumedAt,
   });
   @override
@@ -94,8 +119,12 @@ abstract class FoodEntry
       if (id != null) 'id': id,
       'authUserId': authUserId.toJson(),
       if (authUser != null) 'authUser': authUser?.toJson(),
+      if (foodId != null) 'foodId': foodId,
       'name': name,
       'calories': calories,
+      if (proteinGrams != null) 'proteinGrams': proteinGrams,
+      if (carbohydrateGrams != null) 'carbohydrateGrams': carbohydrateGrams,
+      if (fatGrams != null) 'fatGrams': fatGrams,
       'consumedAt': consumedAt.toJson(),
     };
   }
@@ -107,8 +136,12 @@ abstract class FoodEntry
       if (id != null) 'id': id,
       'authUserId': authUserId.toJson(),
       if (authUser != null) 'authUser': authUser?.toJson(),
+      if (foodId != null) 'foodId': foodId,
       'name': name,
       'calories': calories,
+      if (proteinGrams != null) 'proteinGrams': proteinGrams,
+      if (carbohydrateGrams != null) 'carbohydrateGrams': carbohydrateGrams,
+      if (fatGrams != null) 'fatGrams': fatGrams,
       'consumedAt': consumedAt.toJson(),
     };
   }
@@ -148,15 +181,23 @@ class _FoodEntryImpl extends FoodEntry {
     int? id,
     required _is.UuidValue authUserId,
     _iacs.AuthUser? authUser,
+    int? foodId,
     required String name,
     required int calories,
+    double? proteinGrams,
+    double? carbohydrateGrams,
+    double? fatGrams,
     required DateTime consumedAt,
   }) : super._(
          id: id,
          authUserId: authUserId,
          authUser: authUser,
+         foodId: foodId,
          name: name,
          calories: calories,
+         proteinGrams: proteinGrams,
+         carbohydrateGrams: carbohydrateGrams,
+         fatGrams: fatGrams,
          consumedAt: consumedAt,
        );
 
@@ -168,8 +209,12 @@ class _FoodEntryImpl extends FoodEntry {
     Object? id = _Undefined,
     _is.UuidValue? authUserId,
     Object? authUser = _Undefined,
+    Object? foodId = _Undefined,
     String? name,
     int? calories,
+    Object? proteinGrams = _Undefined,
+    Object? carbohydrateGrams = _Undefined,
+    Object? fatGrams = _Undefined,
     DateTime? consumedAt,
   }) {
     return FoodEntry(
@@ -178,8 +223,14 @@ class _FoodEntryImpl extends FoodEntry {
       authUser: authUser is _iacs.AuthUser?
           ? authUser
           : this.authUser?.copyWith(),
+      foodId: foodId is int? ? foodId : this.foodId,
       name: name ?? this.name,
       calories: calories ?? this.calories,
+      proteinGrams: proteinGrams is double? ? proteinGrams : this.proteinGrams,
+      carbohydrateGrams: carbohydrateGrams is double?
+          ? carbohydrateGrams
+          : this.carbohydrateGrams,
+      fatGrams: fatGrams is double? ? fatGrams : this.fatGrams,
       consumedAt: consumedAt ?? this.consumedAt,
     );
   }
@@ -195,6 +246,11 @@ class FoodEntryUpdateTable extends _is.UpdateTable<FoodEntryTable> {
     value,
   );
 
+  _is.ColumnValue<int, int> foodId(int? value) => _is.ColumnValue(
+    table.foodId,
+    value,
+  );
+
   _is.ColumnValue<String, String> name(String value) => _is.ColumnValue(
     table.name,
     value,
@@ -202,6 +258,23 @@ class FoodEntryUpdateTable extends _is.UpdateTable<FoodEntryTable> {
 
   _is.ColumnValue<int, int> calories(int value) => _is.ColumnValue(
     table.calories,
+    value,
+  );
+
+  _is.ColumnValue<double, double> proteinGrams(double? value) =>
+      _is.ColumnValue(
+        table.proteinGrams,
+        value,
+      );
+
+  _is.ColumnValue<double, double> carbohydrateGrams(double? value) =>
+      _is.ColumnValue(
+        table.carbohydrateGrams,
+        value,
+      );
+
+  _is.ColumnValue<double, double> fatGrams(double? value) => _is.ColumnValue(
+    table.fatGrams,
     value,
   );
 
@@ -219,12 +292,28 @@ class FoodEntryTable extends _is.Table<int?> {
       'authUserId',
       this,
     );
+    foodId = _is.ColumnInt(
+      'foodId',
+      this,
+    );
     name = _is.ColumnString(
       'name',
       this,
     );
     calories = _is.ColumnInt(
       'calories',
+      this,
+    );
+    proteinGrams = _is.ColumnDouble(
+      'proteinGrams',
+      this,
+    );
+    carbohydrateGrams = _is.ColumnDouble(
+      'carbohydrateGrams',
+      this,
+    );
+    fatGrams = _is.ColumnDouble(
+      'fatGrams',
       this,
     );
     consumedAt = _is.ColumnDateTime(
@@ -239,9 +328,17 @@ class FoodEntryTable extends _is.Table<int?> {
 
   _iacs.AuthUserTable? _authUser;
 
+  late final _is.ColumnInt foodId;
+
   late final _is.ColumnString name;
 
   late final _is.ColumnInt calories;
+
+  late final _is.ColumnDouble proteinGrams;
+
+  late final _is.ColumnDouble carbohydrateGrams;
+
+  late final _is.ColumnDouble fatGrams;
 
   late final _is.ColumnDateTime consumedAt;
 
@@ -262,8 +359,12 @@ class FoodEntryTable extends _is.Table<int?> {
   List<_is.Column> get columns => [
     id,
     authUserId,
+    foodId,
     name,
     calories,
+    proteinGrams,
+    carbohydrateGrams,
+    fatGrams,
     consumedAt,
   ];
 

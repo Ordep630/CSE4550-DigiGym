@@ -1,0 +1,8 @@
+class: NutritionResult
+fields:
+  foodId: int
+  name: String
+  calories: double?
+  proteinGrams: double?
+  carbohydrateGrams: double?
+  fatGrams: double?

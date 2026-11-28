@@ -7,7 +7,7 @@ import 'package:serverpod_auth_idp_client/serverpod_auth_idp_client.dart'
         EmailAccountPasswordResetException,
         EmailAccountPasswordResetExceptionReason;
 import 'package:digigym_backend_client/digigym_backend_client.dart'
-    show CompletedWorkout;
+    show CompletedWorkout, NutritionResult;
 
 import '../client.dart';
 import '../models/profile_mapping.dart';
@@ -271,6 +271,20 @@ class DigiGymApi {
     final options = await client.mealRecommendation.getMyMealOptions();
 
     return List.unmodifiable(options.map(mealFromOption));
+  }
+
+  Future<List<NutritionResult>> searchNutrition(String query) async {
+    final normalized = query.trim();
+
+    if (normalized.isEmpty) {
+      throw ArgumentError.value(query, 'query', 'Food search cannot be empty.');
+    }
+
+    if (!isAuthenticated) {
+      throw StateError('Sign in to search nutrition information.');
+    }
+
+    return client.nutrition.searchFoods(normalized);
   }
 
   /// Local calendar day as yyyy-MM-dd; the streak is counted in this day.

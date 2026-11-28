@@ -24,6 +24,7 @@ import '../auth/jwt_refresh_endpoint.dart' as _inwq3ztq;
 import '../greetings/greeting_endpoint.dart' as _il624ik7;
 import '../meal/meal_recommendation_endpoint.dart' as _ix7sbnmc;
 import '../nutrition/food_entry_endpoint.dart' as _iou2di2v;
+import '../nutrition/nutrition_endpoint.dart' as _ixydsl40;
 import '../user/profile_endpoint.dart' as _i6a309j1;
 import '../workout/workout_history_endpoint.dart' as _i8pjsjqh;
 import '../workout/workout_recommendation_endpoint.dart' as _if4v7cf2;
@@ -62,6 +63,12 @@ class Endpoints extends _is.EndpointDispatch {
         ..initialize(
           server,
           'foodEntry',
+          null,
+        ),
+      'nutrition': _ixydsl40.NutritionEndpoint()
+        ..initialize(
+          server,
+          'nutrition',
           null,
         ),
       'profile': _i6a309j1.ProfileEndpoint()
@@ -378,6 +385,26 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<DateTime>(),
               nullable: false,
             ),
+            'foodId': _is.ParameterDescription(
+              name: 'foodId',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
+            'proteinGrams': _is.ParameterDescription(
+              name: 'proteinGrams',
+              type: _is.getType<double?>(),
+              nullable: true,
+            ),
+            'carbohydrateGrams': _is.ParameterDescription(
+              name: 'carbohydrateGrams',
+              type: _is.getType<double?>(),
+              nullable: true,
+            ),
+            'fatGrams': _is.ParameterDescription(
+              name: 'fatGrams',
+              type: _is.getType<double?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -389,6 +416,10 @@ class Endpoints extends _is.EndpointDispatch {
                     params['name'],
                     params['calories'],
                     params['consumedAt'],
+                    foodId: params['foodId'],
+                    proteinGrams: params['proteinGrams'],
+                    carbohydrateGrams: params['carbohydrateGrams'],
+                    fatGrams: params['fatGrams'],
                   ),
         ),
         'findFoodEntries': _is.MethodConnector(
@@ -433,6 +464,26 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<DateTime>(),
               nullable: false,
             ),
+            'foodId': _is.ParameterDescription(
+              name: 'foodId',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
+            'proteinGrams': _is.ParameterDescription(
+              name: 'proteinGrams',
+              type: _is.getType<double?>(),
+              nullable: true,
+            ),
+            'carbohydrateGrams': _is.ParameterDescription(
+              name: 'carbohydrateGrams',
+              type: _is.getType<double?>(),
+              nullable: true,
+            ),
+            'fatGrams': _is.ParameterDescription(
+              name: 'fatGrams',
+              type: _is.getType<double?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -445,6 +496,10 @@ class Endpoints extends _is.EndpointDispatch {
                     params['name'],
                     params['calories'],
                     params['consumedAt'],
+                    foodId: params['foodId'],
+                    proteinGrams: params['proteinGrams'],
+                    carbohydrateGrams: params['carbohydrateGrams'],
+                    fatGrams: params['fatGrams'],
                   ),
         ),
         'deleteFoodEntry': _is.MethodConnector(
@@ -464,6 +519,31 @@ class Endpoints extends _is.EndpointDispatch {
                   .deleteFoodEntry(
                     session,
                     params['entryId'],
+                  ),
+        ),
+      },
+    );
+    connectors['nutrition'] = _is.EndpointConnector(
+      name: 'nutrition',
+      endpoint: endpoints['nutrition']!,
+      methodConnectors: {
+        'searchFoods': _is.MethodConnector(
+          name: 'searchFoods',
+          params: {
+            'query': _is.ParameterDescription(
+              name: 'query',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['nutrition'] as _ixydsl40.NutritionEndpoint)
+                  .searchFoods(
+                    session,
+                    params['query'],
                   ),
         ),
       },

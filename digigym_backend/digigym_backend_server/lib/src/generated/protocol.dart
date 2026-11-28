@@ -15,6 +15,8 @@ import 'package:digigym_backend_server/src/generated/meal/meal_options.dart'
     as _iyrh9rih;
 import 'package:digigym_backend_server/src/generated/nutrition/food_entry.dart'
     as _ipfw0aai;
+import 'package:digigym_backend_server/src/generated/nutrition/nutrition_result.dart'
+    as _i6iimjct;
 import 'package:digigym_backend_server/src/generated/workout/completed_workout.dart'
     as _ihjluj51;
 import 'package:serverpod/protocol.dart' as _isp;
@@ -30,6 +32,7 @@ import 'meal/meal_ingredient_opt.dart' as _iy37bkub;
 import 'meal/meal_options.dart' as _ia9a4p3p;
 import 'meal/meal_recommendation.dart' as _icj2h90j;
 import 'nutrition/food_entry.dart' as _iyluxuq6;
+import 'nutrition/nutrition_result.dart' as _iypwz1bo;
 import 'user/fitness_goal.dart' as _ifss0aho;
 import 'user/fitness_level.dart' as _ifclzg6e;
 import 'user/user.dart' as _izvcgnx4;
@@ -44,6 +47,7 @@ export 'meal/meal_ingredient_opt.dart';
 export 'meal/meal_options.dart';
 export 'meal/meal_recommendation.dart';
 export 'nutrition/food_entry.dart';
+export 'nutrition/nutrition_result.dart';
 export 'user/fitness_goal.dart';
 export 'user/fitness_level.dart';
 export 'user/user.dart';
@@ -260,6 +264,12 @@ class Protocol extends _is.DatabaseSerializationManager {
           dartType: 'UuidValue',
         ),
         _isp.ColumnDefinition(
+          name: 'foodId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
+        ),
+        _isp.ColumnDefinition(
           name: 'name',
           columnType: _isp.ColumnType.text,
           isNullable: false,
@@ -270,6 +280,24 @@ class Protocol extends _is.DatabaseSerializationManager {
           columnType: _isp.ColumnType.bigint,
           isNullable: false,
           dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'proteinGrams',
+          columnType: _isp.ColumnType.doublePrecision,
+          isNullable: true,
+          dartType: 'double?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'carbohydrateGrams',
+          columnType: _isp.ColumnType.doublePrecision,
+          isNullable: true,
+          dartType: 'double?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'fatGrams',
+          columnType: _isp.ColumnType.doublePrecision,
+          isNullable: true,
+          dartType: 'double?',
         ),
         _isp.ColumnDefinition(
           name: 'consumedAt',
@@ -462,6 +490,9 @@ class Protocol extends _is.DatabaseSerializationManager {
     if (t == _iyluxuq6.FoodEntry) {
       return _iyluxuq6.FoodEntry.fromJson(data) as T;
     }
+    if (t == _iypwz1bo.NutritionResult) {
+      return _iypwz1bo.NutritionResult.fromJson(data) as T;
+    }
     if (t == _ifss0aho.FitnessGoal) {
       return _ifss0aho.FitnessGoal.fromJson(data) as T;
     }
@@ -508,6 +539,10 @@ class Protocol extends _is.DatabaseSerializationManager {
     }
     if (t == _is.getType<_iyluxuq6.FoodEntry?>()) {
       return (data != null ? _iyluxuq6.FoodEntry.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_iypwz1bo.NutritionResult?>()) {
+      return (data != null ? _iypwz1bo.NutritionResult.fromJson(data) : null)
+          as T;
     }
     if (t == _is.getType<_ifss0aho.FitnessGoal?>()) {
       return (data != null ? _ifss0aho.FitnessGoal.fromJson(data) : null) as T;
@@ -566,6 +601,12 @@ class Protocol extends _is.DatabaseSerializationManager {
               .toList()
           as T;
     }
+    if (t == List<_i6iimjct.NutritionResult>) {
+      return (data as List)
+              .map((e) => deserialize<_i6iimjct.NutritionResult>(e))
+              .toList()
+          as T;
+    }
     if (t == List<_ihjluj51.CompletedWorkout>) {
       return (data as List)
               .map((e) => deserialize<_ihjluj51.CompletedWorkout>(e))
@@ -602,6 +643,7 @@ class Protocol extends _is.DatabaseSerializationManager {
       _ia9a4p3p.MealOption => 'MealOption',
       _icj2h90j.MealRecommendation => 'MealRecommendation',
       _iyluxuq6.FoodEntry => 'FoodEntry',
+      _iypwz1bo.NutritionResult => 'NutritionResult',
       _ifss0aho.FitnessGoal => 'FitnessGoal',
       _ifclzg6e.FitnessLevel => 'FitnessLevel',
       _izvcgnx4.DigiGymUser => 'DigiGymUser',
@@ -640,6 +682,8 @@ class Protocol extends _is.DatabaseSerializationManager {
         return 'MealRecommendation';
       case _iyluxuq6.FoodEntry():
         return 'FoodEntry';
+      case _iypwz1bo.NutritionResult():
+        return 'NutritionResult';
       case _ifss0aho.FitnessGoal():
         return 'FitnessGoal';
       case _ifclzg6e.FitnessLevel():
@@ -700,6 +744,9 @@ class Protocol extends _is.DatabaseSerializationManager {
     }
     if (dataClassName == 'FoodEntry') {
       return deserialize<_iyluxuq6.FoodEntry>(data['data']);
+    }
+    if (dataClassName == 'NutritionResult') {
+      return deserialize<_iypwz1bo.NutritionResult>(data['data']);
     }
     if (dataClassName == 'FitnessGoal') {
       return deserialize<_ifss0aho.FitnessGoal>(data['data']);
