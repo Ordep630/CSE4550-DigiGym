@@ -22,9 +22,67 @@ class _CalorieTrackerScreenState extends State<CalorieTrackerScreen> {
   List<FoodEntry> _entries = [];
   bool _loading = true;
   Object? _error;
+  DateTime _selectedDay = DateTime.now();
 
   int get dailyCalories =>
       _entries.fold(0, (total, entry) => total + entry.calories);
+
+  double? get dailyProtein {
+    final values = _entries
+        .map((entry) => entry.proteinGrams)
+        .whereType<double>()
+        .toList();
+
+    if (values.isEmpty) return null;
+    return values.fold<double>(0.0, (total, value) => total + value);
+  }
+
+  double? get dailyCarbohydrates {
+    final values = _entries
+        .map((entry) => entry.carbohydrateGrams)
+        .whereType<double>()
+        .toList();
+
+    if (values.isEmpty) return null;
+    return values.fold<double>(0.0, (total, value) => total + value);
+  }
+
+  double? get dailyFat {
+    final values = _entries
+        .map((entry) => entry.fatGrams)
+        .whereType<double>()
+        .toList();
+
+    if (values.isEmpty) return null;
+    return values.fold<double>(0.0, (total, value) => total + value);
+  }
+
+  Future<void> _changeDay(int offset) async {
+    setState(() {
+      _selectedDay = DateTime(
+        _selectedDay.year,
+        _selectedDay.month,
+        _selectedDay.day + offset,
+      );
+      _loading = true;
+    });
+
+    await _loadEntries();
+  }
+
+  bool get _isToday {
+    final now = DateTime.now();
+
+    return _selectedDay.year == now.year &&
+        _selectedDay.month == now.month &&
+        _selectedDay.day == now.day;
+  }
+
+  String get _selectedDayLabel {
+    if (_isToday) return 'Today';
+
+    return '${_selectedDay.month}/${_selectedDay.day}/${_selectedDay.year}';
+  }
 
   @override
   void initState() {
@@ -34,7 +92,7 @@ class _CalorieTrackerScreenState extends State<CalorieTrackerScreen> {
 
   Future<void> _loadEntries() async {
     try {
-      final entries = await client.foodEntry.findFoodEntries(DateTime.now());
+      final entries = await client.foodEntry.findFoodEntries(_selectedDay);
 
       if (!mounted) return;
 
@@ -306,17 +364,60 @@ class _CalorieTrackerScreenState extends State<CalorieTrackerScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  Row(
+                    children: [
+                      IconButton(
+                        tooltip: 'Previous day',
+                        onPressed: () => _changeDay(-1),
+                        icon: const Icon(Icons.chevron_left_rounded),
+                      ),
+                      Expanded(
+                        child: Text(
+                          _selectedDayLabel,
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Next day',
+                        onPressed: _isToday ? null : () => _changeDay(1),
+                        icon: const Icon(Icons.chevron_right_rounded),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
                   Text(
                     '$dailyCalories Cal',
                     style: theme.textTheme.headlineMedium?.copyWith(
                       fontWeight: FontWeight.w600,
                     ),
                   ),
+                  if (dailyProtein != null ||
+                      dailyCarbohydrates != null ||
+                      dailyFat != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      [
+                        if (dailyProtein != null)
+                          '${dailyProtein!.toStringAsFixed(1)}g protein',
+                        if (dailyCarbohydrates != null)
+                          '${dailyCarbohydrates!.toStringAsFixed(1)}g carbs',
+                        if (dailyFat != null)
+                          '${dailyFat!.toStringAsFixed(1)}g fat',
+                      ].join(' • '),
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                  ],
                 ],
               ),
             ),
             const SizedBox(height: 28),
-            Text("Today's Food", style: theme.textTheme.titleLarge),
+            Text(
+              _isToday ? "Today's Food" : 'Food History',
+              style: theme.textTheme.titleLarge,
+            ),
             const SizedBox(height: 4),
             Text(
               'Tap a food item to edit',
