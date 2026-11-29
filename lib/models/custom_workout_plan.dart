@@ -1,8 +1,8 @@
 import 'package:uuid/uuid.dart';
 
+import '../data/custom_workout_catalog.dart';
 import 'exercise.dart';
 import 'user_profile.dart';
-import 'workout_plan.dart';
 
 /// A local planning prescription, deliberately separate from execution/history.
 class CustomWorkoutExercise {
@@ -18,18 +18,11 @@ class CustomWorkoutExercise {
     Namespace.url.value,
     'digigym.exercise:${exercise.name.trim().toLowerCase()}',
   );
-  static List<Exercise> catalog(UserProfile user) {
-    final entries = <String, Exercise>{};
-    for (final plan in [
-      WorkoutPlan.forUser(user),
-      ...WorkoutPlan.alternativesForUser(user),
-    ]) {
-      for (final exercise in plan.exercises) {
-        entries.putIfAbsent(catalogKey(exercise), () => exercise);
-      }
-    }
-    return entries.values.toList()..sort((a, b) => a.name.compareTo(b.name));
-  }
+  // Keep the caller API while making availability independent of this profile
+  // and recommendation fitting. A fresh sorted list cannot mutate defaults.
+  static List<Exercise> catalog(UserProfile user) =>
+      List<Exercise>.of(customWorkoutCatalog)
+        ..sort((a, b) => a.name.compareTo(b.name));
 
   Map<String, Object?> toJson() => {
     'id': id,
