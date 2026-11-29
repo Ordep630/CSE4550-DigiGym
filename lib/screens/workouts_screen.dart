@@ -7,6 +7,7 @@ import 'package:serverpod_auth_idp_flutter/serverpod_auth_idp_flutter.dart'
 import 'package:flutter/foundation.dart' show listEquals;
 
 import '../models/user_profile.dart';
+import '../data/recommended_workout_routines.dart';
 import '../services/local_workout_plans.dart';
 import 'custom_workouts_workspace.dart';
 import '../models/workout_plan.dart';
@@ -555,7 +556,15 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
     final useSession =
         !_syncAssignment ||
         (canExecute && !_schedule.usingCustomPlan && matchesActive);
-    final alternatives = WorkoutPlan.alternativesForUser(widget.user);
+    // Discovery is separate from assignment: the scheduler/checklist retain
+    // their original four routines. Android keeps its existing presentation.
+    final catalogDiscovery =
+        _syncAssignment &&
+        Theme.of(context).platform == TargetPlatform.iOS &&
+        DuoLayout.poseOf(context) != null;
+    final alternatives = catalogDiscovery
+        ? recommendedWorkoutSelections(widget.user)
+        : WorkoutPlan.alternativesForUser(widget.user);
     final base = Theme.of(context);
     final theme = DigiGymWorkoutTheme.apply(base);
     final historyWidth = _hasWorkoutAccount

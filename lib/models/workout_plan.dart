@@ -80,6 +80,26 @@ class WorkoutPlan {
     );
   }
 
+  /// An explicitly selected, fixed catalog prescription for discovery. It does
+  /// not participate in the default generator, time fitter or weekly rotation.
+  factory WorkoutPlan.catalogRoutine({
+    required UserProfile user,
+    required String title,
+    required String description,
+    required List<Exercise> exercises,
+    required ScheduledWorkoutType workoutType,
+  }) => WorkoutPlan._(
+    title: title,
+    fitnessLevel: user.fitnessLevel,
+    fitnessGoal: user.fitnessGoal,
+    bodyWeightKg: user.weight,
+    availableMinutes: user.workoutTime,
+    description: description,
+    minimumMinutes: (_duration(exercises) / 60).ceil(),
+    exercises: exercises,
+    workoutType: workoutType,
+  );
+
   /// Adapts an existing custom prescription for shared schedule/preview widgets.
   /// It does not make that routine eligible for backend workout recording.
   factory WorkoutPlan.custom({
