@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/duo_layout.dart';
 import 'digigym_dashboard_theme.dart';
 
 /// The nutrition workspace's local accent scope. The global palettes and Light
@@ -7,6 +8,20 @@ import 'digigym_dashboard_theme.dart';
 class MealsTheme extends StatelessWidget {
   final Widget child;
   const MealsTheme({super.key, required this.child});
+
+  /// Match exercise-card typography only on the verified iPhone Duo displays.
+  /// Requiring native geometry keeps Android and ordinary iOS windows unchanged.
+  static bool usesWorkoutCardTypography(BuildContext context) {
+    if (Theme.of(context).platform != TargetPlatform.iOS) return false;
+    return switch ((
+      DuoLayout.poseOf(context),
+      DuoLayout.regionsOf(context)?.display,
+    )) {
+      (DuoPose.closedPortrait, DuoDisplay.outer) ||
+      (DuoPose.expandedLandscape, DuoDisplay.inner) => true,
+      _ => false,
+    };
+  }
 
   /// Explicit Food Diary accents; never applied to the navigation theme.
   static Color diaryAccent(Brightness brightness) =>

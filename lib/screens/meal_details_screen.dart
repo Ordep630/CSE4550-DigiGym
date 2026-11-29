@@ -104,7 +104,11 @@ class MealDetailsContent extends StatelessWidget {
               fitToWidth: true,
             ),
             const SizedBox(height: 10),
-            MealNutritionSummary(meal: meal, chips: true),
+            MealNutritionSummary(
+              meal: meal,
+              chips: true,
+              workoutTypography: MealsTheme.usesWorkoutCardTypography(context),
+            ),
             const SizedBox(height: 12),
             Text('Serving: ${meal.serving}'),
             const SizedBox(height: 8),

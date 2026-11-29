@@ -3,15 +3,18 @@ import 'package:flutter/material.dart';
 import 'package:digigym_nutrition/digigym_nutrition.dart';
 
 import '../models/meal.dart';
+import '../theme/digigym_dashboard_theme.dart';
 
 /// Wrapping, readable macros; nutritional mass remains in grams.
 class MealNutritionSummary extends StatelessWidget {
   final Meal meal;
   final bool chips;
+  final bool workoutTypography;
   const MealNutritionSummary({
     super.key,
     required this.meal,
     this.chips = false,
+    this.workoutTypography = false,
   });
   @override
   Widget build(BuildContext context) => chips
@@ -19,6 +22,7 @@ class MealNutritionSummary extends StatelessWidget {
           protein: '${meal.proteinGrams} g',
           carbs: '${meal.carbohydrateGrams} g',
           fat: '${meal.fatGrams} g',
+          workoutTypography: workoutTypography,
         )
       : Wrap(
           spacing: 16,
@@ -46,22 +50,52 @@ class MealMacroPills extends StatelessWidget {
     required this.protein,
     required this.carbs,
     required this.fat,
+    this.workoutTypography = false,
   });
   final String protein, carbs, fat;
+  final bool workoutTypography;
 
   static String amount(double? value) =>
       value == null ? 'Unknown' : '${NutritionMath.format(value)} g';
 
   @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: 7,
-    runSpacing: 8,
-    children: [
-      MealMacroChip(label: 'Protein', value: protein),
-      MealMacroChip(label: 'Carbs', value: carbs),
-      MealMacroChip(label: 'Fat', value: fat),
-    ],
-  );
+  Widget build(BuildContext context) {
+    // WorkoutMetricChips uses bodySmall labels and semibold values. Keep the
+    // existing chip geometry and leave non-card summaries on their old style.
+    final textStyle = workoutTypography
+        ? Theme.of(context).textTheme.bodySmall?.copyWith(
+            fontFamily: DigiGymDashboardTheme.textFont,
+            fontWeight: FontWeight.w400,
+          )
+        : null;
+    return Wrap(
+      spacing: 7,
+      runSpacing: 8,
+      children: [
+        MealMacroChip(
+          label: 'Protein',
+          value: protein,
+          labelWeight: workoutTypography ? FontWeight.w400 : null,
+          valueWeight: workoutTypography ? FontWeight.w600 : FontWeight.w800,
+          textStyle: textStyle,
+        ),
+        MealMacroChip(
+          label: 'Carbs',
+          value: carbs,
+          labelWeight: workoutTypography ? FontWeight.w400 : null,
+          valueWeight: workoutTypography ? FontWeight.w600 : FontWeight.w800,
+          textStyle: textStyle,
+        ),
+        MealMacroChip(
+          label: 'Fat',
+          value: fat,
+          labelWeight: workoutTypography ? FontWeight.w400 : null,
+          valueWeight: workoutTypography ? FontWeight.w600 : FontWeight.w800,
+          textStyle: textStyle,
+        ),
+      ],
+    );
+  }
 }
 
 /// FIT-117 macro chip, with the existing theme's text and surface colors.
@@ -73,12 +107,14 @@ class MealMacroChip extends StatelessWidget {
     this.labelColor,
     this.labelWeight,
     this.valueWeight = FontWeight.w800,
+    this.textStyle,
   });
   final String label;
   final String value;
   final Color? labelColor;
   final FontWeight? labelWeight;
   final FontWeight valueWeight;
+  final TextStyle? textStyle;
 
   @override
   Widget build(BuildContext context) {
@@ -108,7 +144,7 @@ class MealMacroChip extends StatelessWidget {
             ),
           ],
         ),
-        style: Theme.of(context).textTheme.bodySmall,
+        style: textStyle ?? Theme.of(context).textTheme.bodySmall,
       ),
     );
   }

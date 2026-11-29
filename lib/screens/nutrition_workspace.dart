@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../services/grocery_list_controller.dart';
 import '../widgets/grocery_plan_actions.dart';
 
@@ -65,6 +67,7 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
   int _planInteractions = 0;
   final _foldedDetails = <_MealsDetail, Route<void>>{};
   Route<void>? _foodHistory;
+  Map<int, Future<void>>? _emptyPlanChecks;
   bool get _foldedDuo =>
       Theme.of(context).platform == TargetPlatform.iOS &&
       DuoLayout.isOuterDisplay(context);
@@ -84,7 +87,10 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
   @override
   void didUpdateWidget(NutritionWorkspace oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.controller != data) _closeFoodHistory();
+    if (oldWidget.controller != data) {
+      _closeFoodHistory();
+      _emptyPlanChecks?.clear();
+    }
     if (oldWidget.recommendations != widget.recommendations) {
       data.configureMeals(widget.recommendations);
     }
@@ -355,54 +361,292 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
     _pushDetail(
       _MealsDetail.diary,
       MaterialPageRoute<void>(
-        builder: (_) => DuoSafeRoute(
-          child: MealsTheme(
-            child: DigiGymAtmosphericBackground(
-              child: Scaffold(
-                backgroundColor: Colors.transparent,
-                appBar: workoutAppBar(
-                  context,
-                  title: 'Daily Meal Plan',
-                  showBack: true,
-                ),
-                body: SafeArea(
-                  top: false,
-                  child: AnimatedBuilder(
-                    animation: data,
-                    builder: (context, _) => RefreshIndicator(
-                      onRefresh: () => data.loadDay(data.date),
-                      child: ListView(
-                        padding: const EdgeInsets.all(20),
-                        children: [
-                          Text(
-                            MaterialLocalizations.of(context)
-                                .formatMediumDate(data.date),
-                            style: Theme.of(context).textTheme.titleMedium,
+        builder: (routeContext) {
+          final media = MediaQuery.of(routeContext);
+          final foldedDuo =
+              Theme.of(routeContext).platform == TargetPlatform.iOS &&
+              DuoLayout.poseOf(routeContext) == DuoPose.closedPortrait &&
+              DuoLayout.regionsOf(routeContext)?.display == DuoDisplay.outer;
+          // Match folded Profile details: keep the viewport at the display
+          // edge and reserve actual safe/gesture clearance in scroll content.
+          final bottomClearance = foldedDuo
+              ? math.max(
+                  media.viewPadding.bottom,
+                  math.max(
+                    media.padding.bottom,
+                    media.systemGestureInsets.bottom,
+                  ),
+                )
+              : 0.0;
+          return DuoSafeRoute(
+            child: MealsTheme(
+              child: DigiGymAtmosphericBackground(
+                child: Scaffold(
+                  backgroundColor: Colors.transparent,
+                  appBar: workoutAppBar(
+                    context,
+                    title: 'Daily Meal Plan',
+                    showBack: true,
+                  ),
+                  body: SafeArea(
+                    top: false,
+                    bottom: !foldedDuo,
+                    child: AnimatedBuilder(
+                      animation: data,
+                      builder: (context, _) => RefreshIndicator(
+                        onRefresh: () => data.loadDay(data.date),
+                        child: _diaryMealList(
+                          context: context,
+                          onPlanScreen: true,
+                          padding: EdgeInsets.fromLTRB(
+                            20,
+                            20,
+                            20,
+                            20 + bottomClearance,
                           ),
-                          ..._mealSections(onPlanScreen: true),
-                        ],
+                          header: [
+                            if (foldedDuo)
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  if (nutritionLocalDate(data.clock()) ==
+                                      nutritionLocalDate(data.date)) ...[
+                                    Text(
+                                      'Today',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleMedium
+                                          ?.copyWith(
+                                            fontFamily:
+                                                DigiGymDashboardTheme.textFont,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                  ],
+                                  Text(
+                                    MaterialLocalizations.of(context)
+                                        .formatMediumDate(data.date),
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodyMedium
+                                        ?.copyWith(
+                                          fontFamily:
+                                              DigiGymDashboardTheme.textFont,
+                                          fontWeight: FontWeight.w400,
+                                          color: Theme.of(context)
+                                              .textTheme
+                                              .titleMedium
+                                              ?.color,
+                                        ),
+                                  ),
+                                ],
+                              )
+                            else
+                              Text(
+                                MaterialLocalizations.of(context)
+                                    .formatMediumDate(data.date),
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
   }
 
-  List<Widget> _mealSections({bool onPlanScreen = false}) {
+  List<Widget> _mealSections({
+    bool onPlanScreen = false,
+    bool hideEmptyPlanning = false,
+  }) {
     final theme = Theme.of(context);
+    final duoTypography = MealsTheme.usesWorkoutCardTypography(context);
     final rows = data.entries;
     final scheduled = data.scheduledMeals;
     final linked = {
       for (final item in scheduled)
         if (data.loggedMeal(item)?.id != null) data.loggedMeal(item)!.id!,
     };
+    Widget header(String category) => Row(
+      children: [
+        Expanded(
+          child: Text(
+            category,
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontFamily:
+                  duoTypography && NutritionMath.categories.contains(category)
+                  ? DigiGymDashboardTheme.textFont
+                  : null,
+              fontWeight:
+                  duoTypography && NutritionMath.categories.contains(category)
+                  ? FontWeight.w600
+                  : FontWeight.w700,
+            ),
+          ),
+        ),
+        Text(
+          '${rows.where((row) => (row.mealCategory ?? 'Unassigned') == category).fold(0, (n, row) => n + row.calories)} Cal logged',
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
+    Widget loggedCard(FoodEntry entry, {bool contentOnly = false}) => Padding(
+      padding: EdgeInsets.only(bottom: contentOnly ? 0 : 12),
+      child: MealInformationCard(
+        key: ValueKey('diary-entry-${entry.id}'),
+        contentOnly: contentOnly,
+        name: entry.name,
+        serving:
+            '${entry.portion == null ? 'Legacy serving' : '${NutritionMath.format(entry.portion!.quantity)} ${entry.portion!.unit}'} · ${TimeOfDay.fromDateTime(entry.consumedAt.toLocal()).format(context)}',
+        servingKey: ValueKey('diary-entry-serving-${entry.id}'),
+        macrosKey: ValueKey('diary-entry-macros-${entry.id}'),
+        calories: '${entry.calories} Cal',
+        protein: MealMacroPills.amount(entry.proteinGrams),
+        carbs: MealMacroPills.amount(entry.carbohydrateGrams),
+        fat: MealMacroPills.amount(entry.fatGrams),
+        onTap: data.busy ? null : () => _editor(entry: entry),
+        footer: Align(
+          alignment: Alignment.centerRight,
+          child: PopupMenuButton<String>(
+            enabled: !data.busy,
+            onSelected: (action) =>
+                action == 'edit' ? _editor(entry: entry) : _delete(entry),
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'edit', child: Text('Edit')),
+              PopupMenuItem(value: 'delete', child: Text('Delete')),
+            ],
+          ),
+        ),
+      ),
+    );
+    List<Widget> meals(String category, {bool contentOnly = false}) => [
+      for (final item in scheduled.where((i) => i.mealCategory == category))
+        _scheduledCard(item, contentOnly: contentOnly),
+      for (final entry in rows.where(
+        (row) =>
+            !linked.contains(row.id) &&
+            (row.mealCategory ?? 'Unassigned') == category,
+      ))
+        loggedCard(entry, contentOnly: contentOnly),
+    ];
+    Widget divider({double height = 1}) => Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Divider(height: height, color: theme.colorScheme.outlineVariant),
+    );
+    Widget categoryHeader(String category) {
+      final firstPlanned = scheduled
+          .where((item) => item.mealCategory == category)
+          .firstOrNull;
+      final firstLogged = rows
+          .where(
+            (row) =>
+                !linked.contains(row.id) &&
+                (row.mealCategory ?? 'Unassigned') == category,
+          )
+          .firstOrNull;
+      final name = firstPlanned?.name ?? firstLogged?.name;
+      final hasAction =
+          firstPlanned != null && data.loggedMeal(firstPlanned) == null;
+      final actionExtent = hasAction ? kMinInteractiveDimension : 0.0;
+      final bodyTopInset = firstPlanned != null
+          ? 8.0
+          : firstLogged != null
+          ? 16.0
+          : 0.0;
+      final defaults = DefaultTextStyle.of(context);
+      var titleStyle = defaults.style.merge(
+        theme.textTheme.titleMedium?.copyWith(
+          fontFamily: DigiGymDashboardTheme.textFont,
+          fontWeight: FontWeight.w600,
+          height: 1.2,
+        ),
+      );
+      if (MediaQuery.boldTextOf(context)) {
+        titleStyle = titleStyle.copyWith(fontWeight: FontWeight.bold);
+      }
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            var titleLeading = 0.0;
+            if (name != null) {
+              final title =
+                  TextPainter(
+                    text: TextSpan(text: name, style: titleStyle),
+                    textDirection: Directionality.of(context),
+                    textScaler: MediaQuery.textScalerOf(context),
+                    locale: Localizations.maybeLocaleOf(context),
+                    textHeightBehavior: defaults.textHeightBehavior,
+                  )..layout(
+                    maxWidth: math.max(
+                      0,
+                      constraints.maxWidth - actionExtent - (hasAction ? 8 : 0),
+                    ),
+                  );
+              titleLeading = math.max(0.0, (actionExtent - title.height) / 2);
+              title.dispose();
+            }
+            final dividerShift = (bodyTopInset + titleLeading) / 2;
+            const topInset = 4.0;
+            // Retain the divider and meal-body positions. Divide the space
+            // above the line evenly around the header's natural-height row.
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: topInset),
+                  child: Transform.translate(
+                    offset: Offset(0, (dividerShift - topInset) / 2),
+                    child: header(category),
+                  ),
+                ),
+                Transform.translate(
+                  offset: Offset(0, dividerShift),
+                  transformHitTests: false,
+                  child: Divider(
+                    height: 1,
+                    color: theme.colorScheme.outlineVariant,
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      );
+    }
+
+    Widget categoryCard(String category) {
+      final content = meals(category, contentOnly: true);
+      return WorkoutGlassCard(
+        key: ValueKey('diary-category-$category'),
+        padding: EdgeInsets.zero,
+        margin: const EdgeInsets.only(bottom: 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            categoryHeader(category),
+            for (var i = 0; i < content.length; i++) ...[
+              if (i > 0) divider(height: 12),
+              content[i],
+            ],
+          ],
+        ),
+      );
+    }
+
     return <Widget>[
-      if (data.activeMealPlanId == null && !data.libraryLoading)
+      if (!hideEmptyPlanning &&
+          data.activeMealPlanId == null &&
+          !data.libraryLoading)
         TextButton(
           onPressed: () {
             if (onPlanScreen) Navigator.of(context).pop();
@@ -417,75 +661,154 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
           child: const Text('Retry schedule'),
         ),
       ],
-      for (final category in [
-        ...NutritionMath.categories,
-        if (rows.any((row) => row.mealCategory == null)) 'Unassigned',
-      ]) ...[
+      for (final category
+          in [
+            ...NutritionMath.categories,
+            if (rows.any((row) => row.mealCategory == null)) 'Unassigned',
+          ].where(
+            (category) =>
+                !hideEmptyPlanning ||
+                rows.any(
+                  (row) => (row.mealCategory ?? 'Unassigned') == category,
+                ),
+          )) ...[
         const SizedBox(height: 22),
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                category,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-            Text(
-              '${rows.where((row) => (row.mealCategory ?? 'Unassigned') == category).fold(0, (n, row) => n + row.calories)} Cal logged',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 9),
-        for (final item in scheduled.where((i) => i.mealCategory == category))
-          _scheduledCard(item),
-        for (final entry in rows.where(
-          (row) =>
-              !linked.contains(row.id) &&
-              (row.mealCategory ?? 'Unassigned') == category,
-        ))
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: MealInformationCard(
-              key: ValueKey('diary-entry-${entry.id}'),
-              name: entry.name,
-              serving:
-                  '${entry.portion == null ? 'Legacy serving' : '${NutritionMath.format(entry.portion!.quantity)} ${entry.portion!.unit}'} · ${TimeOfDay.fromDateTime(entry.consumedAt.toLocal()).format(context)}',
-              servingKey: ValueKey('diary-entry-serving-${entry.id}'),
-              macrosKey: ValueKey('diary-entry-macros-${entry.id}'),
-              calories: '${entry.calories} Cal',
-              protein: MealMacroPills.amount(entry.proteinGrams),
-              carbs: MealMacroPills.amount(entry.carbohydrateGrams),
-              fat: MealMacroPills.amount(entry.fatGrams),
-              onTap: data.busy ? null : () => _editor(entry: entry),
-              footer: Align(
-                alignment: Alignment.centerRight,
-                child: PopupMenuButton<String>(
-                  enabled: !data.busy,
-                  onSelected: (action) =>
-                      action == 'edit' ? _editor(entry: entry) : _delete(entry),
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(value: 'edit', child: Text('Edit')),
-                    PopupMenuItem(value: 'delete', child: Text('Delete')),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        if (!rows.any(
-              (row) => (row.mealCategory ?? 'Unassigned') == category,
-            ) &&
-            !scheduled.any((i) => i.mealCategory == category))
-          Text('No meals planned.', style: theme.textTheme.bodySmall),
+        if (duoTypography &&
+            scheduled.isNotEmpty &&
+            NutritionMath.categories.contains(category) &&
+            (scheduled.any((item) => item.mealCategory == category) ||
+                rows.any((row) => row.mealCategory == category)))
+          categoryCard(category)
+        else ...[
+          header(category),
+          const SizedBox(height: 9),
+          ...meals(category),
+
+          if (!rows.any(
+                (row) => (row.mealCategory ?? 'Unassigned') == category,
+              ) &&
+              !scheduled.any((i) => i.mealCategory == category))
+            Text('No meals planned.', style: theme.textTheme.bodySmall),
+        ],
       ],
     ];
   }
 
+  bool get _diaryScheduleReady =>
+      data.current &&
+      !data.loading &&
+      !data.libraryLoading &&
+      !data.busy &&
+      data.error == null &&
+      data.libraryError == null &&
+      data.mealPlanPreference.ready &&
+      !data.mealPlanPreference.busy &&
+      data.mealPlanPreference.error == null;
+
+  Widget _diaryMealList({
+    required BuildContext context,
+    required EdgeInsets padding,
+    required List<Widget> header,
+    bool onPlanScreen = false,
+    bool? primary,
+    Key? key,
+  }) {
+    Widget list(List<Widget> children) => ListView(
+      key: key,
+      primary: primary,
+      padding: padding,
+      children: children,
+    );
+    Widget ordinary() =>
+        list([...header, ..._mealSections(onPlanScreen: onPlanScreen)]);
+    if (!MealsTheme.usesWorkoutCardTypography(context) ||
+        !_diaryScheduleReady ||
+        data.scheduledMeals.isNotEmpty) {
+      return ordinary();
+    }
+    Widget empty() => CustomScrollView(
+      key: key,
+      primary: primary,
+      slivers: [
+        SliverPadding(
+          padding: EdgeInsets.fromLTRB(
+            padding.left,
+            padding.top,
+            padding.right,
+            0,
+          ),
+          sliver: SliverList.list(
+            children: [
+              ...header,
+              // Quick Logs and other consumed food remain visible even when
+              // the selected date has no planned meals.
+              ..._mealSections(
+                onPlanScreen: onPlanScreen,
+                hideEmptyPlanning: true,
+              ),
+            ],
+          ),
+        ),
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              padding.left,
+              0,
+              padding.right,
+              padding.bottom,
+            ),
+            child: const _NoMealsPlanned(),
+          ),
+        ),
+      ],
+    );
+    final planId = data.activeMealPlanId;
+    if (planId == null || planId == 0 || data.itemsFor(planId).isNotEmpty) {
+      return empty();
+    }
+    // An empty cache cannot distinguish an empty custom plan from a pending
+    // initial read. Confirm it once with the existing controller read before
+    // presenting an empty schedule; no controller or persistence is changed.
+    return StatefulBuilder(
+      builder: (context, update) {
+        final check = (_emptyPlanChecks ??= {}).putIfAbsent(
+          planId,
+          () => data.loadItems(planId),
+        );
+        return FutureBuilder<void>(
+          future: check,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState != ConnectionState.done) {
+              return ordinary();
+            }
+            if (snapshot.hasError) {
+              return list([
+                ...header,
+                const Text('Could not load the meal schedule. Please retry.'),
+                TextButton(
+                  onPressed: () => update(() {
+                    _emptyPlanChecks?.remove(planId);
+                  }),
+                  child: const Text('Retry schedule'),
+                ),
+                ..._mealSections(
+                  onPlanScreen: onPlanScreen,
+                  hideEmptyPlanning: true,
+                ),
+              ]);
+            }
+            return _diaryScheduleReady && data.scheduledMeals.isEmpty
+                ? empty()
+                : ordinary();
+          },
+        );
+      },
+    );
+  }
+
   Widget _diary() {
+    const panePadding = EdgeInsets.symmetric(vertical: 16);
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
     final diaryAccent = MealsTheme.diaryAccent(theme.brightness);
@@ -655,17 +978,42 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
               child: ListView(
                 primary: false,
                 key: PageStorageKey('diary-summary-${data.accountId}'),
-                padding: const EdgeInsets.symmetric(vertical: 16),
+                padding: panePadding,
                 children: summary,
               ),
             ),
-            second: ListView(
+            second: _diaryMealList(
+              context: context,
               primary: false,
               key: PageStorageKey('diary-entries-${data.accountId}-$date'),
               padding: EdgeInsets.only(
                 bottom: 28 + MediaQuery.paddingOf(context).bottom,
               ),
-              children: entries,
+              header: [
+                if (_workoutPlanLayout)
+                  Padding(
+                    padding: EdgeInsets.only(top: panePadding.top),
+                    child: ConstrainedBox(
+                      // Match the existing date selector's interaction row,
+                      // sharing its pane inset without moving its controls.
+                      constraints: const BoxConstraints(
+                        minHeight: kMinInteractiveDimension,
+                      ),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          'Daily Meal Plan',
+                          key: const ValueKey('daily-meal-plan-heading'),
+                          textAlign: TextAlign.start,
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            fontFamily: DigiGymDashboardTheme.textFont,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
         );
@@ -673,13 +1021,66 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
     );
   }
 
-  Widget _scheduledCard(MealPlanItem item) {
+  Widget _scheduledCard(MealPlanItem item, {bool contentOnly = false}) {
     final logged = data.loggedMeal(item);
     final totals = portionTotals(item.portion);
+    final pose = DuoLayout.poseOf(context);
+    final display = DuoLayout.regionsOf(context)?.display;
+    final compactLog =
+        Theme.of(context).platform == TargetPlatform.iOS &&
+        ((pose == DuoPose.closedPortrait && display == DuoDisplay.outer) ||
+            (pose == DuoPose.expandedLandscape && display == DuoDisplay.inner));
+    void logMeal() {
+      if (!hasKnownMealCalories(item.portion)) {
+        _editor(
+          template: FoodTemplate(
+            item.name,
+            item.portion.copyWith(
+              sourceType: 'scheduled',
+              sourceId: data.scheduledSource(item),
+            ),
+          ),
+          category: item.mealCategory,
+        );
+      } else {
+        confirmLogMeal(
+          context,
+          data,
+          FoodTemplate(item.name, item.portion),
+          scheduled: item,
+          category: item.mealCategory,
+        );
+      }
+    }
+
+    final VoidCallback? onLogMeal = data.busy ? null : logMeal;
+    final logAction = compactLog
+        ? IconButton(
+            key: ValueKey('log-scheduled-${item.id}'),
+            tooltip: 'Log Meal',
+            onPressed: onLogMeal,
+            style: IconButton.styleFrom(
+              foregroundColor: DigiGymActionColors.of(context),
+              backgroundColor: Colors.transparent,
+              side: BorderSide.none,
+              minimumSize: const Size(44, 44),
+              visualDensity: VisualDensity.standard,
+              tapTargetSize: MaterialTapTargetSize.padded,
+            ),
+            icon: const Icon(Icons.edit_note_rounded),
+          )
+        : TextButton.icon(
+            key: ValueKey('log-scheduled-${item.id}'),
+            icon: const Icon(Icons.add),
+            onPressed: onLogMeal,
+            label: const Text('Log Meal'),
+          );
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: EdgeInsets.only(bottom: contentOnly ? 0 : 12),
       child: MealInformationCard(
         key: ValueKey('scheduled-meal-${item.id}'),
+        contentOnly: contentOnly,
+        compactSpacing: compactLog,
         name: item.name,
         serving:
             '${NutritionMath.format(logged?.portion?.quantity ?? item.portion.quantity)} ${item.portion.unit}',
@@ -697,39 +1098,11 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
         fat: MealMacroPills.amount(
           logged == null ? totals.fat : logged.fatGrams,
         ),
+        trailing: logged == null && compactLog ? logAction : null,
         footer: logged == null
-            ? Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  key: ValueKey('log-scheduled-${item.id}'),
-                  icon: const Icon(Icons.add),
-                  onPressed: data.busy
-                      ? null
-                      : () {
-                          if (!hasKnownMealCalories(item.portion)) {
-                            _editor(
-                              template: FoodTemplate(
-                                item.name,
-                                item.portion.copyWith(
-                                  sourceType: 'scheduled',
-                                  sourceId: data.scheduledSource(item),
-                                ),
-                              ),
-                              category: item.mealCategory,
-                            );
-                          } else {
-                            confirmLogMeal(
-                              context,
-                              data,
-                              FoodTemplate(item.name, item.portion),
-                              scheduled: item,
-                              category: item.mealCategory,
-                            );
-                          }
-                        },
-                  label: const Text('Log Meal'),
-                ),
-              )
+            ? compactLog
+                  ? null
+                  : Align(alignment: Alignment.centerLeft, child: logAction)
             : ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 48),
                 child: Row(
@@ -872,7 +1245,15 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
     },
   );
 
+  // Native inner-display regions are supplied only for the iPhone Duo.
+  // Android landscape and ordinary iOS windows cannot opt into this layout.
+  bool get _workoutPlanLayout =>
+      Theme.of(context).platform == TargetPlatform.iOS &&
+      DuoLayout.poseOf(context) == DuoPose.expandedLandscape &&
+      DuoLayout.regionsOf(context)?.display == DuoDisplay.inner;
+
   Widget _plans() {
+    final workoutLayout = _workoutPlanLayout;
     final wide = DuoLayout.poseOf(context) == DuoPose.expandedLandscape;
     final selected =
         data.availablePlans.where((p) => p.id == _selectedPlanId).firstOrNull ??
@@ -883,26 +1264,7 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
     // Do not pin the first list item before the persisted preference loads.
     // An explicit user preview remains independent of the active preference.
     if (data.mealPlanPreference.ready) _selectedPlanId = selected?.id;
-    final children = <Widget>[
-      Text(
-        'My Meal Plans',
-        style: Theme.of(context).textTheme.titleLarge
-            ?.copyWith(fontWeight: FontWeight.w600),
-      ),
-      const SizedBox(height: 8),
-      const Text('Create and manage your meal routines.'),
-      const SizedBox(height: 18),
-      FilledButton.icon(
-        key: const ValueKey('create-meal-plan'),
-        onPressed: data.busy
-            ? null
-            : () async {
-                final plan = await _createPlan();
-                if (plan != null && mounted) await _openPlan(plan);
-              },
-        icon: const Icon(Icons.add),
-        label: const Text('Create Plan'),
-      ),
+    final feedback = <Widget>[
       if (data.mealPlanPreference.error != null) ...[
         Text(data.mealPlanPreference.error!),
         TextButton(
@@ -920,10 +1282,32 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
       if (!data.libraryLoading &&
           data.libraryError == null &&
           data.plans.isEmpty)
-        const Padding(
-          padding: EdgeInsets.only(top: 20),
-          child: Text('No saved plans yet. Create your first meal plan.'),
+        Padding(
+          padding: EdgeInsets.only(top: workoutLayout ? 16 : 20),
+          child: const Text('No saved plans yet. Create your first meal plan.'),
         ),
+    ];
+    final children = <Widget>[
+      Text(
+        'My Meal Plans',
+        style: Theme.of(context).textTheme.titleLarge
+            ?.copyWith(fontWeight: FontWeight.w600),
+      ),
+      const SizedBox(height: 8),
+      const Text('Create and manage your meal routines.'),
+      SizedBox(height: workoutLayout ? 16 : 18),
+      FilledButton.icon(
+        key: const ValueKey('create-meal-plan'),
+        onPressed: data.busy
+            ? null
+            : () async {
+                final plan = await _createPlan();
+                if (plan != null && mounted) await _openPlan(plan);
+              },
+        icon: const Icon(Icons.add),
+        label: const Text('Create Plan'),
+      ),
+      if (!workoutLayout) ...feedback,
       const SizedBox(height: 12),
       WorkoutGlassCard(
         key: const ValueKey('recommended-meal-plan'),
@@ -955,29 +1339,60 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
           ),
         ),
       ),
+      if (workoutLayout) ...feedback,
       for (final plan in data.plans)
         Padding(
-          padding: const EdgeInsets.only(top: 14),
+          padding: EdgeInsets.only(top: workoutLayout ? 12 : 14),
           child: WorkoutGlassCard(
             selectionOutline: wide && selected?.id == plan.id,
             padding: const EdgeInsets.all(8),
             child: ListTile(
-              contentPadding: EdgeInsets.zero,
+              contentPadding: workoutLayout ? null : EdgeInsets.zero,
+              selectedColor: workoutLayout
+                  ? Theme.of(context).colorScheme.onSurface
+                  : null,
               leading: Icon(
                 Icons.calendar_month_outlined,
-                color: Theme.of(context).colorScheme.primary,
+                color: workoutLayout
+                    ? DigiGymActionColors.of(context)
+                    : Theme.of(context).colorScheme.primary,
               ),
               key: ValueKey('meal-plan-select-${plan.id}'),
               selected: wide && selected?.id == plan.id,
               title: Text(
                 plan.name,
-                style: const TextStyle(fontWeight: FontWeight.w600),
+                style: workoutLayout
+                    ? TextStyle(
+                        fontWeight: FontWeight.w600,
+                        color: selected?.id == plan.id
+                            ? DigiGymActionColors.of(context)
+                            : Theme.of(context).colorScheme.onSurface,
+                      )
+                    : const TextStyle(fontWeight: FontWeight.w600),
               ),
               subtitle: Text(
                 data.activeMealPlanId == plan.id ? 'Active Plan' : '7-day plan',
+                style: workoutLayout
+                    ? TextStyle(
+                        color: data.activeMealPlanId == plan.id
+                            ? DigiGymActionColors.of(context)
+                            : Theme.of(context).colorScheme.onSurfaceVariant,
+                        fontWeight: data.activeMealPlanId == plan.id
+                            ? FontWeight.w600
+                            : null,
+                      )
+                    : null,
               ),
               onTap: () => _openPlan(plan),
               trailing: PopupMenuButton<String>(
+                icon: workoutLayout
+                    ? Icon(
+                        Icons.more_horiz,
+                        color: Theme.of(context).brightness == Brightness.dark
+                            ? Colors.white
+                            : Colors.black,
+                      )
+                    : null,
                 enabled: !data.busy,
                 onSelected: (value) => _planAction(plan, value),
                 itemBuilder: (_) => [
@@ -1006,7 +1421,7 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
       ),
       children: children,
     );
-    return LayoutBuilder(
+    final plans = LayoutBuilder(
       builder: (context, constraints) {
         _plansEmbedded =
             wide &&
@@ -1045,6 +1460,16 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
         );
       },
     );
+    // Workout's stationary tab header ends with this 12-point gap. Keep it
+    // local to My Plans so Food Diary and Recommended retain their geometry.
+    return workoutLayout
+        ? Column(
+            children: [
+              const SizedBox(height: 12),
+              Expanded(child: plans),
+            ],
+          )
+        : plans;
   }
 
   @override
@@ -1116,6 +1541,50 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
     _search.dispose();
     _tabs.dispose();
     super.dispose();
+  }
+}
+
+class _NoMealsPlanned extends StatelessWidget {
+  const _NoMealsPlanned();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final neutral = theme.brightness == Brightness.light
+        ? const Color(0xFF5C6873)
+        : const Color(0xFF9CA8B3);
+    return Center(
+      key: const ValueKey('no-meals-planned'),
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.event_note_outlined, size: 36, color: neutral),
+            const SizedBox(height: 16),
+            Text(
+              'No Meals Planned',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.titleLarge?.copyWith(
+                fontFamily: DigiGymDashboardTheme.textFont,
+                fontWeight: FontWeight.w600,
+                color: neutral,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              "You don't have any meals scheduled for this day.",
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontFamily: DigiGymDashboardTheme.textFont,
+                fontWeight: FontWeight.w400,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 

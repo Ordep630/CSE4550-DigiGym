@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/meal.dart';
 import '../theme/digigym_dashboard_theme.dart';
 import '../theme/home_activity_colors.dart';
+import '../theme/meals_theme.dart';
 import '../utils/calorie_format.dart';
 import 'dashboard_card_action.dart';
 import 'dashboard_glass_card.dart';
@@ -36,6 +37,7 @@ class MealRecommendationCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final workoutTypography = MealsTheme.usesWorkoutCardTypography(context);
     final green = DigiGymSurfaces.of(context).accent;
     final neutralIcon = theme.colorScheme.onSurfaceVariant;
     return DashboardCardAction(
@@ -89,7 +91,12 @@ class MealRecommendationCard extends StatelessWidget {
                             Text(
                               meal.name,
                               style: theme.textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w800,
+                                fontFamily: workoutTypography
+                                    ? DigiGymDashboardTheme.textFont
+                                    : null,
+                                fontWeight: workoutTypography
+                                    ? FontWeight.w600
+                                    : FontWeight.w800,
                                 height: 1.2,
                               ),
                             ),
@@ -120,7 +127,11 @@ class MealRecommendationCard extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 15),
-                  MealNutritionSummary(meal: meal, chips: true),
+                  MealNutritionSummary(
+                    meal: meal,
+                    chips: true,
+                    workoutTypography: workoutTypography,
+                  ),
                   const SizedBox(height: 11),
                   Text(
                     meal.serving,
