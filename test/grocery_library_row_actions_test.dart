@@ -50,7 +50,7 @@ Future<GroceryListController> fixture(
   final document = savedDocument(
     account,
     personal: [apples.toJson(), bananas.toJson(), tea.toJson()],
-  )..['catalogLibraryVersion'] = 1;
+  )..['catalogLibraryVersion'] = 2;
   if (generated) {
     final row = GroceryItem(
       id: 'generated-apples',
@@ -193,7 +193,7 @@ void main() {
             jsonDecode(raw!)['personalLibrary'],
           );
           expect(persisted['savedLists'], jsonDecode(raw)['savedLists']);
-          expect(persisted['catalogLibraryVersion'], 1);
+          expect(persisted['catalogLibraryVersion'], 2);
           if (!wide) await section(t, false, 'list');
           expect(find.text('0 / 1'), findsOneWidget);
           expect(c.purchasedCount, 0);

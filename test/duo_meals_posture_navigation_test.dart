@@ -6,6 +6,7 @@ import 'package:digigym/screens/nutrition_workspace.dart';
 import 'package:digigym/screens/quick_food_log_dialog.dart';
 import 'package:digigym/services/nutrition_controller.dart';
 import 'package:digigym/widgets/daily_calorie_progress_card.dart';
+import 'package:digigym/widgets/dashboard_glass_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -68,7 +69,8 @@ void main() {
         ModalRoute.of(t.element(find.text('Daily Meal Plan')))!,
         () => mount(t, f, native.rightRegions),
       );
-      expect(find.text('Daily Meal Plan'), findsNothing);
+      expect(find.widgetWithText(AppBar, 'Daily Meal Plan'), findsNothing);
+      expect(key('daily-meal-plan-heading'), findsOneWidget);
       expect(key('duo-nutrition-diary'), findsOneWidget);
       expect(data.section, 0);
       expect(data.date, nutritionLocalDate(day));
@@ -119,7 +121,7 @@ void main() {
   );
 
   testWidgets(
-    'selected searched recipe unfolds inline and keeps its search through repeated poses',
+    'Recommended preserves selection, compact headings, safe scrolling and full-width actions across Duo postures',
     (t) async {
       final f = integration.IntegrationFixture();
       final data = await meals(t, f);
@@ -128,11 +130,119 @@ void main() {
           .recommendations;
       final selected = recipes.last;
       final active = data.activeMealPlanId;
+      Finder listingScroll() => find
+          .descendant(
+            of: find.byKey(
+              PageStorageKey('nutrition-discover-${data.accountId}'),
+            ),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      Finder detailScroll() => find
+          .descendant(
+            of: find.byType(MealDetailsContent),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      Future<void> verifyActions() async {
+        final grocery = key('recipe-add-groceries');
+        if (grocery.evaluate().isEmpty) {
+          await t.scrollUntilVisible(grocery, 100, scrollable: detailScroll());
+        }
+        // Reveal only within this pane. The global ensureVisible helper can
+        // also move the ancestor horizontal TabBarView to another Meals tab.
+        await t
+            .state<ScrollableState>(detailScroll())
+            .position
+            .ensureVisible(t.renderObject(grocery));
+        await t.pumpAndSettle();
+        final nutrition = t.getRect(
+          find
+              .descendant(
+                of: find.byType(MealDetailsContent),
+                matching: find.byType(DashboardGlassCard),
+              )
+              .first,
+        );
+        final log = t.getRect(key('log-recommended-meal'));
+        final plan = t.getRect(key('plan-recommended-meal'));
+        final ingredients = t.getRect(grocery);
+        expect(log.width, closeTo(plan.width, .01));
+        expect(log.height, closeTo(plan.height, .01));
+        expect(log.top, closeTo(plan.top, .01));
+        expect(log.left, closeTo(nutrition.left, .01));
+        expect(plan.right, closeTo(nutrition.right, .01));
+        expect(ingredients.left, closeTo(nutrition.left, .01));
+        expect(ingredients.right, closeTo(nutrition.right, .01));
+        expect(ingredients.top, greaterThan(log.bottom));
+        expect(
+          find.descendant(
+            of: key('log-recommended-meal'),
+            matching: find.byIcon(Icons.edit_note_rounded),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          t.widget<FilledButton>(key('log-recommended-meal')).onPressed,
+          isNotNull,
+        );
+        expect(
+          t.widget<OutlinedButton>(key('plan-recommended-meal')).onPressed,
+          isNotNull,
+        );
+        expect(t.widget<OutlinedButton>(grocery).onPressed, isNotNull);
+        expect(find.text('Add to Shopping List'), findsOneWidget);
+        expect(find.text('Add Ingredients to Groceries'), findsNothing);
+      }
+
+      Future<void> verifyDetailEnd() async {
+        final scroll = detailScroll();
+        final position = t.state<ScrollableState>(scroll).position;
+        position.jumpTo(position.maxScrollExtent);
+        await t.pumpAndSettle();
+        final viewport = t.getRect(scroll);
+        expect(
+          viewport.bottom,
+          closeTo(t.view.physicalSize.height / t.view.devicePixelRatio, .01),
+        );
+        expect(
+          t
+              .getRect(
+                find.text('Ingredient quantities are based on one serving.'),
+              )
+              .bottom,
+          lessThanOrEqualTo(viewport.bottom - 34),
+        );
+      }
+
+      final foldedHeadingCenter = t.getCenter(key('diary-date')).dy;
       await tap(t, find.widgetWithText(Tab, 'Recommended'));
-      await t.enterText(key('discover-food-search'), selected.name);
+      expect(key('discover-food-search'), findsNothing);
+      expect(
+        t.getCenter(key('recommended-meals-heading')).dy,
+        closeTo(foldedHeadingCenter, .01),
+      );
+      expect(
+        t.getTopLeft(key('meal-${recipes.first.id}')).dy -
+            t.getBottomLeft(key('recommended-meals-subtitle')).dy,
+        closeTo(12, .01),
+      );
+      await t.scrollUntilVisible(
+        key('meal-${selected.id}'),
+        150,
+        scrollable: listingScroll(),
+      );
+      final foldedList = t.state<ScrollableState>(listingScroll()).position;
+      foldedList.jumpTo(foldedList.maxScrollExtent);
       await t.pumpAndSettle();
+      expect(
+        t.getRect(key('meal-${selected.id}')).bottom,
+        lessThanOrEqualTo(t.getRect(listingScroll()).bottom - 34),
+      );
       await tap(t, key('meal-${selected.id}'));
       expect(find.byType(MealDetailsScreen), findsOneWidget);
+      await verifyActions();
+      await verifyDetailEnd();
       await unfoldWithoutBackAnimation(
         t,
         ModalRoute.of(t.element(find.byType(MealDetailsScreen)))!,
@@ -144,25 +254,11 @@ void main() {
         t.widget<MealDetailsContent>(find.byType(MealDetailsContent)).meal.id,
         selected.id,
       );
-      expect(
-        t.widget<TextField>(key('discover-food-search')).controller!.text,
-        selected.name,
-      );
+      expect(key('discover-food-search'), findsNothing);
       expect(data.section, 1);
       expect(
         t.getRect(key('meal-${selected.id}')).right,
         lessThan(t.getRect(find.byType(MealDetailsContent)).left),
-      );
-      await t.enterText(key('discover-food-search'), '');
-      await t.pumpAndSettle();
-      await tap(t, key('meal-${recipes.first.id}'));
-      expect(
-        t.widget<MealDetailsContent>(find.byType(MealDetailsContent)).meal.id,
-        recipes.first.id,
-      );
-      expect(
-        Navigator.of(t.element(find.byType(NutritionWorkspace))).canPop(),
-        isFalse,
       );
       t
           .state<ScrollableState>(
@@ -178,9 +274,108 @@ void main() {
           .position
           .jumpTo(0);
       await t.pumpAndSettle();
-      await t.enterText(key('discover-food-search'), selected.name);
+
+      await tap(t, find.widgetWithText(Tab, 'Food Diary'));
+      final diaryTitle = key('daily-meal-plan-heading');
+      final headingCenter = t.getCenter(diaryTitle).dy;
+      final headingBand = t.getRect(
+        find
+            .ancestor(
+              of: diaryTitle,
+              matching: find.byWidgetPredicate(
+                (widget) =>
+                    widget is ConstrainedBox &&
+                    widget.constraints.minHeight == kMinInteractiveDimension,
+              ),
+            )
+            .first,
+      );
+      await tap(t, find.widgetWithText(Tab, 'Recommended'));
+      expect(
+        t.getCenter(key('recommended-meals-heading')).dy,
+        closeTo(headingCenter, .01),
+      );
+      expect(
+        t.getTopLeft(key('meal-${recipes.first.id}')).dy -
+            t.getBottomLeft(key('recommended-meals-subtitle')).dy,
+        closeTo(12, .01),
+      );
+      expect(
+        t
+            .getCenter(
+              find.descendant(
+                of: find.byType(MealDetailsContent),
+                matching: find.text(selected.name),
+              ),
+            )
+            .dy,
+        closeTo(headingCenter, .01),
+      );
+      expect(find.text(selected.description), findsOneWidget);
+      final detailTitle = find.descendant(
+        of: find.byType(MealDetailsContent),
+        matching: find.text(selected.name),
+      );
+      expect(t.widget<Text>(detailTitle).style!.fontWeight, FontWeight.w600);
+      expect(
+        t.widget<Text>(detailTitle).style!.fontSize,
+        t.widget<Text>(key('recommended-meals-heading')).style!.fontSize,
+      );
+      expect(
+        t.getTopLeft(find.text(selected.description)).dy -
+            t.getBottomLeft(detailTitle).dy,
+        closeTo(12, .01),
+      );
+      expect(key('log-recommended-meal'), findsOneWidget);
+      expect(key('plan-recommended-meal'), findsOneWidget);
+      expect(find.text('Ingredients'), findsOneWidget);
+      await verifyActions();
+      final leftBefore = t
+          .state<ScrollableState>(listingScroll())
+          .position
+          .pixels;
+      await verifyDetailEnd();
+      expect(
+        t.state<ScrollableState>(listingScroll()).position.pixels,
+        leftBefore,
+      );
+      final rightBefore = t
+          .state<ScrollableState>(detailScroll())
+          .position
+          .pixels;
+      final left = t.state<ScrollableState>(listingScroll()).position;
+      left.jumpTo(left.maxScrollExtent);
       await t.pumpAndSettle();
+      expect(
+        t.state<ScrollableState>(detailScroll()).position.pixels,
+        rightBefore,
+      );
+      expect(
+        t.getRect(key('meal-${selected.id}')).bottom,
+        lessThanOrEqualTo(t.getRect(listingScroll()).bottom - 34),
+      );
+      left.jumpTo(0);
+      await t.pumpAndSettle();
+
+      await tap(t, find.widgetWithText(Tab, 'My Plans'));
+      final planHeading = t.getRect(find.text('My Meal Plans'));
+      expect(planHeading.top, greaterThanOrEqualTo(headingBand.top));
+      expect(planHeading.bottom, lessThanOrEqualTo(headingBand.bottom));
+      expect(key('create-meal-plan').hitTestable(), findsOneWidget);
+      expect(key('duo-meal-plan-container'), findsOneWidget);
+
+      await tap(t, find.widgetWithText(Tab, 'Recommended'));
+      await tap(t, key('meal-${recipes.first.id}'));
+      expect(
+        t.widget<MealDetailsContent>(find.byType(MealDetailsContent)).meal.id,
+        recipes.first.id,
+      );
+      expect(
+        Navigator.of(t.element(find.byType(NutritionWorkspace))).canPop(),
+        isFalse,
+      );
       await mount(t, f, native.outerPortraitRegions);
+      expect(key('discover-food-search'), findsNothing);
       await tap(t, key('meal-${selected.id}'));
       await unfoldWithoutBackAnimation(
         t,
@@ -361,7 +556,8 @@ void main() {
           ModalRoute.of(t.element(find.byType(FoodEntryEditor)))!,
         );
         expect(find.byType(FoodEntryEditor), findsNothing);
-        expect(find.text('Daily Meal Plan'), findsNothing);
+        expect(find.widgetWithText(AppBar, 'Daily Meal Plan'), findsNothing);
+        expect(key('daily-meal-plan-heading'), findsOneWidget);
         expect(
           Navigator.of(t.element(find.byType(NutritionWorkspace))).canPop(),
           isFalse,

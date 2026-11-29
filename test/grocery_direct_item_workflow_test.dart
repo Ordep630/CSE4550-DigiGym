@@ -150,7 +150,7 @@ void main() {
           expect(find.text('Add Custom Item'), findsNothing);
           expect(c.items.single.purchased, isTrue);
           expect(c.savedLists.single.toJson(), saved.toJson());
-          expect(c.personalLibrary, hasLength(91));
+          expect(c.personalLibrary, hasLength(102));
           // The real keyboard closes with the form. Clear the fixed test
           // inset before exercising the library behind the dismissed dialog.
           await prior.host(
@@ -181,7 +181,7 @@ void main() {
           await c.flush();
           expect(
             jsonDecode(store.values[c.storageKey]!)['catalogLibraryVersion'],
-            1,
+            2,
           );
           expect(c.savedLists.single.toJson(), saved.toJson());
           expect(t.takeException(), isNull);

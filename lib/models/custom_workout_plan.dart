@@ -33,6 +33,9 @@ class CustomWorkoutExercise {
     'reps': exercise.repetitions,
     'seconds': exercise.secondsPerSet,
     'eachSide': exercise.eachSide,
+    if (exercise.restSeconds != 60) 'restSeconds': exercise.restSeconds,
+    if (exercise.sets != _canonicalPrescription(exercise))
+      'prescription': exercise.sets,
   };
   static CustomWorkoutExercise fromJson(Object? raw) {
     if (raw is! Map<String, dynamic>) {
@@ -55,16 +58,44 @@ class CustomWorkoutExercise {
         : raw['eachSide'] == true
         ? ' each side'
         : '';
+    final rest = raw['restSeconds'] == null
+        ? 60
+        : localPlanInt(raw['restSeconds'], 0, 3600);
+    final prescription = raw['prescription'] == null
+        ? '$sets x ${seconds ?? reps}$suffix'
+        : localPlanText(raw['prescription'], 120);
+    final Exercise exercise;
+    try {
+      exercise = Exercise(
+        name: name,
+        description: description,
+        sets: prescription,
+        restSeconds: rest,
+      );
+    } on ArgumentError {
+      throw const FormatException('Invalid exercise timing');
+    }
+    if (exercise.setCount != sets ||
+        exercise.secondsPerSet != seconds ||
+        exercise.repetitions != reps ||
+        exercise.eachSide != raw['eachSide']) {
+      throw const FormatException('Inconsistent exercise timing');
+    }
     return CustomWorkoutExercise(
       id: id,
       catalogId: catalogId,
-      exercise: Exercise(
-        name: name,
-        description: description,
-        sets: '$sets x ${seconds ?? reps}$suffix',
-      ),
+      exercise: exercise,
     );
   }
+}
+
+String _canonicalPrescription(Exercise exercise) {
+  final suffix = exercise.secondsPerSet != null
+      ? ' seconds'
+      : exercise.eachSide
+      ? ' each side'
+      : '';
+  return '${exercise.setCount} x ${exercise.secondsPerSet ?? exercise.repetitions}$suffix';
 }
 
 class CustomWorkoutDay {

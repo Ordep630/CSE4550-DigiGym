@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:digigym_backend_client/digigym_backend_client.dart';
 
 import '../services/workout_scheduling.dart';
@@ -58,6 +59,7 @@ class DailyOverviewData {
     WorkoutChecklistProgress? checklist,
     AssignedWorkoutDay? assignment,
     bool preferLocalSetProgress = false,
+    bool allowRecoveryCompletion = false,
   }) {
     final status = accountId == null
         ? OverviewHistoryStatus.unavailable
@@ -158,6 +160,26 @@ class DailyOverviewData {
         workout = todayRows.isEmpty
             ? OverviewWorkoutStatus.none
             : OverviewWorkoutStatus.noQualifyingActivity;
+      }
+      final recovery = reliableAssignment ? assignment.plan : null;
+      if (allowRecoveryCompletion &&
+          recovery?.isRecovery == true &&
+          recovery!.customPlanId == null &&
+          todayRows.any((row) {
+            if (!isLegacyLog(row) || row.workoutName != recovery.title) {
+              return false;
+            }
+            final details = WorkoutRecordDetails.decode(row.details);
+            return details.sessionId != null &&
+                details.plannedSeconds == recovery.estimatedSeconds &&
+                listEquals(
+                  details.exercises,
+                  WorkoutRecordDetails.snapshot(recovery),
+                );
+          })) {
+        workout = OverviewWorkoutStatus.completed;
+        workoutDay = OverviewWorkoutDay.recovery;
+        confirmedLegacyLog = true;
       }
     }
     // Never add local marks to a saved percentage or to a different plan.

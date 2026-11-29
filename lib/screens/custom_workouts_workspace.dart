@@ -17,6 +17,7 @@ import '../widgets/duo_layout.dart';
 import '../widgets/workout_glass_card.dart';
 import '../widgets/workout_app_bar.dart';
 import '../widgets/digigym_dialog.dart';
+import '../widgets/duo_custom_workout_exercise_dialog.dart';
 import '../widgets/digigym_atmospheric_background.dart';
 import '../theme/digigym_dashboard_theme.dart';
 import '../theme/digigym_workout_theme.dart';
@@ -1160,6 +1161,19 @@ class CustomWorkoutPlanEditorState extends State<CustomWorkoutPlanEditor> {
   bool _saved = false;
   bool _saving = false;
   String? _error;
+  Set<String>? _expandedRows;
+  Set<String> get _expandedExerciseIds => _expandedRows ??= <String>{};
+  bool get _duoExerciseUI =>
+      Theme.of(context).platform == TargetPlatform.iOS &&
+      switch ((
+        DuoLayout.poseOf(context),
+        DuoLayout.regionsOf(context)?.display,
+      )) {
+        (DuoPose.closedPortrait, DuoDisplay.outer) ||
+        (DuoPose.expandedLandscape, DuoDisplay.inner) => true,
+        _ => false,
+      };
+
   int _openDialogs = 0;
   bool get hasOpenDialog => _openDialogs > 0;
 
@@ -1272,92 +1286,111 @@ class CustomWorkoutPlanEditorState extends State<CustomWorkoutPlanEditor> {
       text: '${exercise.secondsPerSet ?? exercise.repetitions}',
     );
     final form = GlobalKey<FormState>();
+    final duo = _duoExerciseUI;
     final result = await _showEditorDialog<CustomWorkoutExercise>(
-      builder: (context) => StatefulBuilder(
-        builder: (context, update) => DigiGymDialog(
-          title: existing == null ? 'Add exercise' : 'Edit exercise',
-          content: Form(
-            key: form,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DropdownButtonFormField<String>(
-                  key: const ValueKey('custom-exercise-choice'),
-                  initialValue: catalogId,
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Exercise'),
-                  items: [
-                    for (final e in choices.entries)
-                      DropdownMenuItem(value: e.key, child: Text(e.value.name)),
-                  ],
-                  onChanged: (id) => update(() {
-                    catalogId = id!;
-                    exercise = choices[id]!;
-                    sets.text = '${exercise.setCount}';
-                    amount.text =
-                        '${exercise.secondsPerSet ?? exercise.repetitions}';
-                  }),
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  key: const ValueKey('custom-exercise-sets'),
-                  controller: sets,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Sets'),
-                  validator: (v) => _positive(v, 20),
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  key: const ValueKey('custom-exercise-amount'),
-                  controller: amount,
-                  keyboardType: TextInputType.number,
-                  decoration: InputDecoration(
-                    labelText: exercise.secondsPerSet != null
-                        ? 'Seconds per set'
-                        : exercise.eachSide
-                        ? 'Repetitions per side'
-                        : 'Repetitions',
+      builder: (context) => duo
+          ? DuoCustomWorkoutExerciseDialog(
+              choices: choices,
+              initialExercise: exercise,
+              initialCatalogId: catalogId,
+              existingId: existing?.id,
+              sets: sets,
+              amount: amount,
+              form: form,
+              positive: _positive,
+            )
+          : StatefulBuilder(
+              builder: (context, update) => DigiGymDialog(
+                title: existing == null ? 'Add exercise' : 'Edit exercise',
+                content: Form(
+                  key: form,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      DropdownButtonFormField<String>(
+                        key: const ValueKey('custom-exercise-choice'),
+                        initialValue: catalogId,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Exercise',
+                        ),
+                        items: [
+                          for (final e in choices.entries)
+                            DropdownMenuItem(
+                              value: e.key,
+                              child: Text(e.value.name),
+                            ),
+                        ],
+                        onChanged: (id) => update(() {
+                          catalogId = id!;
+                          exercise = choices[id]!;
+                          sets.text = '${exercise.setCount}';
+                          amount.text =
+                              '${exercise.secondsPerSet ?? exercise.repetitions}';
+                        }),
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        key: const ValueKey('custom-exercise-sets'),
+                        controller: sets,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(labelText: 'Sets'),
+                        validator: (v) => _positive(v, 20),
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        key: const ValueKey('custom-exercise-amount'),
+                        controller: amount,
+                        keyboardType: TextInputType.number,
+                        decoration: InputDecoration(
+                          labelText: exercise.secondsPerSet != null
+                              ? 'Seconds per set'
+                              : exercise.eachSide
+                              ? 'Repetitions per side'
+                              : 'Repetitions',
+                        ),
+                        validator: (v) => _positive(
+                          v,
+                          exercise.secondsPerSet != null ? 3600 : 500,
+                        ),
+                      ),
+                    ],
                   ),
-                  validator: (v) =>
-                      _positive(v, exercise.secondsPerSet != null ? 3600 : 500),
                 ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              key: const ValueKey('confirm-custom-exercise'),
-              onPressed: () {
-                if (!form.currentState!.validate()) return;
-                final suffix = exercise.secondsPerSet != null
-                    ? ' seconds'
-                    : exercise.eachSide
-                    ? ' each side'
-                    : '';
-                Navigator.pop(
-                  context,
-                  CustomWorkoutExercise(
-                    id: existing?.id ?? const Uuid().v4(),
-                    catalogId: catalogId,
-                    exercise: Exercise(
-                      name: exercise.name,
-                      description: exercise.description,
-                      sets:
-                          '${int.parse(sets.text)} x ${int.parse(amount.text)}$suffix',
-                      restSeconds: exercise.restSeconds,
-                    ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Cancel'),
                   ),
-                );
-              },
-              child: const Text('Done'),
+                  FilledButton(
+                    key: const ValueKey('confirm-custom-exercise'),
+                    onPressed: () {
+                      if (!form.currentState!.validate()) return;
+                      final suffix = exercise.secondsPerSet != null
+                          ? ' seconds'
+                          : exercise.eachSide
+                          ? ' each side'
+                          : '';
+                      Navigator.pop(
+                        context,
+                        CustomWorkoutExercise(
+                          id: existing?.id ?? const Uuid().v4(),
+                          catalogId: catalogId,
+                          exercise: Exercise(
+                            name: exercise.name,
+                            description: exercise.description,
+                            sets:
+                                '${int.parse(sets.text)} x ${int.parse(amount.text)}$suffix',
+                            restSeconds: exercise.restSeconds,
+                          ),
+                        ),
+                      );
+                    },
+                    child: const Text('Done'),
+                  ),
+                ],
+              ),
             ),
-          ],
-        ),
-      ),
     );
     // Dialog transition finishes before disposing its text controllers.
     await Future<void>.delayed(const Duration(milliseconds: 300));
@@ -1388,6 +1421,87 @@ class CustomWorkoutPlanEditorState extends State<CustomWorkoutPlanEditor> {
   void dispose() {
     _name.dispose();
     super.dispose();
+  }
+
+  Widget _duoDraftExercise(BuildContext context, CustomWorkoutExercise row) {
+    final theme = Theme.of(context);
+    final expanded = _expandedExerciseIds.contains(row.id);
+    final green = DigiGymActionColors.of(context);
+    return WorkoutGlassCard(
+      key: ValueKey('custom-exercise-row-${row.id}'),
+      margin: const EdgeInsets.only(bottom: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: InkWell(
+                  onTap: _saving ? null : () => _exercise(row),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    child: Text(
+                      row.exercise.name,
+                      key: ValueKey('custom-exercise-title-${row.id}'),
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontFamily: DigiGymDashboardTheme.textFont,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              IconButton(
+                key: ValueKey('custom-exercise-expand-${row.id}'),
+                tooltip:
+                    '${expanded ? 'Collapse' : 'Expand'} ${row.exercise.name}',
+                onPressed: () => setState(
+                  () => expanded
+                      ? _expandedExerciseIds.remove(row.id)
+                      : _expandedExerciseIds.add(row.id),
+                ),
+                icon: Icon(
+                  expanded ? Icons.expand_less : Icons.expand_more,
+                  color: expanded ? green : theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              IconButton(
+                tooltip: 'Remove ${row.exercise.name}',
+                color: green,
+                onPressed: _saving
+                    ? null
+                    : () => setState(() {
+                        final rows = _days[_day].exercises
+                            .where((e) => e.id != row.id)
+                            .toList();
+                        _days[_day] = CustomWorkoutDay(
+                          rest: rows.isEmpty,
+                          exercises: rows,
+                        );
+                        _expandedExerciseIds.remove(row.id);
+                        _dirty = true;
+                      }),
+                icon: const Icon(Icons.close),
+              ),
+            ],
+          ),
+          WorkoutMetricChips(exercise: row.exercise),
+          if (expanded)
+            Padding(
+              key: ValueKey('custom-exercise-instructions-${row.id}'),
+              padding: const EdgeInsets.only(top: 12, bottom: 4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('How to perform', style: theme.textTheme.labelLarge),
+                  const SizedBox(height: 8),
+                  Text(row.exercise.description),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
   }
 
   Widget _formBody(BuildContext context, {Widget? heading}) => Form(
@@ -1482,36 +1596,39 @@ class CustomWorkoutPlanEditorState extends State<CustomWorkoutPlanEditor> {
             },
     ),
     for (final row in _days[_day].exercises)
-      WorkoutGlassCard(
-        margin: const EdgeInsets.only(bottom: 10),
-        child: ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(row.exercise.name),
-          subtitle: WorkoutMetricChips(exercise: row.exercise),
-          onTap: _saving ? null : () => _exercise(row),
-          trailing: IconButton(
-            tooltip: 'Remove ${row.exercise.name}',
-            color:
-                Theme.of(context).platform == TargetPlatform.iOS &&
-                    DuoLayout.poseOf(context) != null
-                ? DigiGymActionColors.of(context)
-                : null,
-            onPressed: _saving
-                ? null
-                : () => setState(() {
-                    final rows = _days[_day].exercises
-                        .where((e) => e.id != row.id)
-                        .toList();
-                    _days[_day] = CustomWorkoutDay(
-                      rest: rows.isEmpty,
-                      exercises: rows,
-                    );
-                    _dirty = true;
-                  }),
-            icon: const Icon(Icons.close),
+      if (_duoExerciseUI)
+        _duoDraftExercise(context, row)
+      else
+        WorkoutGlassCard(
+          margin: const EdgeInsets.only(bottom: 10),
+          child: ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(row.exercise.name),
+            subtitle: WorkoutMetricChips(exercise: row.exercise),
+            onTap: _saving ? null : () => _exercise(row),
+            trailing: IconButton(
+              tooltip: 'Remove ${row.exercise.name}',
+              color:
+                  Theme.of(context).platform == TargetPlatform.iOS &&
+                      DuoLayout.poseOf(context) != null
+                  ? DigiGymActionColors.of(context)
+                  : null,
+              onPressed: _saving
+                  ? null
+                  : () => setState(() {
+                      final rows = _days[_day].exercises
+                          .where((e) => e.id != row.id)
+                          .toList();
+                      _days[_day] = CustomWorkoutDay(
+                        rest: rows.isEmpty,
+                        exercises: rows,
+                      );
+                      _dirty = true;
+                    }),
+              icon: const Icon(Icons.close),
+            ),
           ),
         ),
-      ),
     OutlinedButton.icon(
       key: const ValueKey('add-custom-exercise'),
       onPressed: _saving ? null : () => _exercise(),

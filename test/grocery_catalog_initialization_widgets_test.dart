@@ -38,22 +38,29 @@ void main() {
           dark: wide,
         );
         await section(t, wide, 'library');
-        expect(c.personalLibrary, hasLength(91));
+        Future<void> tapVisible(Finder target) async {
+          // These controls are visible: do not scroll the ancestor TabBarView.
+          expect(target.hitTestable(), findsOneWidget);
+          await t.tap(target);
+          await t.pumpAndSettle();
+        }
+
+        expect(c.personalLibrary, hasLength(102));
         expect(c.items, isEmpty);
         expect(c.savedLists, isEmpty);
         expect(k('grocery-generate'), findsNothing);
         if (wide) {
-          await prior.tap(t, k('personal-sidebar-produce'));
+          await tapVisible(k('personal-sidebar-produce'));
         } else {
-          await prior.tap(t, k('personal-category-menu'));
-          await prior.tap(t, k('personal-category-produce'));
+          await tapVisible(k('personal-category-menu'));
+          await tapVisible(k('personal-category-produce'));
         }
         final banana = c.personalLibrary.singleWhere(
           (i) => i.catalogId == groceryCatalog.first.id,
         );
         expect(k('personal-row-${banana.id}'), findsOneWidget);
         expect(k('personal-row-${custom.id}'), findsNothing);
-        await prior.tap(t, k('personal-shopping-${banana.id}'));
+        await tapVisible(k('personal-shopping-${banana.id}'));
         expect(
           c.items.single.amount!.toJson(),
           banana.preferredAmount.toJson(),
@@ -63,11 +70,11 @@ void main() {
           k('personal-shopping-${banana.id}'),
         );
         expect((membership.icon as Icon).icon, Icons.check_circle);
-        await prior.tap(t, k('personal-shopping-${banana.id}'));
+        await tapVisible(k('personal-shopping-${banana.id}'));
         expect(find.text('Remove from Shopping List?'), findsOneWidget);
-        await prior.tap(t, find.text('Cancel'));
+        await tapVisible(find.text('Cancel'));
         expect(c.items, hasLength(1));
-        expect(c.personalLibrary, hasLength(91));
+        expect(c.personalLibrary, hasLength(102));
         expect(c.savedLists, isEmpty);
         expect(t.takeException(), isNull);
       },

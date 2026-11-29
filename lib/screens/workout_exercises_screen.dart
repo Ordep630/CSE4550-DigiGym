@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 
 import '../widgets/duo_layout.dart';
+import '../widgets/recommended_workout_today_dialog.dart';
 
 import '../services/workout_checklist_controller.dart';
 
@@ -28,6 +30,9 @@ class WorkoutExercisesScreen extends StatefulWidget {
   final Listenable? assignmentChanges;
   final String? assignmentLabel;
   final Set<int>? expandedExercises;
+  final VoidCallback? onAddToPlan;
+  final VoidCallback? onDoToday;
+  final bool allowRecoveryCompletion;
 
   const WorkoutExercisesScreen({
     super.key,
@@ -41,6 +46,9 @@ class WorkoutExercisesScreen extends StatefulWidget {
     this.assignmentChanges,
     this.assignmentLabel,
     this.expandedExercises,
+    this.onAddToPlan,
+    this.onDoToday,
+    this.allowRecoveryCompletion = false,
   });
 
   @override
@@ -50,16 +58,25 @@ class WorkoutExercisesScreen extends StatefulWidget {
 class _WorkoutExercisesScreenState extends State<WorkoutExercisesScreen> {
   int _step = 0;
   bool get _canRecord => widget.canRecord?.call() ?? true;
+  bool get _recoveryCompletion =>
+      widget.allowRecoveryCompletion &&
+      widget.plan.isRecovery &&
+      widget.plan.customPlanId == null &&
+      !kIsWeb &&
+      Theme.of(context).platform == TargetPlatform.iOS &&
+      DuoLayout.poseOf(context) != null &&
+      DuoLayout.regionsOf(context) != null;
   bool get _canSave =>
       _canRecord &&
       widget.session != null &&
-      !widget.plan.isRecovery &&
+      (!widget.plan.isRecovery || _recoveryCompletion) &&
       widget.plan.exercises.isNotEmpty;
 
   Widget _completionControls() => Padding(
     padding: const EdgeInsets.only(top: 16),
     child: WorkoutCompletionControls(
       plan: widget.plan,
+      allowRecoveryCompletion: _recoveryCompletion,
       session: widget.session!,
       checklist:
           widget.prescriptionChips &&
@@ -120,7 +137,9 @@ class _WorkoutExercisesScreenState extends State<WorkoutExercisesScreen> {
                   if (widget.assignmentLabel != null) ...[
                     WorkoutAssignmentHeading(
                       label: widget.assignmentLabel!,
-                      previewOnly: !_canRecord || plan.isRecovery,
+                      previewOnly:
+                          !_canRecord ||
+                          (plan.isRecovery && !_recoveryCompletion),
                     ),
                     const SizedBox(height: 8),
                   ],
@@ -217,6 +236,17 @@ class _WorkoutExercisesScreenState extends State<WorkoutExercisesScreen> {
                       history: widget.session?.history,
                       expandedExercises: widget.expandedExercises,
                     ),
+                    if (widget.onAddToPlan != null &&
+                        !kIsWeb &&
+                        theme.platform == TargetPlatform.iOS &&
+                        DuoLayout.regionsOf(context) != null &&
+                        DuoLayout.poseOf(context) != null) ...[
+                      const SizedBox(height: 16),
+                      RecommendedWorkoutActions(
+                        onAddToPlan: widget.onAddToPlan!,
+                        onDoToday: widget.onDoToday,
+                      ),
+                    ],
                     if (_canSave) _completionControls(),
                     if (_canRecord &&
                         plan.customPlanId != null &&

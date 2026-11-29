@@ -6,6 +6,7 @@ import 'package:serverpod_auth_idp_flutter/serverpod_auth_idp_flutter.dart'
 import 'package:uuid/uuid.dart';
 
 import '../data/grocery_catalog.dart';
+import '../data/recommended_grocery_defaults.dart';
 import '../models/grocery_amount.dart';
 import '../models/grocery_item.dart';
 import '../models/meal.dart';
@@ -52,7 +53,7 @@ class GroceryListController extends ChangeNotifier {
   final List<GroceryItem> _recent = [];
   final Map<String, GroceryLibraryItem> _personal = {};
   final Map<String, SavedGroceryList> _savedLists = {};
-  static const _currentCatalogVersion = 1;
+  static const _currentCatalogVersion = 2;
   int _catalogVersion = 0;
   bool _catalogPending = false;
   int _nextCustom = 0;
@@ -65,6 +66,11 @@ class GroceryListController extends ChangeNotifier {
   Future<void>? _catalogRefresh;
   Future<void> _writes = Future.value();
   bool get hasGenerated => _contributions.containsKey('active-plan');
+  bool get needsCatalogRefresh =>
+      ready &&
+      error == null &&
+      _catalogVersion > 0 &&
+      _catalogVersion < _currentCatalogVersion;
 
   /// Compare meal requirements with the saved requirements, never with the
   /// user's checkboxes, overrides or intentionally removed suggestions.
@@ -131,8 +137,11 @@ class GroceryListController extends ChangeNotifier {
   String? _catalogIdentity(GroceryItem item) =>
       item.catalogId ?? groceryForIngredient(item.ingredientId)?.id;
 
+  String? _libraryCatalogIdentity(GroceryItem item) =>
+      item.catalogId ?? groceryLibraryForIngredient(item.ingredientId)?.id;
+
   String _libraryKey(GroceryItem item) {
-    final catalog = _catalogIdentity(item);
+    final catalog = _libraryCatalogIdentity(item);
     final identity = catalog != null
         ? 'catalog:$catalog'
         : item.ingredientId != null
@@ -145,8 +154,10 @@ class GroceryListController extends ChangeNotifier {
     if (saved.id == item.libraryId || saved.id == _libraryKey(item)) {
       return true;
     }
-    final catalog = _catalogIdentity(item);
-    if (catalog != null && saved.catalogId == catalog) {
+    final catalog = _libraryCatalogIdentity(item);
+    final savedCatalog =
+        saved.catalogId ?? groceryLibraryForIngredient(saved.ingredientId)?.id;
+    if (catalog != null && savedCatalog == catalog) {
       return true;
     }
     if (item.ingredientId != null && saved.ingredientId == item.ingredientId) {
@@ -166,7 +177,7 @@ class GroceryListController extends ChangeNotifier {
   GroceryLibraryItem _savePersonal(GroceryItem item) {
     final existing = libraryFor(item);
     if (existing != null) return existing;
-    final catalog = _catalogIdentity(item);
+    final catalog = _libraryCatalogIdentity(item);
     final id = _libraryKey(item);
     final original = mergeIngredientQuantities(item.quantities);
     return _personal.putIfAbsent(
@@ -433,16 +444,24 @@ class GroceryListController extends ChangeNotifier {
     if (_catalogVersion >= _currentCatalogVersion) return false;
     // Library-only, additive initialization. Existing matches retain their
     // names, categories and purchase preferences; neither list is changed.
-    for (final entry in groceryCatalog) {
-      _savePersonal(
-        GroceryItem(
-          id: 'catalog:${entry.id}',
-          name: entry.name,
-          category: entry.category,
-          amount: entry.amount,
-          catalogId: entry.id,
-        ),
-      );
+    if (_catalogVersion < 1) {
+      for (final entry in groceryCatalog) {
+        _savePersonal(
+          GroceryItem(
+            id: 'catalog:${entry.id}',
+            name: entry.name,
+            category: entry.category,
+            amount: entry.amount,
+            catalogId: entry.id,
+          ),
+        );
+      }
+    }
+    // Upgrade only the new defaults. Never resurrect deleted version-1 entries.
+    if (_catalogVersion < 2) {
+      for (final item in recommendedGroceryDefaults) {
+        _savePersonal(item);
+      }
     }
     _catalogPending = true;
     return true;
@@ -900,7 +919,7 @@ class GroceryListController extends ChangeNotifier {
 
   GroceryItem _shoppingSuggestion(GroceryItem item) {
     final amount = item.amount;
-    if (amount == null) return item;
+    if (amount == null || item.preciseRecipeAmount) return item;
     final purchase = suggestedGroceryPurchase(item.ingredientId, amount);
     return purchase == null
         ? item

@@ -62,7 +62,7 @@ void main() {
     final preferences = c.personalLibrary.map((i) => i.toJson()).toList();
     await Future.wait([c.refreshCatalogLibrary(), c.refreshCatalogLibrary()]);
     expect(c.error, isNull);
-    expect(c.personalLibrary, hasLength(91));
+    expect(c.personalLibrary, hasLength(102));
     expect(c.recent.map((i) => i.toJson()).toList(), recent);
     for (final old in preferences) {
       expect(
@@ -71,7 +71,7 @@ void main() {
       );
     }
     final after = document(store, c);
-    expect(after['catalogLibraryVersion'], 1);
+    expect(after['catalogLibraryVersion'], 2);
     expect(
       Map<String, dynamic>.from(after)
         ..remove('catalogLibraryVersion')
@@ -94,7 +94,7 @@ void main() {
       );
       addTearDown(c.dispose);
       final raw = jsonEncode(
-        savedDocument('already-done')..['catalogLibraryVersion'] = 1,
+        savedDocument('already-done')..['catalogLibraryVersion'] = 2,
       );
       store.values[c.storageKey] = raw;
       await c.refreshCatalogLibrary();
@@ -122,8 +122,8 @@ void main() {
       store.failWrite = false;
       await c.retrySave();
       expect(c.error, isNull);
-      expect(document(store, c)['catalogLibraryVersion'], 1);
-      expect(c.personalLibrary, hasLength(90));
+      expect(document(store, c)['catalogLibraryVersion'], 2);
+      expect(c.personalLibrary, hasLength(101));
     },
   );
 

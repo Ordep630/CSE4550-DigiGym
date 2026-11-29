@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show kIsWeb, listEquals;
 import 'package:digigym_backend_client/digigym_backend_client.dart'
     show CompletedWorkout;
 
@@ -12,6 +12,8 @@ import '../models/workout_plan.dart';
 import '../services/workout_session_controller.dart';
 import '../services/workout_checklist_controller.dart';
 import 'workout_glass_card.dart';
+import 'duo_layout.dart';
+import '../theme/digigym_dashboard_theme.dart';
 import 'workout_confirmation_dialog.dart';
 import 'workout_session_controls.dart';
 
@@ -23,6 +25,7 @@ class WorkoutCompletionControls extends StatefulWidget {
   final WorkoutChecklistController? checklist;
   final DateTime? date;
   final bool Function() canRecord;
+  final bool allowRecoveryCompletion;
   const WorkoutCompletionControls({
     super.key,
     required this.plan,
@@ -30,6 +33,7 @@ class WorkoutCompletionControls extends StatefulWidget {
     required this.canRecord,
     this.checklist,
     this.date,
+    this.allowRecoveryCompletion = false,
   });
   @override
   State<WorkoutCompletionControls> createState() =>
@@ -41,6 +45,18 @@ class _WorkoutCompletionControlsState extends State<WorkoutCompletionControls> {
   bool _syncing = false;
   bool _confirming = false;
   String? _attempted;
+  String? _recoveryError;
+  bool get _recoveryCompletion =>
+      widget.allowRecoveryCompletion &&
+      widget.plan.isRecovery &&
+      widget.plan.customPlanId == null &&
+      !kIsWeb &&
+      Theme.of(context).platform == TargetPlatform.iOS &&
+      DuoLayout.poseOf(context) != null &&
+      DuoLayout.regionsOf(context) != null;
+  Color get _recoveryColor => Theme.of(context).brightness == Brightness.light
+      ? const Color(0xFF5C6873)
+      : const Color(0xFF9CA8B3);
   DateTime get date => widget.date ?? widget.checklist!.today;
   CompletedWorkout? get receipt =>
       widget.checklist == null ||
@@ -51,6 +67,7 @@ class _WorkoutCompletionControlsState extends State<WorkoutCompletionControls> {
           widget.plan,
           widget.session.history.value,
           date: date,
+          allowRecovery: _recoveryCompletion,
         );
   void _listen(bool add, WorkoutCompletionControls w) {
     for (final source in [w.session, w.session.history, ?w.checklist]) {
@@ -79,6 +96,7 @@ class _WorkoutCompletionControlsState extends State<WorkoutCompletionControls> {
         oldWidget.date != widget.date ||
         oldWidget.checklist != widget.checklist) {
       _attempted = null;
+      _recoveryError = null;
     }
     _queueSync();
   }
@@ -97,7 +115,11 @@ class _WorkoutCompletionControlsState extends State<WorkoutCompletionControls> {
   }
 
   void _queueSync() {
-    if (_queued || widget.checklist == null) return;
+    if (_queued ||
+        widget.checklist == null ||
+        (widget.allowRecoveryCompletion && widget.plan.isRecovery)) {
+      return;
+    }
     _queued = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _queued = false;
@@ -106,6 +128,7 @@ class _WorkoutCompletionControlsState extends State<WorkoutCompletionControls> {
   }
 
   Future<void> _sync({bool force = false}) async {
+    if (_recoveryCompletion) return; // Recovery has a receipt, never set marks.
     final c = widget.checklist;
     final row = receipt;
     if (_syncing ||
@@ -145,15 +168,41 @@ class _WorkoutCompletionControlsState extends State<WorkoutCompletionControls> {
       await _sync(force: true);
       return;
     }
-    setState(() => _confirming = true);
+    setState(() {
+      _confirming = true;
+      _recoveryError = null;
+    });
     try {
-      if (!await confirmWorkoutCompletion(context) ||
-          !mounted ||
-          !widget.canRecord()) {
+      if (_recoveryCompletion) {
+        // Reopening or a delayed initial history load must not submit a second
+        // recovery completion. Failure to verify history leaves the action safe.
+        try {
+          final rows = await widget.session.fetchHistory();
+          if (!mounted || !widget.canRecord()) return;
+          final existing = widget.checklist!.confirmedReceiptFor(
+            widget.plan,
+            rows,
+            date: date,
+            allowRecovery: true,
+          );
+          if (existing != null) return;
+        } catch (_) {
+          if (mounted) {
+            setState(
+              () => _recoveryError = 'Could not verify existing completions. Please retry before completing this workout.',
+            );
+          }
+          return;
+        }
+      } else if (!await confirmWorkoutCompletion(context)) {
         return;
       }
+      if (!mounted || !widget.canRecord()) return;
       if (widget.session.canStart) {
-        await widget.session.markCompleted(widget.plan);
+        await widget.session.markCompleted(
+          widget.plan,
+          allowRecovery: _recoveryCompletion,
+        );
       } else if (_samePending) {
         await widget.session.finish();
       }
@@ -183,8 +232,10 @@ class _WorkoutCompletionControlsState extends State<WorkoutCompletionControls> {
     if (!widget.canRecord()) return const SizedBox.shrink();
     final row = receipt;
     if (row != null) {
-      final applied = c.isConfirmedCompleted(widget.plan, row);
-      final full = c.progressFor(widget.plan).fraction == 1;
+      final applied =
+          _recoveryCompletion || c.isConfirmedCompleted(widget.plan, row);
+      final full =
+          _recoveryCompletion || c.progressFor(widget.plan).fraction == 1;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -192,6 +243,7 @@ class _WorkoutCompletionControlsState extends State<WorkoutCompletionControls> {
             key: const ValueKey('recommended-workout-completed'),
             local: false,
             pending: !applied,
+            color: _recoveryCompletion ? _recoveryColor : null,
           ),
           if (!applied || !full)
             TextButton(
@@ -210,11 +262,31 @@ class _WorkoutCompletionControlsState extends State<WorkoutCompletionControls> {
       );
     }
     if (widget.session.canStart || _samePending) {
-      return _completionButton(
+      final button = _completionButton(
         key: const ValueKey('complete-workout-button'),
+        color: _recoveryCompletion ? _recoveryColor : null,
+        foregroundColor: _recoveryCompletion
+            ? DigiGymSurfaces.of(context).onAccent
+            : null,
+        label: _recoveryCompletion
+            ? 'Mark Workout Complete'
+            : 'Mark Workout as Completed',
         onPressed: c.ready && !c.saving && !widget.session.busy && !_confirming
             ? _complete
             : null,
+      );
+      if (_recoveryError == null) return button;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          button,
+          const SizedBox(height: 8),
+          Text(
+            _recoveryError!,
+            key: const ValueKey('recovery-completion-error'),
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+        ],
       );
     }
     return WorkoutSessionControls(
@@ -429,20 +501,31 @@ class _LocalCompletionState extends State<LocalWorkoutCompletionControls> {
 Widget _completionButton({
   required Key key,
   required VoidCallback? onPressed,
+  Color? color,
+  Color? foregroundColor,
+  String label = 'Mark Workout as Completed',
 }) => FilledButton.icon(
   key: key,
   onPressed: onPressed,
+  style: color == null
+      ? null
+      : FilledButton.styleFrom(
+          backgroundColor: color,
+          foregroundColor: foregroundColor,
+        ),
   icon: const Icon(Icons.flag_outlined),
-  label: const Text('Mark Workout as Completed'),
+  label: Text(label),
 );
 
 class _CompletionStatus extends StatelessWidget {
   final bool local;
   final bool pending;
+  final Color? color;
   const _CompletionStatus({
     super.key,
     required this.local,
     this.pending = false,
+    this.color,
   });
   @override
   Widget build(BuildContext context) => Semantics(
@@ -455,13 +538,13 @@ class _CompletionStatus extends StatelessWidget {
           Icon(
             pending ? Icons.sync : Icons.check_circle_outline,
             size: 22,
-            color: Theme.of(context).colorScheme.primary,
+            color: color ?? Theme.of(context).colorScheme.primary,
           ),
           const SizedBox(width: 8),
           Flexible(
             child: Text(
               pending ? 'Saved · checkmarks pending' : 'Completed',
-              style: const TextStyle(fontWeight: FontWeight.w600),
+              style: TextStyle(fontWeight: FontWeight.w600, color: color),
             ),
           ),
           if (local) ...[

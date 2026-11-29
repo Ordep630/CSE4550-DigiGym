@@ -100,6 +100,9 @@ class WorkoutExerciseList extends StatefulWidget {
 
   /// Optional presentation state shared between a folded route and its pane.
   final Set<int>? expandedExercises;
+
+  /// Optional presentation alongside Expand All; other callers keep the count.
+  final Widget? headerLeading;
   const WorkoutExerciseList({
     super.key,
     required this.plan,
@@ -110,6 +113,7 @@ class WorkoutExerciseList extends StatefulWidget {
     this.concise = false,
     this.canRecord,
     this.expandedExercises,
+    this.headerLeading,
   });
   @override
   State<WorkoutExerciseList> createState() => _WorkoutExerciseListState();
@@ -226,16 +230,19 @@ class _WorkoutExerciseListState extends State<WorkoutExerciseList> {
         Row(
           children: [
             Expanded(
-              child: Text(
-                checklist == null
-                    ? ''
-                    : checklist.loading
-                    ? 'Loading checkmarks…'
-                    : progress!.label,
-                key: const ValueKey('workout-checklist-count'),
-                style: theme.textTheme.bodySmall,
-              ),
+              child:
+                  widget.headerLeading ??
+                  Text(
+                    checklist == null
+                        ? ''
+                        : checklist.loading
+                        ? 'Loading checkmarks…'
+                        : progress!.label,
+                    key: const ValueKey('workout-checklist-count'),
+                    style: theme.textTheme.bodySmall,
+                  ),
             ),
+            if (widget.headerLeading != null) const SizedBox(width: 8),
             if (count > 0)
               TextButton.icon(
                 key: const ValueKey('workout-expand-all'),

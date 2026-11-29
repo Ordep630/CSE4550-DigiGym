@@ -59,7 +59,9 @@ class HomeLiveMetric extends StatelessWidget {
             data?.accountId == user.accountId &&
             data!.configured &&
             !data.assignmentLoading &&
-            (data.usingCustomPlan || data.error == null)) {
+            (data.usingCustomPlan ||
+                data.hasTodayOverride ||
+                data.error == null)) {
           final day = data
               .week(user: user, date: today)
               .firstWhere((d) => d.date == today);

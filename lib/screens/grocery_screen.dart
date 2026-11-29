@@ -78,6 +78,11 @@ class _GroceryScreenState extends State<GroceryScreen> {
       if (!mounted) return;
       final navigator = Navigator.of(context);
       final controller = _controller();
+      // A ready controller may predate a hot-reloaded library-default version.
+      // The existing refresh is additive, account-scoped and a no-op once saved.
+      if (_duo && controller.needsCatalogRefresh) {
+        unawaited(controller.refreshCatalogLibrary());
+      }
       final accountChanged =
           _savedSelectionAccount != null &&
           _savedSelectionAccount != controller.accountKey;

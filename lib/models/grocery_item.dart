@@ -57,6 +57,9 @@ class GroceryItem {
   final List<String> sourceRefs;
   final bool overridden;
   final bool shoppingDefault;
+  // Nullable backing storage keeps objects retained across hot reload legacy-safe.
+  final bool? _preciseRecipeAmount;
+  bool get preciseRecipeAmount => _preciseRecipeAmount == true;
   GroceryItem({
     required this.id,
     required this.name,
@@ -71,9 +74,16 @@ class GroceryItem {
     this.sourceRefs = const [],
     this.overridden = false,
     this.shoppingDefault = false,
-  }) : quantities = List.unmodifiable(quantities);
+    bool preciseRecipeAmount = false,
+    // Public argument name intentionally differs from the nullable backing field.
+    // ignore: prefer_initializing_formals
+  }) : _preciseRecipeAmount = preciseRecipeAmount,
+       quantities = List.unmodifiable(quantities);
 
-  String get quantityLabel => shoppingDefault && !overridden && amount != null
+  String get quantityLabel =>
+      preciseRecipeAmount && !overridden && amount != null
+      ? amount!.label
+      : shoppingDefault && !overridden && amount != null
       ? '${amount!.label} · suggested purchase'
       : sourceRefs.isNotEmpty && !overridden && quantities.isNotEmpty
       ? mergeIngredientQuantities(quantities).map((q) => q.label).join(' · ')
@@ -93,6 +103,7 @@ class GroceryItem {
     sourceRefs: sourceRefs,
     overridden: overridden,
     shoppingDefault: shoppingDefault,
+    preciseRecipeAmount: preciseRecipeAmount,
   );
   GroceryItem copyWith({
     String? name,
@@ -117,6 +128,7 @@ class GroceryItem {
     sourceRefs: sourceRefs ?? this.sourceRefs,
     overridden: overridden ?? this.overridden,
     shoppingDefault: shoppingDefault ?? this.shoppingDefault,
+    preciseRecipeAmount: preciseRecipeAmount,
   );
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -131,6 +143,7 @@ class GroceryItem {
     'sourceRefs': sourceRefs,
     'overridden': overridden,
     'shoppingDefault': shoppingDefault,
+    if (preciseRecipeAmount) 'preciseRecipeAmount': true,
     'quantities': [
       for (final q in quantities) {'amount': q.amount, 'unit': q.unit.name},
     ],
@@ -150,6 +163,7 @@ class GroceryItem {
     sourceRefs: List<String>.from(j['sourceRefs'] as List),
     overridden: j['overridden'] as bool,
     shoppingDefault: j['shoppingDefault'] as bool? ?? false,
+    preciseRecipeAmount: j['preciseRecipeAmount'] as bool? ?? false,
     quantities: [
       for (final q in j['quantities'] as List)
         IngredientQuantity(

@@ -184,7 +184,9 @@ class DashboardPage extends StatelessWidget {
               user.accountId != null &&
               !schedule.assignmentLoading &&
               schedule.configured &&
-              (schedule.usingCustomPlan || schedule.error == null)
+              (schedule.usingCustomPlan ||
+                  schedule.hasTodayOverride ||
+                  schedule.error == null)
           ? schedule
                 .week(user: user, date: today)
                 .firstWhere((day) => day.date == today)
@@ -211,6 +213,11 @@ class DashboardPage extends StatelessWidget {
           assignment: assignment,
           preferLocalSetProgress:
               Theme.of(context).platform == TargetPlatform.iOS,
+          allowRecoveryCompletion:
+              !kIsWeb &&
+              Theme.of(context).platform == TargetPlatform.iOS &&
+              DuoLayout.poseOf(context) != null &&
+              DuoLayout.regionsOf(context) != null,
         ),
         onWorkout: onSelectTab == null ? null : () => onSelectTab!(1),
         onCalories: onSelectTab == null ? null : () => onSelectTab!(2),

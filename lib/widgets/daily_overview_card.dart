@@ -52,7 +52,10 @@ class DailyOverviewCard extends StatelessWidget {
     };
     final workoutLabel = switch (data.workoutDay) {
       OverviewWorkoutDay.rest => 'Time to recover',
-      OverviewWorkoutDay.recovery => 'Light movement & recovery',
+      OverviewWorkoutDay.recovery =>
+        data.workout == OverviewWorkoutStatus.completed
+            ? data.workoutLabel
+            : 'Light movement & recovery',
       OverviewWorkoutDay.training => data.workoutLabel,
     };
     final calories = data.calories;

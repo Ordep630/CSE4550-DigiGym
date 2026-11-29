@@ -7,6 +7,7 @@ import '../services/grocery_list_controller.dart';
 import '../theme/digigym_screen_theme.dart';
 import '../theme/digigym_dashboard_theme.dart';
 import '../widgets/dashboard_glass_card.dart';
+import '../widgets/duo_popup_surface.dart';
 import '../widgets/digigym_atmospheric_background.dart';
 import '../widgets/duo_layout.dart';
 import '../widgets/workout_app_bar.dart';
@@ -26,12 +27,15 @@ Future<GroceryItem?> openAddGroceries(
           backgroundColor: Colors.transparent,
           insetPadding: const EdgeInsets.all(24),
           constraints: const BoxConstraints(maxWidth: 800, maxHeight: 650),
-          child: DashboardGlassCard(
-            backdropSigma: 14,
-            padding: EdgeInsets.zero,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(24),
-              child: AddGroceriesScreen(controller: controller, modal: true),
+          child: DuoPopupSurface(
+            referenceTheme: theme,
+            surface: DashboardGlassCard(
+              backdropSigma: 14,
+              padding: EdgeInsets.zero,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(24),
+                child: AddGroceriesScreen(controller: controller, modal: true),
+              ),
             ),
           ),
         ),

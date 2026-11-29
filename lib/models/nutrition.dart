@@ -27,7 +27,8 @@ class FoodTemplate {
       unit: 'serving',
       referenceQuantity: 1,
       referenceUnit: 'serving',
-      referenceCalories: meal.calories.toDouble(),
+      referenceCalories:
+          meal.providedNutrition?.calories ?? meal.calories.toDouble(),
       referenceProtein: meal.nutrition.proteinGrams,
       referenceCarbs: meal.nutrition.carbohydrateGrams,
       referenceFat: meal.nutrition.fatGrams,

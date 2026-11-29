@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../models/grocery_amount.dart';
 import '../theme/digigym_dashboard_theme.dart';
 import 'dashboard_glass_card.dart';
+import 'duo_popup_surface.dart';
 
 /// The same bounded, grouped picker is used for every grocery origin.
 class GroceryUnitSelector extends StatelessWidget {
@@ -85,82 +86,84 @@ class _GroceryUnitPickerState extends State<_GroceryUnitPicker> {
           maxWidth: 360,
           maxHeight: math.min(380, available),
         ),
-        child: DashboardGlassCard(
-          key: const ValueKey('grocery-unit-picker-surface'),
-          backdropSigma: 14,
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Choose unit',
-                      style: Theme.of(context).textTheme.titleLarge,
+        child: DuoPopupSurface(
+          surface: DashboardGlassCard(
+            key: const ValueKey('grocery-unit-picker-surface'),
+            backdropSigma: 14,
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Choose unit',
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Close unit picker',
+                      onPressed: () => Navigator.pop(context),
+                      icon: const Icon(Icons.close),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Flexible(
+                  child: Scrollbar(
+                    controller: _scroll,
+                    thumbVisibility: true,
+                    child: ListView(
+                      key: const ValueKey('grocery-unit-options'),
+                      primary: true,
+                      shrinkWrap: true,
+                      padding: const EdgeInsets.only(bottom: 8),
+                      children: [
+                        for (final group in GroceryUnitGroup.values)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  group.label,
+                                  style: Theme.of(context).textTheme.titleSmall,
+                                ),
+                                const SizedBox(height: 6),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 4,
+                                  children: [
+                                    for (final unit in GroceryUnit.values.where(
+                                      (u) => u.group == group,
+                                    ))
+                                      ChoiceChip(
+                                        key: ValueKey(
+                                          'grocery-unit-${unit.name}',
+                                        ),
+                                        label: Text(unit.label),
+                                        selected: unit == widget.selected,
+                                        selectedColor: accent.withValues(
+                                          alpha: .15,
+                                        ),
+                                        materialTapTargetSize:
+                                            MaterialTapTargetSize.padded,
+                                        onSelected: (_) =>
+                                            Navigator.pop(context, unit),
+                                      ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
                     ),
                   ),
-                  IconButton(
-                    tooltip: 'Close unit picker',
-                    onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.close),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Flexible(
-                child: Scrollbar(
-                  controller: _scroll,
-                  thumbVisibility: true,
-                  child: ListView(
-                    key: const ValueKey('grocery-unit-options'),
-                    primary: true,
-                    shrinkWrap: true,
-                    padding: const EdgeInsets.only(bottom: 8),
-                    children: [
-                      for (final group in GroceryUnitGroup.values)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                group.label,
-                                style: Theme.of(context).textTheme.titleSmall,
-                              ),
-                              const SizedBox(height: 6),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 4,
-                                children: [
-                                  for (final unit in GroceryUnit.values.where(
-                                    (u) => u.group == group,
-                                  ))
-                                    ChoiceChip(
-                                      key: ValueKey(
-                                        'grocery-unit-${unit.name}',
-                                      ),
-                                      label: Text(unit.label),
-                                      selected: unit == widget.selected,
-                                      selectedColor: accent.withValues(
-                                        alpha: .15,
-                                      ),
-                                      materialTapTargetSize:
-                                          MaterialTapTargetSize.padded,
-                                      onSelected: (_) =>
-                                          Navigator.pop(context, unit),
-                                    ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                    ],
-                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

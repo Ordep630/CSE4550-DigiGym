@@ -100,6 +100,107 @@ class WorkoutPlan {
     workoutType: workoutType,
   );
 
+  /// A device-local, fixed recommendation snapshot. It never stores custom-plan
+  /// ownership or regenerates exercises from a later profile/catalog revision.
+  Map<String, Object?> toDailySnapshot() {
+    if (customPlanId != null) throw ArgumentError('Expected a recommendation');
+    return {
+      'title': title,
+      'level': fitnessLevel,
+      'goal': fitnessGoal,
+      'weightKg': bodyWeightKg,
+      'availableMinutes': availableMinutes,
+      'minimumMinutes': minimumMinutes,
+      'description': description,
+      'type': workoutType.name,
+      'recovery': isRecovery,
+      'exercises': [
+        for (final e in exercises)
+          {
+            'name': e.name,
+            'description': e.description,
+            'sets': e.sets,
+            'restSeconds': e.restSeconds,
+          },
+      ],
+    };
+  }
+
+  factory WorkoutPlan.fromDailySnapshot(Object? raw) {
+    if (raw is! Map<String, dynamic>) {
+      throw const FormatException('Invalid workout snapshot');
+    }
+    String text(Object? value, int max) {
+      if (value is! String || value.trim().isEmpty || value.length > max) {
+        throw const FormatException('Invalid workout text');
+      }
+      return value;
+    }
+
+    int number(Object? value, int min, int max) {
+      if (value is! int || value < min || value > max) {
+        throw const FormatException('Invalid workout timing');
+      }
+      return value;
+    }
+
+    final weight = raw['weightKg'];
+    final rows = raw['exercises'];
+    if (weight is! num ||
+        !weight.isFinite ||
+        weight <= 0 ||
+        weight > 1000 ||
+        raw['recovery'] is! bool ||
+        rows is! List ||
+        rows.isEmpty ||
+        rows.length > 30) {
+      throw const FormatException('Invalid workout snapshot');
+    }
+    final type = ScheduledWorkoutType.values
+        .where((v) => v.name == raw['type'])
+        .firstOrNull;
+    if (type == null) throw const FormatException('Invalid workout type');
+    final exercises = <Exercise>[];
+    for (final row in rows) {
+      if (row is! Map<String, dynamic>) {
+        throw const FormatException('Invalid exercise');
+      }
+      final Exercise exercise;
+      try {
+        exercise = Exercise(
+          name: text(row['name'], 120),
+          description: text(row['description'], 2000),
+          sets: text(row['sets'], 120),
+          restSeconds: number(row['restSeconds'], 0, 3600),
+        );
+      } on ArgumentError {
+        throw const FormatException('Invalid exercise prescription');
+      }
+      if (exercise.setCount < 1 ||
+          exercise.setCount > 20 ||
+          (exercise.secondsPerSet != null &&
+              (exercise.secondsPerSet! < 1 ||
+                  exercise.secondsPerSet! > 3600)) ||
+          (exercise.repetitions != null &&
+              (exercise.repetitions! < 1 || exercise.repetitions! > 500))) {
+        throw const FormatException('Invalid exercise prescription');
+      }
+      exercises.add(exercise);
+    }
+    return WorkoutPlan._(
+      title: text(raw['title'], 120),
+      fitnessLevel: text(raw['level'], 60),
+      fitnessGoal: text(raw['goal'], 60),
+      bodyWeightKg: weight.toDouble(),
+      availableMinutes: number(raw['availableMinutes'], 0, 1440),
+      minimumMinutes: number(raw['minimumMinutes'], 0, 1440),
+      description: text(raw['description'], 4000),
+      workoutType: type,
+      isRecovery: raw['recovery'] as bool,
+      exercises: exercises,
+    );
+  }
+
   /// Adapts an existing custom prescription for shared schedule/preview widgets.
   /// It does not make that routine eligible for backend workout recording.
   factory WorkoutPlan.custom({

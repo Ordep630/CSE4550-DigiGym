@@ -1,4 +1,5 @@
 import '../services/local_workout_plans.dart';
+import '../services/local_workout_today.dart';
 
 import 'dart:async';
 
@@ -155,6 +156,35 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   WorkoutSessionController? _workoutSession;
   LocalWorkoutPlans? _customPlans;
 
+  LocalWorkoutToday? _todayWorkout;
+  KeyValueStorage? _todayWorkoutStorage;
+  void _bindTodayWorkout() {
+    final account =
+        !kIsWeb &&
+            Theme.of(context).platform == TargetPlatform.iOS &&
+            widget.deviceProfile == DeviceLayoutProfile.iPhoneDuo &&
+            !widget.user.isDemo &&
+            _data.ownsProfile(widget.user)
+        ? widget.user.accountId
+        : null;
+    if (_todayWorkout?.accountId != account ||
+        !identical(_todayWorkoutStorage, widget.customWorkoutStorage)) {
+      _schedule.bindTodayWorkout(null);
+      _todayWorkout?.dispose();
+      _todayWorkout = null;
+      _todayWorkoutStorage = widget.customWorkoutStorage;
+    }
+    if (account != null && _todayWorkout == null) {
+      _todayWorkout = LocalWorkoutToday(
+        accountId: account,
+        storage: widget.customWorkoutStorage,
+        clock: widget.clock,
+      );
+      unawaited(_todayWorkout!.initialize());
+    }
+    _schedule.bindTodayWorkout(_todayWorkout);
+  }
+
   void _bindActiveWorkoutPlans() {
     final account = _data.ownsProfile(widget.user) && !widget.user.isDemo
         ? widget.user.accountId
@@ -184,6 +214,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           .where((day) => day.date == checklist.today)
           .map((day) => day.plan)
           .whereType<WorkoutPlan>(),
+    );
+    final assigned = _schedule
+        .week(user: widget.user, date: checklist.today)
+        .firstWhere((day) => day.date == checklist.today);
+    checklist.registerTodayOverride(
+      checklist.accountId,
+      assigned.isTodayOverride ? assigned.plan : null,
     );
   }
 
@@ -338,7 +375,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     AssignedWorkoutDay? todayAssignment() {
       if (_schedule.assignmentLoading ||
           !_schedule.configured ||
-          (_schedule.error != null && !_schedule.usingCustomPlan) ||
+          (_schedule.error != null &&
+              !_schedule.usingCustomPlan &&
+              !_schedule.hasTodayOverride) ||
           _schedule.accountId != session?.accountId) {
         return null;
       }
@@ -416,6 +455,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (foreground) unawaited(_loadStreak());
     if (foreground) _refreshOverviewHistory();
     if (foreground) unawaited(_checklist?.refreshDate());
+    if (foreground) unawaited(_todayWorkout?.refreshDate());
     if (foreground && _nutrition != null) unawaited(_nutrition!.refreshToday());
   }
 
@@ -671,6 +711,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _overviewHistory.dispose();
     _customPlans?.dispose();
     _schedule.removeListener(_scheduleChanged);
+    _schedule.bindTodayWorkout(null);
+    _todayWorkout?.dispose();
     if (_ownsSchedule) _schedule.dispose();
     super.dispose();
   }
@@ -687,6 +729,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (!mounted || !allowed) return;
     }
     unawaited(_checklist?.refreshDate());
+    unawaited(_todayWorkout?.refreshDate());
     setState(() => selectedIndex = index);
     if (index == 0) {
       unawaited(_loadStreak());
@@ -706,6 +749,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    _bindTodayWorkout();
     _bindActiveWorkoutPlans();
     // Also binds during hot reload, without requiring initState to run again.
     _bindNutritionGoals();

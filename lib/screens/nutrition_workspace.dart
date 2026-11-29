@@ -1,11 +1,14 @@
 import 'dart:math' as math;
 
+import '../services/backend_meal_recommendations.dart';
+
 import '../services/grocery_list_controller.dart';
 import '../widgets/grocery_plan_actions.dart';
 
 import 'package:digigym_backend_client/digigym_backend_client.dart';
 import 'package:digigym_nutrition/digigym_nutrition.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 
 import '../models/meal.dart';
 import '../models/nutrition.dart';
@@ -72,6 +75,71 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
       Theme.of(context).platform == TargetPlatform.iOS &&
       DuoLayout.isOuterDisplay(context);
   NutritionController get data => widget.controller;
+  List<Meal>? _backendMeals;
+  Object? _backendMealsKey;
+  bool? _recommendationSyncQueued;
+  bool get _backendDuo =>
+      !kIsWeb && MealsTheme.usesWorkoutCardTypography(context);
+  Object get _currentBackendKey => (
+    data,
+    widget.user.accountId,
+    widget.user.fitnessGoal,
+    widget.user.dietaryPreference,
+    _backendDuo,
+  );
+  List<Meal> get _visibleRecommendations =>
+      _backendDuo && _backendMealsKey == _currentBackendKey
+      ? [...widget.recommendations, ...?_backendMeals]
+      : widget.recommendations;
+  void _queueBackendRecommendations() {
+    if (_recommendationSyncQueued == true) return;
+    _recommendationSyncQueued = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _recommendationSyncQueued = false;
+      if (mounted) _loadBackendRecommendations();
+    });
+  }
+
+  Future<void> _loadBackendRecommendations() async {
+    final controller = data;
+    final user = widget.user;
+    final key = (
+      controller,
+      user.accountId,
+      user.fitnessGoal,
+      user.dietaryPreference,
+      _backendDuo,
+    );
+    if (_backendMealsKey == key) return;
+    _backendMealsKey = key;
+    if (_backendMeals?.isNotEmpty == true) setState(() => _backendMeals = null);
+    if (!_backendDuo ||
+        user.isDemo ||
+        !controller.current ||
+        user.accountId != controller.accountId ||
+        controller.source.ownerId != controller.accountId) {
+      return;
+    }
+    try {
+      final options = await controller.source.getMyMealOptions();
+      if (!mounted ||
+          _backendMealsKey != key ||
+          data != controller ||
+          !controller.current ||
+          controller.source.ownerId != controller.accountId ||
+          widget.user.accountId != key.$2 ||
+          widget.user.fitnessGoal != key.$3 ||
+          widget.user.dietaryPreference != key.$4) {
+        return;
+      }
+      final extra = additionalBackendMeals(options, widget.user);
+      controller.registerSourceRecipes(extra);
+      setState(() => _backendMeals = extra);
+    } catch (_) {
+      // Local recommendations and the automatic meal plan remain available.
+    }
+  }
+
   bool get _refinedPresentation =>
       !widget.user.isDemo &&
       (Theme.of(context).platform == TargetPlatform.android ||
@@ -87,6 +155,13 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
   @override
   void didUpdateWidget(NutritionWorkspace oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != data ||
+        oldWidget.user.accountId != widget.user.accountId ||
+        oldWidget.user.fitnessGoal != widget.user.fitnessGoal ||
+        oldWidget.user.dietaryPreference != widget.user.dietaryPreference) {
+      _backendMeals = null;
+      _backendMealsKey = null;
+    }
     if (oldWidget.controller != data) {
       _closeFoodHistory();
       _emptyPlanChecks?.clear();
@@ -288,6 +363,7 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
       MaterialPageRoute<void>(
         builder: (_) => MealDetailsScreen(
           meal: meal,
+          duoRecommended: true,
           onLog: () => confirmLogMeal(context, data, FoodTemplate.meal(meal)),
           onAddToPlan: () => _planFood(FoodTemplate.meal(meal)),
           onAddIngredients: widget.groceries == null
@@ -1150,6 +1226,16 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
 
   Widget _discover() => LayoutBuilder(
     builder: (context, constraints) {
+      _queueBackendRecommendations();
+      final duo = MealsTheme.usesWorkoutCardTypography(context);
+      final media = MediaQuery.of(context);
+      final bottomClearance = duo
+          ? math.max(
+              media.viewPadding.bottom,
+              math.max(media.padding.bottom, media.systemGestureInsets.bottom),
+            )
+          : media.padding.bottom;
+      final theme = Theme.of(context);
       final wide =
           DuoLayout.columns(
             context,
@@ -1158,9 +1244,10 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
             secondMin: 320,
           ) !=
           null;
-      final matches = widget.recommendations
+      final matches = _visibleRecommendations
           .where(
             (meal) =>
+                duo ||
                 meal.name.toLowerCase().contains(_query.trim().toLowerCase()),
           )
           .toList();
@@ -1168,28 +1255,63 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
           matches.where((meal) => meal.id == _selectedMealId).firstOrNull ??
           matches.firstOrNull;
       _selectedMealId = selected?.id;
+      final alignDiary = duo && wide;
       final listing = ListView(
         primary: false,
         key: PageStorageKey('nutrition-discover-${data.accountId}'),
         padding: EdgeInsets.fromLTRB(
           wide ? 0 : 20,
-          20,
+          duo ? 16 : 20,
           wide ? 0 : 20,
-          20 + MediaQuery.paddingOf(context).bottom,
+          20 + bottomClearance,
         ),
         children: [
-          TextField(
-            controller: _search,
-            key: const ValueKey('discover-food-search'),
-            decoration: const InputDecoration(
-              labelText: 'Search meals',
-              prefixIcon: Icon(Icons.search),
+          if (duo) ...[
+            ConstrainedBox(
+              constraints: const BoxConstraints(
+                minHeight: kMinInteractiveDimension,
+              ),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Recommended Meals',
+                  key: const ValueKey('recommended-meals-heading'),
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontFamily: DigiGymDashboardTheme.textFont,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
             ),
-            maxLength: 100,
-            onChanged: (value) => setState(() => _query = value),
-          ),
-          const SizedBox(height: 12),
-          if (matches.isEmpty) const Text('No meals match your search.'),
+            Text(
+              'Explore meals for your goals and preferences.',
+              key: const ValueKey('recommended-meals-subtitle'),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontFamily: DigiGymDashboardTheme.textFont,
+                fontWeight: FontWeight.w400,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 12),
+          ] else ...[
+            TextField(
+              controller: _search,
+              key: const ValueKey('discover-food-search'),
+              decoration: const InputDecoration(
+                labelText: 'Search meals',
+                prefixIcon: Icon(Icons.search),
+              ),
+              maxLength: 100,
+              onChanged: (value) => setState(() => _query = value),
+            ),
+            const SizedBox(height: 12),
+          ],
+          if (matches.isEmpty)
+            Text(
+              duo
+                  ? 'No recommended meals available.'
+                  : 'No meals match your search.',
+            ),
           for (final (index, meal) in matches.indexed)
             Padding(
               padding: const EdgeInsets.only(bottom: 14),
@@ -1214,7 +1336,11 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
           fillHeight: true,
           first: listing,
           second: Padding(
-            padding: const EdgeInsets.only(top: 8, bottom: 20),
+            // The native detail viewport stays full-height; its insets are
+            // scroll content, so the final ingredient can clear the gesture area.
+            padding: alignDiary && selected != null
+                ? EdgeInsets.zero
+                : EdgeInsets.only(top: alignDiary ? 16 : 8, bottom: 20),
             child: selected == null
                 ? const Align(
                     alignment: Alignment.topLeft,
@@ -1224,7 +1350,13 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
                     key: ValueKey(selected.id),
                     meal: selected,
                     embedded: true,
-                    padding: EdgeInsets.zero,
+                    duoRecommended: duo,
+                    headingMinHeight: alignDiary
+                        ? kMinInteractiveDimension
+                        : null,
+                    padding: alignDiary
+                        ? EdgeInsets.fromLTRB(0, 16, 0, 20 + bottomClearance)
+                        : EdgeInsets.zero,
                     onLog: () => confirmLogMeal(
                       context,
                       data,

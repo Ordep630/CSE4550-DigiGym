@@ -674,6 +674,12 @@ GroceryCatalogEntry? groceryForIngredient(String? ingredientId) {
       : groceryCatalog.where((entry) => entry.id == id).firstOrNull;
 }
 
+/// Library identity can also reuse an explicitly identical catalog ID. This
+/// does not imply a weight/count conversion or change shopping-size defaults.
+GroceryCatalogEntry? groceryLibraryForIngredient(String? ingredientId) =>
+    groceryForIngredient(ingredientId) ??
+    groceryCatalog.where((entry) => entry.id == ingredientId).firstOrNull;
+
 /// A shopping-size suggestion, not an ingredient yield or density. Only an
 /// exact product identity and equal measurement dimensions permit this default.
 /// Round the aggregated requirement UP to a multiple of its catalog purchase

@@ -38,26 +38,44 @@ class NutritionController extends ChangeNotifier {
     accountId: accountId,
     storage: mealPlanPreferenceStorage,
   );
+  Map<String, Meal>? _sourceRecipes;
+  void registerSourceRecipes(Iterable<Meal> meals) {
+    (_sourceRecipes ??= {}).addEntries(
+      meals
+          .where((meal) => meal.sourceIngredients != null)
+          .map((meal) => MapEntry(meal.id, meal)),
+    );
+  }
+
+  bool hasSourceRecipe(FoodPortion portion) =>
+      portion.sourceType == 'recipe' &&
+      (_sourceRecipes ?? const <String, Meal>{})[portion.sourceId] != null;
+
   List<RecipeIngredient> recipeIngredients(FoodPortion portion) {
     if (portion.sourceType == 'custom-recipe') {
       return mealRecipes.find(portion.sourceId)?.ingredients ?? const [];
     }
-    final meal = mealCatalog
-        .where(
-          (m) => portion.sourceType == 'recipe' && m.id == portion.sourceId,
-        )
-        .firstOrNull;
+    final meal =
+        mealCatalog
+            .where(
+              (m) => portion.sourceType == 'recipe' && m.id == portion.sourceId,
+            )
+            .firstOrNull ??
+        (portion.sourceType == 'recipe'
+            ? (_sourceRecipes ?? const <String, Meal>{})[portion.sourceId]
+            : null);
     return meal == null
         ? const []
-        : [
-            for (final i in meal.ingredients)
-              RecipeIngredient(
-                name: i.ingredient.name,
-                category: i.ingredient.category,
-                amount: GroceryAmount.ingredient(i.quantity),
-                ingredientId: i.ingredient.id,
-              ),
-          ];
+        : meal.sourceIngredients ??
+              [
+                for (final i in meal.ingredients)
+                  RecipeIngredient(
+                    name: i.ingredient.name,
+                    category: i.ingredient.category,
+                    amount: GroceryAmount.ingredient(i.quantity),
+                    ingredientId: i.ingredient.id,
+                  ),
+              ];
   }
 
   LocalMealPlanPreference? _mealPlanPreference;

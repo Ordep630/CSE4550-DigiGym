@@ -433,8 +433,18 @@ class WorkoutSessionController extends ChangeNotifier {
   }
 
   /// Retains untimed completion from the existing exercise preview.
-  Future<void> markCompleted(WorkoutPlan plan) async {
-    if (!_canUse(plan)) return;
+  Future<void> markCompleted(
+    WorkoutPlan plan, {
+    bool allowRecovery = false,
+  }) async {
+    final explicitRecovery =
+        allowRecovery &&
+        plan.isRecovery &&
+        plan.customPlanId == null &&
+        canStart &&
+        plan.exercises.isNotEmpty &&
+        plan.estimatedSeconds > 0;
+    if (!_canUse(plan) && !explicitRecovery) return;
     _prepare(plan, timed: false);
     await finish();
   }
@@ -844,8 +854,7 @@ class WorkoutSessionController extends ChangeNotifier {
       if (_authorized) {
         _failedDetailed = d.copy();
         _storageFailed = true;
-        _detailedError =
-            'Local storage failed. Retry storage before continuing; the latest action is not safely saved.';
+        _detailedError = 'Local storage failed. Retry storage before continuing; the latest action is not safely saved.';
         _changed();
       }
       return false;
@@ -1093,17 +1102,13 @@ class WorkoutSessionController extends ChangeNotifier {
     d.phase = 'running';
   });
 
-  String? _remoteDetailedError(
-    WorkoutSessionDraft d,
-  ) => switch (d.remoteState) {
-    'conflict' =>
-      'The server has a different immutable payload for this session. Recorded data has been retained for recovery.',
-    'rejected' =>
-      'The server rejected this immutable request. Recorded data is retained; recovery is required before retrying.',
-    'unconfirmed' =>
-      'Save not confirmed. Recorded data and the exact pending request are retained; retry safely.',
-    _ => null,
-  };
+  String? _remoteDetailedError(WorkoutSessionDraft d) =>
+      switch (d.remoteState) {
+        'conflict' => 'The server has a different immutable payload for this session. Recorded data has been retained for recovery.',
+        'rejected' => 'The server rejected this immutable request. Recorded data is retained; recovery is required before retrying.',
+        'unconfirmed' => 'Save not confirmed. Recorded data and the exact pending request are retained; retry safely.',
+        _ => null,
+      };
 
   bool _detailedActionFailed(Object error) {
     _detailedError =

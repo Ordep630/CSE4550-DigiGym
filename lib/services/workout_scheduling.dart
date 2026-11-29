@@ -10,12 +10,14 @@ class AssignedWorkoutDay {
   final bool isWorkout;
   final WorkoutPlan? plan;
   final String? customPlanId;
+  final bool isTodayOverride;
   const AssignedWorkoutDay({
     required this.date,
     required this.configured,
     required this.isWorkout,
     this.plan,
     this.customPlanId,
+    this.isTodayOverride = false,
   });
 
   WorkoutScheduleDay get presentation => WorkoutScheduleDay(

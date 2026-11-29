@@ -4,7 +4,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:serverpod_auth_idp_flutter/serverpod_auth_idp_flutter.dart'
     show KeyValueStorage;
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show kIsWeb, listEquals;
 
 import '../models/user_profile.dart';
 import '../data/recommended_workout_routines.dart';
@@ -39,6 +39,8 @@ import '../widgets/duo_layout.dart';
 import '../widgets/weekly_workout_schedule.dart';
 import 'workout_exercises_screen.dart';
 import 'workout_history_screen.dart';
+import '../widgets/recommended_workout_plan_dialog.dart';
+import '../widgets/recommended_workout_today_dialog.dart';
 
 enum WorkoutView { myPlan, exercises, moreWorkouts, myWorkouts }
 
@@ -329,15 +331,29 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
     );
   }
 
+  bool _canCompleteRecovery(WorkoutPlan plan) =>
+      plan.isRecovery &&
+      plan.customPlanId == null &&
+      !kIsWeb &&
+      Theme.of(context).platform == TargetPlatform.iOS &&
+      DuoLayout.poseOf(context) != null &&
+      DuoLayout.regionsOf(context) != null &&
+      widget.checklist != null &&
+      _hasWorkoutAccount;
+
   bool _canExecuteDay(DateTime date, WorkoutPlan plan) =>
-      !_schedule.usingCustomPlan && _canTrackDay(date, plan);
+      (!_syncAssignment
+          ? !_schedule.usingCustomPlan
+          : plan.customPlanId == null) &&
+      _canTrackDay(date, plan);
 
   bool _canTrackDay(DateTime date, WorkoutPlan plan) {
     if (!_syncAssignment) return true;
     if (date != _today ||
         _schedule.assignmentLoading ||
+        _schedule.todayWorkout?.saving == true ||
         !_schedule.configured ||
-        plan.isRecovery) {
+        (plan.isRecovery && !_canCompleteRecovery(plan))) {
       return false;
     }
     final current = _schedule
@@ -433,6 +449,81 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
     );
   }
 
+  bool? _addingRecommendation;
+  bool get _canAddRecommendation =>
+      !kIsWeb &&
+      Theme.of(context).platform == TargetPlatform.iOS &&
+      DuoLayout.regionsOf(context) != null &&
+      DuoLayout.poseOf(context) != null &&
+      _customPlans != null &&
+      _hasWorkoutAccount;
+
+  Future<void> _addRecommendation(WorkoutPlan plan) async {
+    if (_addingRecommendation == true || !_canAddRecommendation) return;
+    final store = _customPlans!;
+    final account = widget.user.accountId;
+    bool canSave() =>
+        mounted &&
+        widget.user.accountId == account &&
+        store.accountId == account &&
+        identical(_customPlans, store) &&
+        _hasWorkoutAccount;
+    _addingRecommendation = true;
+    try {
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => RecommendedWorkoutPlanDialog(
+          store: store,
+          routine: plan,
+          canSave: canSave,
+        ),
+      );
+    } finally {
+      _addingRecommendation = false;
+    }
+  }
+
+  bool? _choosingToday;
+  Future<void> _doToday(WorkoutPlan plan) async {
+    final source = _schedule.todayWorkout;
+    final session = widget.session;
+    if (_choosingToday == true ||
+        !_canAddRecommendation ||
+        source == null ||
+        session == null ||
+        !_syncAssignment) {
+      return;
+    }
+    final owner = widget.user.accountId;
+    final schedule = _schedule;
+    _choosingToday = true;
+    try {
+      final saved = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => RecommendedWorkoutTodayDialog(
+          source: source,
+          schedule: schedule,
+          session: session,
+          user: widget.user,
+          routine: plan,
+          canAssign: () =>
+              mounted &&
+              widget.user.accountId == owner &&
+              source.accountId == owner &&
+              identical(_schedule, schedule) &&
+              identical(schedule.todayWorkout, source) &&
+              identical(widget.session, session) &&
+              _hasWorkoutAccount,
+        ),
+      );
+      if (mounted && saved == true) setState(() => _selectedDate = _today);
+    } finally {
+      _choosingToday = false;
+    }
+  }
+
   void _openExercises(
     WorkoutPlan plan, {
     bool offersWalkthrough = false,
@@ -470,11 +561,25 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
       builder: (_) => WorkoutExercisesScreen(
         plan: plan,
         offersWalkthrough: offersWalkthrough,
+        allowRecoveryCompletion: day != null && _canCompleteRecovery(plan),
+        onAddToPlan: duoRecommendation && _canAddRecommendation
+            ? () => _addRecommendation(plan)
+            : null,
+        onDoToday:
+            duoRecommendation &&
+                _canAddRecommendation &&
+                _schedule.todayWorkout != null &&
+                widget.session != null &&
+                _syncAssignment
+            ? () => _doToday(plan)
+            : null,
         session:
             _hasWorkoutAccount &&
                 canRecord() &&
                 (!_syncAssignment || day != null) &&
-                !_schedule.usingCustomPlan
+                (day == null
+                    ? !_schedule.usingCustomPlan
+                    : _canExecuteDay(day.date, plan))
             ? widget.session
             : null,
         checklist: canRecord() && day != null ? widget.checklist : null,
@@ -521,6 +626,15 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
             .whereType<WorkoutPlan>(),
       );
     }
+    if (widget.checklist != null) {
+      final assigned = _schedule
+          .week(user: widget.user, date: _today)
+          .firstWhere((day) => day.date == _today);
+      widget.checklist!.registerTodayOverride(
+        widget.checklist!.accountId,
+        assigned.isTodayOverride ? assigned.plan : null,
+      );
+    }
     final modernDuo =
         Theme.of(context).platform == TargetPlatform.iOS &&
         DuoLayout.hasExpandedLandscape(context);
@@ -555,7 +669,7 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
     final matchesActive = !active || matchesSnapshot;
     final useSession =
         !_syncAssignment ||
-        (canExecute && !_schedule.usingCustomPlan && matchesActive);
+        (canExecute && plan.customPlanId == null && matchesActive);
     // Discovery is separate from assignment: the scheduler/checklist retain
     // their original four routines. Android keeps its existing presentation.
     final catalogDiscovery =
@@ -567,6 +681,47 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
         : WorkoutPlan.alternativesForUser(widget.user);
     final base = Theme.of(context);
     final theme = DigiGymWorkoutTheme.apply(base);
+    final nativeDuo =
+        !kIsWeb &&
+        theme.platform == TargetPlatform.iOS &&
+        DuoLayout.poseOf(context) != null &&
+        DuoLayout.regionsOf(context) != null;
+    final alignLandscape =
+        nativeDuo &&
+        DuoLayout.poseOf(context) == DuoPose.expandedLandscape &&
+        DuoLayout.regionsOf(context)?.display == DuoDisplay.inner;
+    final recommendedTitleStyle = theme.textTheme.titleLarge?.copyWith(
+      fontFamily: DigiGymDashboardTheme.textFont,
+      fontWeight: FontWeight.w600,
+    );
+    Widget recommendedHeading() => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ConstrainedBox(
+          constraints: const BoxConstraints(
+            minHeight: kMinInteractiveDimension,
+          ),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              'Recommended Workouts',
+              key: const ValueKey('recommended-workouts-heading'),
+              style: recommendedTitleStyle,
+            ),
+          ),
+        ),
+        Text(
+          'Explore routines for different goals and fitness levels.',
+          key: const ValueKey('recommended-workouts-subtitle'),
+          style: theme.textTheme.bodyMedium?.copyWith(
+            fontFamily: DigiGymDashboardTheme.textFont,
+            fontWeight: FontWeight.w400,
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 12),
+      ],
+    );
     final historyWidth = _hasWorkoutAccount
         ? (MediaQuery.textScalerOf(context).scale(46) + 24).clamp(
             64.0,
@@ -710,7 +865,9 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
                   )
                 : null,
             showPrimaryAction: !_syncAssignment || !modernDuo,
-            primaryActionLabel: canExecute ? 'Start Workout' : 'View Plan',
+            primaryActionLabel: canExecute && !plan.isRecovery
+                ? 'Start Workout'
+                : 'View Plan',
             showTimer: !_syncAssignment,
             showSessionControls: !_syncAssignment,
             showAssignmentLabel: cardHeader == null,
@@ -816,16 +973,55 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
       ],
     );
 
-    Widget pane(String name, Widget content) => SingleChildScrollView(
-      key: PageStorageKey(('duo-workout-plan', account, name)),
-      primary: false,
-      // PageView clips both panes to the shared vertical viewport.
-      clipBehavior: Clip.none,
-      padding: EdgeInsets.only(
-        top: 8,
-        bottom: gutter + MediaQuery.paddingOf(context).bottom,
-      ),
-      child: content,
+    Widget pane(
+      String name,
+      Widget content, {
+      String? headingText,
+      TextStyle? headingStyle,
+      bool centeredHeading = false,
+    }) => LayoutBuilder(
+      builder: (context, constraints) {
+        // My Plans uses a 20-point list inset. Centered heading rows retain the
+        // Meals presentation while their text baselines align with that reference.
+        var top = alignLandscape ? 20.0 : 8.0;
+        if (alignLandscape && headingText != null) {
+          TextPainter measure(String text, TextStyle? style) => TextPainter(
+            text: TextSpan(text: text, style: style),
+            textDirection: Directionality.of(context),
+            textScaler: MediaQuery.textScalerOf(context),
+          )..layout(maxWidth: constraints.maxWidth);
+          final reference = measure(
+            'My Workout Plans',
+            theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600),
+          );
+          final title = measure(headingText, headingStyle);
+          final leading = centeredHeading
+              ? math.max(0.0, (kMinInteractiveDimension - title.height) / 2)
+              : 0.0;
+          top = math.max(
+            0.0,
+            top +
+                reference.computeDistanceToActualBaseline(
+                  TextBaseline.alphabetic,
+                ) -
+                title.computeDistanceToActualBaseline(TextBaseline.alphabetic) -
+                leading,
+          );
+          reference.dispose();
+          title.dispose();
+        }
+        return SingleChildScrollView(
+          key: PageStorageKey(('duo-workout-plan', account, name)),
+          primary: false,
+          // PageView clips both panes to the shared vertical viewport.
+          clipBehavior: Clip.none,
+          padding: EdgeInsets.only(
+            top: top,
+            bottom: gutter + MediaQuery.paddingOf(context).bottom,
+          ),
+          child: content,
+        );
+      },
     );
 
     Widget planColumns({bool independent = false}) => DuoColumns(
@@ -931,10 +1127,11 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
                       canExecute &&
                       useSession &&
                       widget.session != null &&
-                      !plan.isRecovery) ...[
+                      (!plan.isRecovery || _canCompleteRecovery(plan))) ...[
                     const SizedBox(height: 16),
                     WorkoutCompletionControls(
                       plan: plan,
+                      allowRecoveryCompletion: _canCompleteRecovery(plan),
                       session: widget.session!,
                       checklist:
                           Theme.of(context).platform == TargetPlatform.iOS
@@ -947,7 +1144,7 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
                   ],
                   if (_syncAssignment &&
                       canExecute &&
-                      _schedule.usingCustomPlan &&
+                      plan.customPlanId != null &&
                       widget.checklist != null) ...[
                     const SizedBox(height: 16),
                     LocalWorkoutCompletionControls(
@@ -963,14 +1160,18 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
       WorkoutView.moreWorkouts => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          heading(
-            _syncAssignment
-                ? (theme.platform == TargetPlatform.iOS
-                      ? 'Recommended'
-                      : 'Discover')
-                : 'More workouts for you',
-          ),
-          const SizedBox(height: 16),
+          if (nativeDuo)
+            recommendedHeading()
+          else ...[
+            heading(
+              _syncAssignment
+                  ? (theme.platform == TargetPlatform.iOS
+                        ? 'Recommended'
+                        : 'Discover')
+                  : 'More workouts for you',
+            ),
+            const SizedBox(height: 16),
+          ],
           if (alternatives.isEmpty) noTime(),
           for (var i = 0; i < alternatives.length; i++)
             WorkoutGlassCard(
@@ -1058,7 +1259,7 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
           return SingleChildScrollView(
             padding: EdgeInsets.fromLTRB(
               gutter,
-              8,
+              alignLandscape ? 20 : 8,
               gutter,
               gutter + MediaQuery.paddingOf(context).bottom,
             ),
@@ -1080,7 +1281,7 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
             second: pureRest
                 ? Padding(
                     padding: EdgeInsets.only(
-                      top: 8,
+                      top: alignLandscape ? 20 : 8,
                       bottom: gutter + MediaQuery.paddingOf(context).bottom,
                     ),
                     child: const _DuoRestMessage(),
@@ -1106,12 +1307,18 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
           fillHeight: true,
           first: pane(
             'discover-list',
+            headingText: nativeDuo ? 'Recommended Workouts' : null,
+            headingStyle: recommendedTitleStyle,
+            centeredHeading: nativeDuo,
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                heading('Recommended'),
-
-                const SizedBox(height: 16),
+                if (nativeDuo)
+                  recommendedHeading()
+                else ...[
+                  heading('Recommended'),
+                  const SizedBox(height: 16),
+                ],
                 for (var i = 0; i < alternatives.length; i++)
                   WorkoutGlassCard(
                     key: ValueKey('discover-workout-$i'),
@@ -1168,6 +1375,10 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
           ),
           second: pane(
             'discover-detail',
+            headingText: nativeDuo ? selected.title : null,
+            headingStyle: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
             Column(
               key: ValueKey('discover-workout-detail-$index'),
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1179,8 +1390,45 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
                 WorkoutExerciseList(
                   plan: selected,
                   prescriptionChips: true,
+                  headerLeading: alignLandscape
+                      ? Wrap(
+                          key: const ValueKey('recommended-workout-metrics'),
+                          spacing: 7,
+                          runSpacing: 6,
+                          children: [
+                            for (final (number, unit) in [
+                              ('${selected.durationMinutes}', 'min'),
+                              (
+                                '${selected.exercises.length}',
+                                selected.exercises.length == 1
+                                    ? 'exercise'
+                                    : 'exercises',
+                              ),
+                            ])
+                              MealMacroChip(
+                                label: number,
+                                value: unit,
+                                labelColor: theme.colorScheme.onSurface,
+                                labelWeight: FontWeight.w600,
+                                valueWeight: FontWeight.w400,
+                              ),
+                          ],
+                        )
+                      : null,
                   expandedExercises: _expansionFor(selected, null),
                 ),
+                if (_canAddRecommendation) ...[
+                  const SizedBox(height: 16),
+                  RecommendedWorkoutActions(
+                    onAddToPlan: () => _addRecommendation(selected),
+                    onDoToday:
+                        _schedule.todayWorkout != null &&
+                            widget.session != null &&
+                            _syncAssignment
+                        ? () => _doToday(selected)
+                        : null,
+                  ),
+                ],
               ],
             ),
           ),

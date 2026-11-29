@@ -261,7 +261,8 @@ class _FoodEntryEditorState extends State<FoodEntryEditor> {
         _error = null;
       });
       if (_planning &&
-          (_original.sourceType == 'custom' ||
+          (widget.controller.hasSourceRecipe(_original) ||
+              _original.sourceType == 'custom' ||
               _original.sourceType == 'custom-recipe' ||
               _ingredientsChanged)) {
         final signature =

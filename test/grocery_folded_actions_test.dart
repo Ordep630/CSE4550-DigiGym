@@ -197,7 +197,7 @@ void main() {
         await t.pumpAndSettle();
         expect(find.text('Add Custom Item'), findsNothing);
         expect(c.items, hasLength(1));
-        expect(c.personalLibrary, hasLength(91));
+        expect(c.personalLibrary, hasLength(102));
         final custom = c.personalLibrary.singleWhere(
           (i) => i.name == 'A library grocery',
         );
@@ -225,7 +225,7 @@ void main() {
         await c.flush();
         expect(
           jsonDecode(store.values[c.storageKey]!)['catalogLibraryVersion'],
-          1,
+          2,
         );
         expect(t.takeException(), isNull);
       },

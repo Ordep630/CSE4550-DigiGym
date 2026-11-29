@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../services/nutrition_controller.dart';
 import '../theme/digigym_dashboard_theme.dart';
+import '../theme/meals_theme.dart';
 import '../widgets/digigym_dialog.dart';
 
 enum QuickFoodLogResult { saved, detailed }
@@ -28,6 +29,222 @@ class _QuickFoodLogDialogState extends State<QuickFoodLogDialog> {
   ({String name, FoodPortion portion, DateTime at})? _attempt;
   bool _saving = false;
   String? _error;
+
+  // Nullable/lazy state also supports a dialog retained across hot reload.
+  TextEditingController? _query;
+  TextEditingController get _searchQuery => _query ??= TextEditingController();
+  bool? _showSearch, _lookupBusy;
+  int? _lookupEpoch;
+  FoodSearchResult? _matches;
+  NutritionController? _matchesFor;
+  String? _lookupError;
+  FoodPortion? _selectedPortion;
+  bool get _inSearch => _showSearch == true;
+  bool get _sameDiary =>
+      widget.controller.current && widget.controller.date == _day;
+
+  int _invalidateLookup() => _lookupEpoch = (_lookupEpoch ?? 0) + 1;
+
+  void _openSearch() {
+    if (_saving || _attempt != null || !_sameDiary) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _invalidateLookup();
+      _searchQuery.text = _name.text.trim();
+      _showSearch = true;
+      _lookupBusy = false;
+      _matches = null;
+      _matchesFor = null;
+      _lookupError = null;
+    });
+    if (_searchQuery.text.length >= 2) _searchFoods();
+  }
+
+  void _backToForm() {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _invalidateLookup();
+      _showSearch = false;
+      _lookupBusy = false;
+    });
+  }
+
+  Future<void> _searchFoods() async {
+    if (_lookupBusy == true || !_inSearch) return;
+    final data = widget.controller;
+    final query = _searchQuery.text.trim();
+    final epoch = _invalidateLookup();
+    setState(() {
+      _matches = null;
+      _matchesFor = null;
+      _lookupError = !_sameDiary
+          ? 'The account or diary date changed. Reopen Quick Log.'
+          : query.length < 2 || query.length > 100
+          ? 'Enter 2–100 characters to search USDA.'
+          : null;
+      _lookupBusy = _lookupError == null;
+    });
+    if (_lookupBusy != true) return;
+    try {
+      // The existing account-scoped adapter uses the integrated Serverpod
+      // client, auth session and configured SERVER_URL, not a separate client.
+      final result = await data.source.searchCatalog(query);
+      if (!mounted || !_inSearch || epoch != _lookupEpoch) return;
+      setState(() {
+        if (!identical(data, widget.controller) || !_sameDiary) {
+          _lookupError = 'The account or diary date changed. Reopen Quick Log.';
+        } else if (result.status != 'ready') {
+          _lookupError = result.status == 'unconfigured'
+              ? 'USDA search is not configured. You can still enter food manually.'
+              : 'USDA search is unavailable. Try again or enter food manually.';
+        } else {
+          _matches = result;
+          _matchesFor = data;
+        }
+      });
+    } catch (_) {
+      if (mounted && _inSearch && epoch == _lookupEpoch) {
+        setState(
+          () => _lookupError =
+              'Could not search USDA foods. Check your connection and retry.',
+        );
+      }
+    } finally {
+      if (mounted && _inSearch && epoch == _lookupEpoch) {
+        setState(() => _lookupBusy = false);
+      }
+    }
+  }
+
+  // Preserve the returned precision in editable fields; null stays blank.
+  String _nutrientText(double? value) => value == null
+      ? ''
+      : value == value.roundToDouble()
+      ? value.toInt().toString()
+      : value.toString();
+
+  String _basis(FoodPortion portion) =>
+      '${NutritionMath.format(portion.referenceQuantity)} '
+      '${NutritionMath.unitLabel(portion.referenceUnit)}';
+
+  void _selectFood(FoodSearchFood food) {
+    if (!_sameDiary || !identical(_matchesFor, widget.controller)) {
+      setState(
+        () => _lookupError =
+            'The account or diary date changed. Reopen Quick Log.',
+      );
+      return;
+    }
+    final portion = food.portion;
+    try {
+      NutritionMath.name(food.name);
+      NutritionMath.amount(portion.referenceQuantity, positive: true);
+      NutritionMath.group(portion.referenceUnit);
+      for (final value in [
+        portion.referenceCalories,
+        portion.referenceProtein,
+        portion.referenceCarbs,
+        portion.referenceFat,
+      ]) {
+        if (value != null) NutritionMath.amount(value);
+      }
+    } on ArgumentError {
+      setState(
+        () => _lookupError = 'This food has an unsupported nutrition reference. Choose another food.',
+      );
+      return;
+    }
+    setState(() {
+      // Log the explicit reference amount. No household serving, density or
+      // mass-to-volume conversion is inferred from the USDA description.
+      _selectedPortion = portion.copyWith(
+        quantity: portion.referenceQuantity,
+        unit: portion.referenceUnit,
+      );
+      _name.text = food.name;
+      _calories.text = _nutrientText(portion.referenceCalories);
+      _protein.text = _nutrientText(portion.referenceProtein);
+      _carbs.text = _nutrientText(portion.referenceCarbs);
+      _fat.text = _nutrientText(portion.referenceFat);
+      _error = null;
+    });
+    _backToForm();
+  }
+
+  Widget _searchContent(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          key: const ValueKey('quick-log-usda-query'),
+          controller: _searchQuery,
+          autofocus: true,
+          textInputAction: TextInputAction.search,
+          decoration: InputDecoration(
+            labelText: 'Search USDA foods',
+            suffixIcon: IconButton(
+              key: const ValueKey('quick-log-usda-submit'),
+              tooltip: 'Search USDA foods',
+              color: DigiGymActionColors.of(context),
+              onPressed: _lookupBusy == true ? null : _searchFoods,
+              icon: const Icon(Icons.search, size: 20),
+            ),
+          ),
+          onSubmitted: (_) => _searchFoods(),
+          onChanged: (_) => setState(() {
+            _invalidateLookup();
+            _lookupBusy = false;
+            _matches = null;
+            _matchesFor = null;
+            _lookupError = null;
+          }),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          'USDA FoodData Central · nutrition per 100 g',
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        if (_lookupBusy == true)
+          const Padding(
+            padding: EdgeInsets.all(16),
+            child: Center(
+              child: CircularProgressIndicator(
+                semanticsLabel: 'Searching USDA foods',
+              ),
+            ),
+          )
+        else if (_lookupError != null) ...[
+          const SizedBox(height: 10),
+          Text(_lookupError!, style: TextStyle(color: theme.colorScheme.error)),
+          TextButton(
+            onPressed: _searchFoods,
+            child: const Text('Retry search'),
+          ),
+        ] else if (_matches != null)
+          if (_matches!.foods.isEmpty)
+            const Padding(
+              padding: EdgeInsets.only(top: 12),
+              child: Text('No matching foods with reported calories.'),
+            )
+          else
+            for (var i = 0; i < _matches!.foods.length; i++)
+              ListTile(
+                key: ValueKey('quick-log-usda-result-$i'),
+                contentPadding: EdgeInsets.zero,
+                title: Text(_matches!.foods[i].name),
+                subtitle: Text(
+                  '${_nutrientText(_matches!.foods[i].portion.referenceCalories)} Cal per '
+                  '${_basis(_matches!.foods[i].portion)}',
+                ),
+                onTap: () => _selectFood(_matches!.foods[i]),
+              ),
+      ],
+    );
+  }
 
   @override
   void initState() {
@@ -89,6 +306,8 @@ class _QuickFoodLogDialogState extends State<QuickFoodLogDialog> {
 
   @override
   void dispose() {
+    _invalidateLookup();
+    _query?.dispose();
     for (final field in [_name, _calories, _protein, _carbs, _fat]) {
       field.dispose();
     }
@@ -138,15 +357,17 @@ class _QuickFoodLogDialogState extends State<QuickFoodLogDialog> {
     final attempt = _attempt ??= (
       name: _name.text.trim(),
       portion: FoodPortion(
-        quantity: 1,
-        unit: 'serving',
-        referenceQuantity: 1,
-        referenceUnit: 'serving',
+        quantity: _selectedPortion?.referenceQuantity ?? 1,
+        unit: _selectedPortion?.referenceUnit ?? 'serving',
+        referenceQuantity: _selectedPortion?.referenceQuantity ?? 1,
+        referenceUnit: _selectedPortion?.referenceUnit ?? 'serving',
         referenceCalories: double.parse(_calories.text.trim()),
         referenceProtein: _macro(_protein),
         referenceCarbs: _macro(_carbs),
         referenceFat: _macro(_fat),
-        sourceType: 'custom',
+        sourceType: _selectedPortion?.sourceType ?? 'custom',
+        sourceId: _selectedPortion?.sourceId,
+        description: _selectedPortion?.description,
       ),
       at: DateTime(
         _day.year,
@@ -190,57 +411,117 @@ class _QuickFoodLogDialogState extends State<QuickFoodLogDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: !_saving,
-    child: DigiGymDialog(
-      title: 'Quick Log',
-      translucentSurface: true,
-      content: Form(
-        key: _form,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            TextFormField(
-              key: const ValueKey('quick-log-name'),
-              controller: _name,
-              enabled: !_saving && _attempt == null,
-              textCapitalization: TextCapitalization.sentences,
-              textInputAction: TextInputAction.next,
-              decoration: const InputDecoration(labelText: 'Food Name'),
-              validator: (value) {
-                try {
-                  NutritionMath.name(value ?? '');
-                  return null;
-                } on ArgumentError catch (error) {
-                  return '${error.message}';
-                }
-              },
-            ),
-            const SizedBox(height: 10),
-            _number(
-              'Calories',
-              'quick-log-calories',
-              _calories,
-              required: true,
-            ),
-            const SizedBox(height: 10),
-            _number('Protein (g, optional)', 'quick-log-protein', _protein),
-            const SizedBox(height: 10),
-            _number('Carbs (g, optional)', 'quick-log-carbs', _carbs),
-            const SizedBox(height: 10),
-            _number('Fat (g, optional)', 'quick-log-fat', _fat),
-            if (_error != null) ...[
-              const SizedBox(height: 10),
-              Text(
-                _error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
+  Widget build(BuildContext context) {
+    final duo = MealsTheme.usesWorkoutCardTypography(context);
+    final searching = duo && _inSearch;
+    return PopScope(
+      canPop: !_saving && !searching,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && searching && !_saving) _backToForm();
+      },
+      child: DigiGymDialog(
+        title: searching ? 'USDA Food Search' : 'Quick Log',
+        translucentSurface: true,
+        content: searching
+            ? _searchContent(context)
+            : Form(
+                key: _form,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TextFormField(
+                      key: const ValueKey('quick-log-name'),
+                      controller: _name,
+                      enabled: !_saving && _attempt == null,
+                      textCapitalization: TextCapitalization.sentences,
+                      textInputAction: TextInputAction.next,
+                      decoration: InputDecoration(
+                        labelText: 'Food Name',
+                        suffixIconConstraints: duo
+                            ? const BoxConstraints(minWidth: 44, minHeight: 44)
+                            : null,
+                        suffixIcon: duo
+                            ? IconButton(
+                                key: const ValueKey('quick-log-usda-open'),
+                                tooltip: 'Search USDA foods',
+                                color: DigiGymActionColors.of(context),
+                                constraints: const BoxConstraints(
+                                  minWidth: 44,
+                                  minHeight: 44,
+                                ),
+                                padding: EdgeInsets.zero,
+                                onPressed:
+                                    _saving || _attempt != null || !_sameDiary
+                                    ? null
+                                    : _openSearch,
+                                icon: const Icon(Icons.search, size: 20),
+                              )
+                            : null,
+                      ),
+                      validator: (value) {
+                        try {
+                          NutritionMath.name(value ?? '');
+                          return null;
+                        } on ArgumentError catch (error) {
+                          return '${error.message}';
+                        }
+                      },
+                    ),
+                    if (duo && _selectedPortion != null) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        'Nutrition for ${_basis(_selectedPortion!)} · editable',
+                        key: const ValueKey('quick-log-usda-basis'),
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 10),
+                    _number(
+                      'Calories',
+                      'quick-log-calories',
+                      _calories,
+                      required: true,
+                    ),
+                    const SizedBox(height: 10),
+                    _number(
+                      'Protein (g, optional)',
+                      'quick-log-protein',
+                      _protein,
+                    ),
+                    const SizedBox(height: 10),
+                    _number('Carbs (g, optional)', 'quick-log-carbs', _carbs),
+                    const SizedBox(height: 10),
+                    _number('Fat (g, optional)', 'quick-log-fat', _fat),
+                    if (_error != null) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        _error!,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
               ),
-            ],
-          ],
-        ),
+        actions: [
+          if (searching)
+            SizedBox(
+              width: double.infinity,
+              child: TextButton.icon(
+                key: const ValueKey('quick-log-usda-back'),
+                onPressed: _backToForm,
+                icon: const Icon(Icons.arrow_back),
+                label: const Text('Back to Quick Log'),
+              ),
+            )
+          else
+            _actions(context),
+        ],
       ),
-      actions: [_actions(context)],
-    ),
-  );
+    );
+  }
 }

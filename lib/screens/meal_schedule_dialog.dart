@@ -37,6 +37,7 @@ Future<void> scheduleMeal(
   final quantity = TextEditingController(
     text: NutritionMath.format(initial?.portion.quantity ?? 1),
   );
+  final sourceSnapshots = <String, FoodPortion>{};
   var saving = false;
   String? error;
   final createCustom = await showDialog<bool>(
@@ -176,7 +177,22 @@ Future<void> scheduleMeal(
                     });
                     try {
                       final food = choices[selected];
-                      final portion = food.portion.copyWith(quantity: value);
+                      var reference = food.portion;
+                      if (data.hasSourceRecipe(reference)) {
+                        final signature = reference.toJson().toString();
+                        var frozen = sourceSnapshots[signature];
+                        if (frozen == null) {
+                          final snapshot = await data.mealRecipes.save(
+                            food.name,
+                            reference,
+                            data.recipeIngredients(reference),
+                          );
+                          frozen = snapshot.portion;
+                          sourceSnapshots[signature] = frozen;
+                        }
+                        reference = frozen;
+                      }
+                      final portion = reference.copyWith(quantity: value);
                       portionTotals(portion);
                       final result = await data.mutate(
                         () => data.source.savePlanItem(

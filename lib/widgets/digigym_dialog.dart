@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../theme/digigym_dashboard_theme.dart';
 import '../theme/digigym_workout_theme.dart';
 import 'dashboard_glass_card.dart';
+import 'duo_popup_surface.dart';
 
 /// One lightweight glass surface, with scrollable content and wrapping actions.
 /// Reuse this surface for app dialogs. It preserves the approved BMI styling
@@ -70,42 +71,49 @@ class DigiGymDialog extends StatelessWidget {
         elevation: 0,
         insetPadding: const EdgeInsets.all(24),
         constraints: const BoxConstraints(maxWidth: 420),
-        child: DashboardGlassCard(
-          surfaceOpacity: translucentSurface ? surfaces.bmiSurfaceOpacity : 1,
-          backdropSigma: _workoutConfirmation
-              ? DigiGymWorkoutTheme.confirmationBackdropSigma
-              : translucentSurface
-              ? surfaces.bmiBackdropSigma
-              : 0,
-          lightingOpacity: _workoutConfirmation
-              ? DigiGymWorkoutTheme.confirmationLightingOpacity
-              : 1,
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Flexible(
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        title,
-                        key: const ValueKey('digigym-dialog-title'),
-                        style: theme.textTheme.titleLarge,
-                        semanticsLabel: title,
-                      ),
-                      const SizedBox(height: 16),
-                      content,
-                    ],
+        child: DuoPopupSurface(
+          referenceTheme: contentTheme,
+          surface: DashboardGlassCard(
+            surfaceOpacity: translucentSurface ? surfaces.bmiSurfaceOpacity : 1,
+            backdropSigma: _workoutConfirmation
+                ? DigiGymWorkoutTheme.confirmationBackdropSigma
+                : translucentSurface
+                ? surfaces.bmiBackdropSigma
+                : 0,
+            lightingOpacity: _workoutConfirmation
+                ? DigiGymWorkoutTheme.confirmationLightingOpacity
+                : 1,
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Flexible(
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          title,
+                          key: const ValueKey('digigym-dialog-title'),
+                          style: theme.textTheme.titleLarge,
+                          semanticsLabel: title,
+                        ),
+                        const SizedBox(height: 16),
+                        content,
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 12),
-              Wrap(alignment: WrapAlignment.end, spacing: 8, children: actions),
-            ],
+                const SizedBox(height: 12),
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: 8,
+                  children: actions,
+                ),
+              ],
+            ),
           ),
         ),
       ),

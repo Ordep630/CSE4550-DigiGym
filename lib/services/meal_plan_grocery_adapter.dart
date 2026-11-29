@@ -1,6 +1,7 @@
 import 'package:digigym_backend_client/digigym_backend_client.dart';
 
 import '../data/meal_data.dart';
+import '../data/backend_meal_ingredients.dart';
 import '../models/meal.dart';
 import '../models/grocery_amount.dart';
 import '../models/grocery_item.dart';
@@ -36,10 +37,20 @@ class GroceryPlanSnapshot {
     String id,
     String name,
     List<Meal> meals,
-  ) => GroceryPlanSnapshot(id, name, [
-    for (final (index, meal) in meals.indexed)
-      ..._ingredients(meal, 1, '$id:$index:${meal.id}'),
-  ], skippedMeals: meals.where((m) => m.ingredients.isEmpty).length);
+  ) => GroceryPlanSnapshot(
+    id,
+    name,
+    [
+      for (final (index, meal) in meals.indexed)
+        ..._ingredients(meal, 1, '$id:$index:${meal.id}'),
+    ],
+    skippedMeals: meals
+        .where(
+          (m) =>
+              m.ingredients.isEmpty && (m.sourceIngredients?.isEmpty ?? true),
+        )
+        .length,
+  );
 
   factory GroceryPlanSnapshot.custom(
     int id,
@@ -66,17 +77,27 @@ class GroceryPlanSnapshot {
         final scale = portion.quantity / portion.referenceQuantity;
         final part = [
           for (final i in custom.ingredients)
-            GroceryItem(
-              id: i.ingredientId ?? i.catalogId ?? normalizeGroceryName(i.name),
-              ingredientId:
-                  i.ingredientId ??
-                  (i.catalogId == null ? null : 'catalog:${i.catalogId}'),
-              catalogId: i.catalogId,
-              name: i.name,
-              category: i.category,
-              amount: GroceryAmount(i.amount.value * scale, i.amount.unit),
-              sourceRefs: ['plan:$id:day:${item.dayOfWeek}:item:${item.id}'],
-            ),
+            if (backendMealIngredients.containsKey(i.ingredientId))
+              _sourceIngredient(
+                i,
+                scale,
+                'plan:$id:day:${item.dayOfWeek}:item:${item.id}',
+              )
+            else
+              GroceryItem(
+                id:
+                    i.ingredientId ??
+                    i.catalogId ??
+                    normalizeGroceryName(i.name),
+                ingredientId:
+                    i.ingredientId ??
+                    (i.catalogId == null ? null : 'catalog:${i.catalogId}'),
+                catalogId: i.catalogId,
+                name: i.name,
+                category: i.category,
+                amount: GroceryAmount(i.amount.value * scale, i.amount.unit),
+                sourceRefs: ['plan:$id:day:${item.dayOfWeek}:item:${item.id}'],
+              ),
         ];
         ingredients.addAll(part);
         parts['scheduled-plan:$id:item:${item.id}'] = part;
@@ -114,22 +135,45 @@ class GroceryPlanSnapshot {
       sourceContributions: parts,
     );
   }
+  static GroceryItem _sourceIngredient(
+    RecipeIngredient item,
+    double scale,
+    String ref,
+  ) {
+    final identity =
+        verifiedBackendLibraryId(item.ingredientId, item.name) ??
+        item.ingredientId;
+    return GroceryItem(
+      id: identity!,
+      ingredientId: identity,
+      catalogId: item.catalogId,
+      name: item.name,
+      category: item.category,
+      amount: GroceryAmount(item.amount.value * scale, item.amount.unit),
+      preciseRecipeAmount: true,
+      sourceRefs: ['$ref:ingredient:${item.ingredientId}'],
+    );
+  }
+
   static List<GroceryItem> _ingredients(Meal meal, double scale, String ref) =>
       [
-        for (final i in meal.ingredients)
-          GroceryItem(
-            id: i.ingredient.id,
-            ingredientId: i.ingredient.id,
-            name: i.ingredient.name,
-            category: i.ingredient.category,
-            quantities: [
-              IngredientQuantity(i.quantity.amount * scale, i.quantity.unit),
-            ],
-            amount: GroceryAmount.ingredient(
-              IngredientQuantity(i.quantity.amount * scale, i.quantity.unit),
+        if (meal.sourceIngredients case final source?)
+          for (final item in source) _sourceIngredient(item, scale, ref)
+        else
+          for (final i in meal.ingredients)
+            GroceryItem(
+              id: i.ingredient.id,
+              ingredientId: i.ingredient.id,
+              name: i.ingredient.name,
+              category: i.ingredient.category,
+              quantities: [
+                IngredientQuantity(i.quantity.amount * scale, i.quantity.unit),
+              ],
+              amount: GroceryAmount.ingredient(
+                IngredientQuantity(i.quantity.amount * scale, i.quantity.unit),
+              ),
+              sourceRefs: [ref],
             ),
-            sourceRefs: [ref],
-          ),
       ];
 }
 
@@ -154,7 +198,13 @@ List<GroceryItem> aggregateGroceryIngredients(Iterable<GroceryItem> input) {
       name: item.name,
       category: item.category,
       quantities: [...?previous?.quantities, ...item.quantities],
-      amount: previous == null ? amount : previous.amount!.plus(amount)!,
+      amount: previous == null
+          ? amount
+          : item.preciseRecipeAmount
+          ? amount.plus(previous.amount!)!
+          : previous.amount!.plus(amount)!,
+      preciseRecipeAmount:
+          item.preciseRecipeAmount || previous?.preciseRecipeAmount == true,
       sourceRefs: {...?previous?.sourceRefs, ...item.sourceRefs}.toList(),
     );
   }

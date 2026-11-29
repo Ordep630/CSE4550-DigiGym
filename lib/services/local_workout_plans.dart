@@ -6,6 +6,9 @@ import 'package:serverpod_auth_idp_flutter/serverpod_auth_idp_flutter.dart'
 import 'package:uuid/uuid.dart';
 
 import '../models/custom_workout_plan.dart';
+import '../models/exercise.dart';
+
+enum WorkoutPlanCopyResult { saved, destinationChanged, unavailable, failed }
 
 /// One serialized, account-scoped local document. No backend or session access.
 class LocalWorkoutPlans extends ChangeNotifier {
@@ -81,10 +84,13 @@ class LocalWorkoutPlans extends ChangeNotifier {
     List<CustomWorkoutPlan> Function() update, {
     bool select = false,
     String? selectedId,
+    bool Function()? canUpdate,
   }) {
     final result = _writes.then((_) async {
       await initialize();
-      if (_closed || !ready) return false;
+      if (_closed || !ready || (canUpdate != null && !canUpdate())) {
+        return false;
+      }
       busy = true;
       _changed();
       try {
@@ -134,6 +140,67 @@ class LocalWorkoutPlans extends ChangeNotifier {
     }
     return next;
   });
+
+  /// Compare only the reviewed weekday inside the same serialized write that
+  /// copies it. Other days, plan renames and the latest active selection survive.
+  Future<WorkoutPlanCopyResult> copyRecommendedToDay({
+    required String planId,
+    required int weekday,
+    required CustomWorkoutDay expectedDay,
+    required List<Exercise> exercises,
+    required bool replaceExisting,
+    required bool Function() canSave,
+  }) async {
+    if (weekday < 0 || weekday > 6) {
+      throw ArgumentError.value(weekday, 'weekday');
+    }
+    final snapshot = List<Exercise>.unmodifiable(exercises);
+    if (snapshot.isEmpty || snapshot.length > 30) {
+      throw ArgumentError.value(exercises, 'exercises');
+    }
+    final expected = jsonEncode(expectedDay.toJson());
+    var result = WorkoutPlanCopyResult.unavailable;
+    final saved = await _write(
+      () {
+        final current = plans.singleWhere((plan) => plan.id == planId);
+        final rows = snapshot
+            .map(
+              (exercise) => CustomWorkoutExercise.fromJson(
+                CustomWorkoutExercise(
+                  id: const Uuid().v4(),
+                  catalogId: CustomWorkoutExercise.catalogKey(exercise),
+                  exercise: exercise,
+                ).toJson(),
+              ),
+            )
+            .toList();
+        final days = [...current.days];
+        days[weekday] = CustomWorkoutDay(rest: false, exercises: rows);
+        return [
+          for (final plan in plans)
+            if (plan.id == planId)
+              CustomWorkoutPlan(id: plan.id, name: plan.name, days: days)
+            else
+              plan,
+        ];
+      },
+      canUpdate: () {
+        if (!canSave()) return false;
+        final current = plans.where((plan) => plan.id == planId).firstOrNull;
+        if (current == null) return false;
+        final day = current.days[weekday];
+        if (jsonEncode(day.toJson()) != expected ||
+            (day.exercises.isNotEmpty && !replaceExisting)) {
+          result = WorkoutPlanCopyResult.destinationChanged;
+          return false;
+        }
+        result = WorkoutPlanCopyResult.failed;
+        return true;
+      },
+    );
+    return saved ? WorkoutPlanCopyResult.saved : result;
+  }
+
   Future<bool> delete(String id) =>
       _write(() => plans.where((p) => p.id != id).toList());
   Future<bool> usePlan(String? id) =>

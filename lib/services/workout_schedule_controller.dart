@@ -6,6 +6,7 @@ import 'digigym_api.dart';
 import 'digigym_data_source.dart';
 import 'serverpod_digigym_data_source.dart';
 import 'local_workout_plans.dart';
+import 'local_workout_today.dart';
 import 'workout_scheduling.dart';
 import '../models/user_profile.dart';
 
@@ -29,7 +30,22 @@ class WorkoutScheduleController extends ChangeNotifier {
   LocalWorkoutPlans? _customPlans;
   LocalWorkoutPlans? get customPlans => _customPlans;
   bool get usingCustomPlan => _customPlans?.activePlan != null;
-  bool get assignmentLoading => !usingCustomPlan && loading;
+  LocalWorkoutToday? _todayWorkout;
+  LocalWorkoutToday? get todayWorkout => _todayWorkout;
+  bool get hasTodayOverride => _todayWorkout?.plan != null;
+  bool get assignmentLoading =>
+      !hasTodayOverride && !usingCustomPlan && loading;
+  void bindTodayWorkout(LocalWorkoutToday? source) {
+    if (source != null && source.accountId != accountId) {
+      throw ArgumentError(
+        'Today’s workout must belong to the schedule account.',
+      );
+    }
+    if (identical(source, _todayWorkout)) return;
+    _todayWorkout?.removeListener(_notify);
+    _todayWorkout = source;
+    source?.addListener(_notify);
+  }
 
   /// One assignment interface for Home, Week and Workout. The recommendation
   /// and its server-persisted weekdays are retained when a local plan is active.
@@ -38,13 +54,29 @@ class WorkoutScheduleController extends ChangeNotifier {
     required DateTime date,
   }) {
     final custom = _customPlans?.activePlan;
-    return custom == null
+    final normal = custom == null
         ? WorkoutScheduling.week(
             user: user,
             workoutDays: _workoutDays,
             date: date,
           )
         : WorkoutScheduling.customWeek(user: user, custom: custom, date: date);
+    final override = _todayWorkout?.plan;
+    if (override == null) return normal;
+    final today = _todayWorkout!.today;
+    return List.unmodifiable(
+      normal.map(
+        (day) => day.date != today
+            ? day
+            : AssignedWorkoutDay(
+                date: today,
+                configured: true,
+                isWorkout: true,
+                plan: override,
+                isTodayOverride: true,
+              ),
+      ),
+    );
   }
 
   void bindCustomPlans(LocalWorkoutPlans? plans) {
@@ -70,7 +102,8 @@ class WorkoutScheduleController extends ChangeNotifier {
         r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
       ).hasMatch(accountId!);
 
-  bool get configured => usingCustomPlan || _workoutDays != null;
+  bool get configured =>
+      hasTodayOverride || usingCustomPlan || _workoutDays != null;
   bool get isSessionLocal => _data.isSessionLocal;
 
   bool get canEdit =>
@@ -177,6 +210,7 @@ class WorkoutScheduleController extends ChangeNotifier {
   @override
   void dispose() {
     _customPlans?.removeListener(_notify);
+    _todayWorkout?.removeListener(_notify);
     _disposed = true;
     _workoutDays = null;
     super.dispose();

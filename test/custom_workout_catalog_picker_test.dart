@@ -68,31 +68,60 @@ void main() {
         await t.tap(add);
         await t.pumpAndSettle();
         final picker = k('custom-exercise-choice');
-        final field = t.widget<DropdownButton<String>>(
-          find.descendant(
-            of: picker,
-            matching: find.byType(DropdownButton<String>),
-          ),
-        );
-        expect(field.items, hasLength(64));
-        expect(field.items!.map((e) => (e.child as Text).data).toSet(), {
-          ...legacyIds.keys,
-          ...additions,
-        });
-        expect(field.items!.map((e) => e.value).toSet(), hasLength(64));
-        await t.tap(picker);
-        await t.pumpAndSettle();
-        final choice = find.text('Wall Sit');
-        await t.scrollUntilVisible(
-          choice,
-          250,
-          scrollable: find.byType(Scrollable).last,
-        );
-        await t.tap(choice);
-        await t.pumpAndSettle();
+        if (android) {
+          final field = t.widget<DropdownButton<String>>(
+            find.descendant(
+              of: picker,
+              matching: find.byType(DropdownButton<String>),
+            ),
+          );
+          expect(field.items, hasLength(64));
+          expect(field.items!.map((e) => (e.child as Text).data).toSet(), {
+            ...legacyIds.keys,
+            ...additions,
+          });
+          expect(field.items!.map((e) => e.value).toSet(), hasLength(64));
+          await t.tap(picker);
+          await t.pumpAndSettle();
+          final choice = find.text('Wall Sit');
+          await t.scrollUntilVisible(
+            choice,
+            250,
+            scrollable: find.byType(Scrollable).last,
+          );
+          await t.tap(choice);
+          await t.pumpAndSettle();
+        } else {
+          await t.enterText(k('custom-exercise-sets'), '4');
+          await t.tap(picker);
+          await t.pumpAndSettle();
+          expect(find.byType(DropdownButtonFormField<String>), findsNothing);
+          final options = find.byWidgetPredicate(
+            (w) =>
+                w.key is ValueKey<String> &&
+                (w.key! as ValueKey<String>).value.startsWith(
+                  'custom-exercise-option-',
+                ) &&
+                !(w.key! as ValueKey<String>).value.startsWith(
+                  'custom-exercise-option-expand-',
+                ) &&
+                !(w.key! as ValueKey<String>).value.startsWith(
+                  'custom-exercise-option-instructions-',
+                ),
+          );
+          expect(options, findsNWidgets(64));
+          await t.enterText(k('custom-exercise-search'), 'Wall Sit');
+          await t.pumpAndSettle();
+          await t.ensureVisible(find.byTooltip('Expand Wall Sit'));
+          await t.tap(find.byTooltip('Expand Wall Sit'));
+          await t.pumpAndSettle();
+          await t.ensureVisible(find.text('Select Exercise'));
+          await t.tap(find.text('Select Exercise'));
+          await t.pumpAndSettle();
+        }
         expect(
           t.widget<TextFormField>(k('custom-exercise-sets')).controller!.text,
-          '2',
+          android ? '2' : '4',
         );
         expect(
           t.widget<TextFormField>(k('custom-exercise-amount')).controller!.text,

@@ -218,7 +218,7 @@ void main() {
         await c.flush();
         await t.pumpAndSettle();
         expect(c.items, hasLength(1));
-        expect(c.personalLibrary, hasLength(91));
+        expect(c.personalLibrary, hasLength(102));
         expect(c.savedLists.single.toJson(), saved.toJson());
         final apple = c.personalLibrary.singleWhere(
           (i) => i.catalogId == 'apples',
@@ -262,7 +262,7 @@ void main() {
         await c.flush();
         expect(
           jsonDecode(store.values[c.storageKey]!)['catalogLibraryVersion'],
-          1,
+          2,
         );
         expect(t.takeException(), isNull);
       },

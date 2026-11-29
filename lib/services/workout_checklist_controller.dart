@@ -70,6 +70,21 @@ class WorkoutChecklistController extends ChangeNotifier {
     }
   }
 
+  String? _todayOverrideId;
+  bool? _todayOverrideAdded;
+
+  /// Authorization still comes from the current dated assignment. Preserve every
+  /// stored mark/receipt while refreshing only the permitted override snapshot.
+  void registerTodayOverride(String owner, WorkoutPlan? plan) {
+    if (owner != accountId || plan?.customPlanId != null) {
+      throw ArgumentError('Invalid today-workout owner or origin');
+    }
+    if (_todayOverrideAdded == true) _plans.remove(_todayOverrideId);
+    _todayOverrideId = plan == null ? null : workoutChecklistPlanId(plan);
+    _todayOverrideAdded = plan != null && !_plans.containsKey(_todayOverrideId);
+    if (plan != null) _plans[_todayOverrideId!] = plan;
+  }
+
   String _key(DateTime day) =>
       'digigym.workout.checklist.v1.$accountId.${day.toIso8601String().split('T').first}';
   void _notify() {
@@ -346,10 +361,11 @@ class WorkoutChecklistController extends ChangeNotifier {
     WorkoutPlan plan,
     Iterable<CompletedWorkout> rows, {
     required DateTime date,
+    bool allowRecovery = false,
   }) {
     if (date != today ||
         plan.customPlanId != null ||
-        plan.isRecovery ||
+        (plan.isRecovery && !allowRecovery) ||
         !_plans.containsKey(workoutChecklistPlanId(plan))) {
       return null;
     }
