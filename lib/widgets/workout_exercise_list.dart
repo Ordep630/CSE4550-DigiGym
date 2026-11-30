@@ -319,7 +319,9 @@ class _WorkoutExerciseListState extends State<WorkoutExerciseList> {
                               fontWeight: FontWeight.w600,
                               color: _expansion.contains(i)
                                   ? green
-                                  : theme.colorScheme.onSurface,
+                                  : DigiGymDashboardTheme.primaryTextOf(
+                                      context,
+                                    ),
                             ),
                           ),
                         ),

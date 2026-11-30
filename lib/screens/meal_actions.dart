@@ -1,10 +1,13 @@
 import 'package:digigym_backend_client/digigym_backend_client.dart';
 import 'package:digigym_nutrition/digigym_nutrition.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 
 import '../models/nutrition.dart';
 import '../services/nutrition_controller.dart';
 import '../widgets/digigym_dialog.dart';
+import '../widgets/meal_nutrition_summary.dart';
+import '../theme/meals_theme.dart';
 
 /// The dialog owns one request for its lifetime, including failed-write retries.
 Future<bool> confirmLogMeal(
@@ -28,6 +31,7 @@ Future<bool> confirmLogMeal(
     barrierDismissible: false,
     builder: (context) => StatefulBuilder(
       builder: (context, update) {
+        final duo = !kIsWeb && MealsTheme.usesWorkoutCardTypography(context);
         final value = double.tryParse(quantity.text);
         var valid =
             value != null &&
@@ -85,9 +89,18 @@ Future<bool> confirmLogMeal(
                     : '${totals.calories} Cal',
                 key: const ValueKey('quick-meal-calories'),
               ),
-              Text(
-                'P ${macro(totals?.protein)} g · C ${macro(totals?.carbs)} g · F ${macro(totals?.fat)} g',
-              ),
+              if (duo) ...[
+                const SizedBox(height: 8),
+                MealMacroPills(
+                  protein: MealMacroPills.amount(totals?.protein),
+                  carbs: MealMacroPills.amount(totals?.carbs),
+                  fat: MealMacroPills.amount(totals?.fat),
+                  workoutTypography: true,
+                ),
+              ] else
+                Text(
+                  'P ${macro(totals?.protein)} g · C ${macro(totals?.carbs)} g · F ${macro(totals?.fat)} g',
+                ),
               if (error != null)
                 Text(
                   error!,

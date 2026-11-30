@@ -1,10 +1,13 @@
 import 'package:digigym_backend_client/digigym_backend_client.dart';
 import 'package:digigym_nutrition/digigym_nutrition.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 
 import '../models/meal.dart';
 import '../models/nutrition.dart';
 import '../services/nutrition_controller.dart';
+import '../services/planned_meal_options.dart';
+import '../theme/meals_theme.dart';
 import '../widgets/digigym_dialog.dart';
 import 'food_entry_editor.dart';
 
@@ -16,26 +19,44 @@ Future<void> scheduleMeal(
   int? day,
   MealPlanItem? item,
   FoodTemplate? template,
+  Future<void> Function(int planId, int day, String category)?
+  onCreateCustomMeal,
 }) async {
   final custom = data.plans;
   if (!custom.any((p) => p.id == planId)) return;
   final initial = item == null
       ? template
       : FoodTemplate(item.name, item.portion);
-  final indexed = <String, FoodTemplate>{};
-  for (final food in [?initial, ...data.foods(meals, '')]) {
-    indexed.putIfAbsent(
-      '${food.portion.sourceType}:${food.portion.sourceId}:${food.name}:${food.portion.referenceCalories}',
-      () => food,
+  final reusableOnly = !kIsWeb && MealsTheme.usesWorkoutCardTypography(context);
+  final List<FoodTemplate> choices;
+  if (reusableOnly) {
+    choices = reusablePlannedMealOptions(
+      recommendations: meals,
+      customRecipes: data.mealRecipes.recipes,
+      initial: initial,
     );
+  } else {
+    // Keep Android and other layouts' existing sources and behavior unchanged.
+    final indexed = <String, FoodTemplate>{};
+    for (final food in [?initial, ...data.foods(meals, '')]) {
+      indexed.putIfAbsent(
+        '${food.portion.sourceType}:${food.portion.sourceId}:${food.name}:${food.portion.referenceCalories}',
+        () => food,
+      );
+    }
+    choices = indexed.values.toList();
   }
-  final choices = indexed.values.toList();
   var selected = 0;
   var target = planId;
   var selectedDay = item?.dayOfWeek ?? day ?? data.date.weekday;
   var category = item?.mealCategory ?? 'Lunch';
   final quantity = TextEditingController(
-    text: NutritionMath.format(initial?.portion.quantity ?? 1),
+    text: NutritionMath.format(
+      initial?.portion.quantity ??
+          (reusableOnly && choices.isNotEmpty
+              ? choices.first.portion.quantity
+              : 1),
+    ),
   );
   final sourceSnapshots = <String, FoodPortion>{};
   var saving = false;
@@ -227,13 +248,20 @@ Future<void> scheduleMeal(
   );
   Future<void>.delayed(const Duration(milliseconds: 400), quantity.dispose);
   if (createCustom == true && context.mounted) {
+    if (onCreateCustomMeal != null) {
+      await onCreateCustomMeal(target, selectedDay, category);
+      return;
+    }
     await Navigator.of(context).push<bool>(
       MaterialPageRoute(
-        builder: (_) => FoodEntryEditor(
-          controller: data,
-          planId: target,
-          planDay: selectedDay,
-          category: category,
+        builder: (_) => MealsTheme.inheritAccent(
+          context,
+          FoodEntryEditor(
+            controller: data,
+            planId: target,
+            planDay: selectedDay,
+            category: category,
+          ),
         ),
       ),
     );

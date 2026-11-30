@@ -11,6 +11,7 @@ class WorkoutGlassCard extends StatelessWidget {
   final EdgeInsetsGeometry padding;
   final EdgeInsetsGeometry margin;
   final bool selectionOutline;
+  final Color? selectionColor;
 
   const WorkoutGlassCard({
     super.key,
@@ -18,6 +19,7 @@ class WorkoutGlassCard extends StatelessWidget {
     this.padding = const EdgeInsets.all(16),
     this.margin = EdgeInsets.zero,
     this.selectionOutline = false,
+    this.selectionColor,
   });
 
   @override
@@ -31,7 +33,8 @@ class WorkoutGlassCard extends StatelessWidget {
                 DigiGymDashboardTheme.cardRadius,
               ),
               border: Border.all(
-                color: DigiGymActionColors.of(context).withValues(alpha: .5),
+                color: (selectionColor ?? DigiGymActionColors.of(context))
+                    .withValues(alpha: .5),
               ),
             )
           : null,

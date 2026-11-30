@@ -14,6 +14,7 @@ AppBar workoutAppBar(
   bool? centerTitle,
   bool lowerOnExpandedDuo = false,
   ThemeData? theme,
+  Color? backColor,
   List<Widget> actions = const [],
 }) {
   final style = (theme ?? Theme.of(context)).textTheme.titleLarge?.copyWith(
@@ -52,7 +53,9 @@ AppBar workoutAppBar(
     automaticallyImplyLeading: showBack,
     leading: showBack
         ? BackButton(
-            color: DigiGymActionColors.forTheme(theme ?? Theme.of(context)),
+            color:
+                backColor ??
+                DigiGymActionColors.forTheme(theme ?? Theme.of(context)),
           )
         : null,
     titleSpacing: 20,

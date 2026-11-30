@@ -129,7 +129,10 @@ class ProfileAvatar extends StatelessWidget {
             height: 1,
             color: DigiGymScreenTheme.isLight(context)
                 ? DigiGymSurfaces.light.accent
-                : DigiGymDarkColors.primaryText,
+                : DigiGymDashboardTheme.primaryTextOf(
+                    context,
+                    fallback: DigiGymDarkColors.primaryText,
+                  ),
           ),
         ),
       ),
@@ -333,7 +336,8 @@ class ProfileMenuRow extends StatelessWidget {
                   Icon(
                     icon,
                     size: 22,
-                    color: color ?? Theme.of(context).colorScheme.onSurface,
+                    color:
+                        color ?? DigiGymDashboardTheme.primaryTextOf(context),
                     shadows: glow && color != null
                         ? [
                             Shadow(
@@ -493,7 +497,12 @@ class ProfileSummaryStat extends StatelessWidget {
                   fontWeight: FontWeight.w600,
                   // Preserve the approved 22px value line box and 120px panel.
                   height: 22 / 14,
-                  color: valueColor ?? DigiGymDarkColors.primaryText,
+                  color:
+                      valueColor ??
+                      DigiGymDashboardTheme.primaryTextOf(
+                        context,
+                        fallback: DigiGymDarkColors.primaryText,
+                      ),
                 ),
               ),
             const SizedBox(height: 6),
@@ -535,11 +544,14 @@ class ProfileSummaryStat extends StatelessWidget {
   }
 
   Widget _durationValue(BuildContext context) {
-    const style = TextStyle(
+    final style = TextStyle(
       fontFamily: DigiGymDashboardTheme.textFont,
       fontSize: 14,
       height: 1.1,
-      color: DigiGymDarkColors.primaryText,
+      color: DigiGymDashboardTheme.primaryTextOf(
+        context,
+        fallback: DigiGymDarkColors.primaryText,
+      ),
     );
     final inherited = DefaultTextStyle.of(context);
     final effectiveStyle = inherited.style.merge(style);

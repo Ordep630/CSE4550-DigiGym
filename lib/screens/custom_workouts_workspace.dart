@@ -536,7 +536,7 @@ class CustomWorkoutsWorkspaceState extends State<CustomWorkoutsWorkspace>
                                     plan.id == _selected ||
                                 !wide && store.activePlanId == plan.id
                             ? green
-                            : theme.colorScheme.onSurface,
+                            : DigiGymDashboardTheme.primaryTextOf(context),
                       ),
                     ),
                     subtitle: store.activePlanId == plan.id

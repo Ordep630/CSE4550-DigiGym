@@ -87,7 +87,7 @@ void main() {
     await c.initialize();
     expect(c.ready, isTrue);
     expect(c.error, isNull);
-    expect(c.personalLibrary, hasLength(101));
+    expect(c.personalLibrary, hasLength(113));
     for (final entry in groceryCatalog) {
       final saved = c.libraryFor(catalogItem(entry))!;
       expect(saved.name, entry.name);
@@ -97,7 +97,7 @@ void main() {
     expect(c.items, isEmpty);
     expect(c.savedLists, isEmpty);
     expect(c.recent, isEmpty);
-    expect(document(store, c)['catalogLibraryVersion'], 2);
+    expect(document(store, c)['catalogLibraryVersion'], 3);
     expect(store.writes, [c.storageKey]);
     final before = store.values[c.storageKey];
     await c.initialize();
@@ -184,7 +184,7 @@ void main() {
       for (final entry in groceryCatalog) {
         expect(c.libraryFor(catalogItem(entry)), isNotNull, reason: entry.id);
       }
-      expect(c.personalLibrary, hasLength(103));
+      expect(c.personalLibrary, hasLength(115));
       expect(
         c.personalLibrary.where((i) => i.catalogId == 'bananas'),
         hasLength(1),
@@ -226,7 +226,7 @@ void main() {
       final next = GroceryListController(accountKey: 'deleted', storage: store);
       addTearDown(next.dispose);
       await next.initialize();
-      expect(next.personalLibrary, hasLength(100));
+      expect(next.personalLibrary, hasLength(112));
       expect(next.libraryFor(catalogItem(groceryCatalog.first)), isNull);
       expect(next.items.map((i) => i.toJson()).toList(), shopping);
       expect(next.savedLists.single.toJson(), list.toJson());
@@ -243,14 +243,14 @@ void main() {
     await c.initialize();
     expect(c.ready, isTrue);
     expect(c.error, isNotNull);
-    expect(c.personalLibrary, hasLength(101));
+    expect(c.personalLibrary, hasLength(113));
     expect(store.values[c.storageKey], before);
     expect(document(store, c).containsKey('catalogLibraryVersion'), isFalse);
     store.failWrite = false;
     await c.retrySave();
     expect(c.error, isNull);
-    expect(document(store, c)['catalogLibraryVersion'], 2);
-    expect((document(store, c)['personalLibrary'] as List), hasLength(101));
+    expect(document(store, c)['catalogLibraryVersion'], 3);
+    expect((document(store, c)['personalLibrary'] as List), hasLength(113));
   });
 
   test(
@@ -288,7 +288,7 @@ void main() {
         '8 whole',
       );
       expect(next.libraryFor(catalogItem(groceryCatalog[1])), isNull);
-      expect(document(store, c)['catalogLibraryVersion'], 2);
+      expect(document(store, c)['catalogLibraryVersion'], 3);
     },
   );
 
@@ -318,7 +318,7 @@ void main() {
       expect(store.writes, isEmpty);
       store.failRead = false;
       await c.retryLoad();
-      expect(c.personalLibrary, hasLength(101));
+      expect(c.personalLibrary, hasLength(113));
     },
   );
 
@@ -349,14 +349,14 @@ void main() {
       await oldLoad;
       expect(old.personalLibrary, isEmpty);
       expect(store.values.containsKey(old.storageKey), isFalse);
-      expect(current.personalLibrary, hasLength(102));
+      expect(current.personalLibrary, hasLength(114));
       final other = GroceryListController(
         accountKey: 'third-account',
         storage: store,
       );
       addTearDown(other.dispose);
       await other.initialize();
-      expect(other.personalLibrary, hasLength(101));
+      expect(other.personalLibrary, hasLength(113));
       expect(
         other.personalLibrary.any((i) => i.name == 'New account only'),
         isFalse,
@@ -376,7 +376,7 @@ void main() {
     addTearDown(c.dispose);
     await c.initialize();
     await c.initialize();
-    expect(c.personalLibrary, hasLength(101));
+    expect(c.personalLibrary, hasLength(113));
     expect(c.items, isEmpty);
     expect(c.savedLists, isEmpty);
   });

@@ -1,6 +1,6 @@
 import 'package:digigym_backend_client/digigym_backend_client.dart'
     show CompletedWorkout;
-import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/foundation.dart' show ValueListenable, kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../models/workout_record_details.dart';
@@ -70,81 +70,104 @@ class _WorkoutStreakDialogState extends State<WorkoutStreakDialog> {
     child: Text(label),
   );
 
-  Widget _currentStreak(Future<int> request, {bool compact = false}) =>
-      FutureBuilder<int>(
-        future: request,
-        builder: (context, snapshot) {
-          if (!widget.isCurrentAccount()) return const SizedBox.shrink();
-          final theme = Theme.of(context);
-          final loading = snapshot.connectionState != ConnectionState.done;
-          final days = loading ? null : snapshot.data;
-          return Column(
-            children: [
-              if (days != null) ...[
-                if (widget.refinedAndroid) ...[
-                  _StreakFlame(size: compact ? 48 : 64),
-                  const SizedBox(height: 4),
-                  Text(
-                    '$days',
-                    key: const ValueKey('streak-count'),
-                    style: theme.textTheme.displayLarge?.copyWith(
-                      fontSize: compact ? 46 : 52,
-                      height: 1,
-                      fontWeight: FontWeight.w700,
+  Widget _currentStreak(
+    Future<int> request, {
+    bool compact = false,
+    bool native = false,
+  }) => FutureBuilder<int>(
+    future: request,
+    builder: (context, snapshot) {
+      if (!widget.isCurrentAccount()) return const SizedBox.shrink();
+      final theme = Theme.of(context);
+      final loading = snapshot.connectionState != ConnectionState.done;
+      final days = loading ? null : snapshot.data;
+      return Column(
+        children: [
+          if (days != null) ...[
+            if (native) ...[
+              const _StreakFlame(size: 96),
+              const SizedBox(height: 12),
+              Text(
+                '$days',
+                key: const ValueKey('streak-count'),
+                style: theme.textTheme.displayLarge?.copyWith(
+                  fontSize: 80,
+                  height: 1,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                days == 1 ? 'Day Streak' : 'Days Streak',
+                style: theme.textTheme.titleLarge?.copyWith(fontSize: 22),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 20),
+              const Text(
+                'Keep building your workout consistency!',
+                textAlign: TextAlign.center,
+              ),
+            ] else if (widget.refinedAndroid) ...[
+              _StreakFlame(size: compact ? 48 : 64),
+              const SizedBox(height: 4),
+              Text(
+                '$days',
+                key: const ValueKey('streak-count'),
+                style: theme.textTheme.displayLarge?.copyWith(
+                  fontSize: compact ? 46 : 52,
+                  height: 1,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text('Day streak', style: theme.textTheme.bodySmall),
+              const SizedBox(height: 8),
+              const Text(
+                'Keep building your workout consistency!',
+                textAlign: TextAlign.center,
+              ),
+            ] else
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const _StreakFlame(size: 60),
+                  const SizedBox(width: 14),
+                  Flexible(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          '$days',
+                          key: const ValueKey('streak-count'),
+                          style: theme.textTheme.displayLarge?.copyWith(
+                            fontSize: 52,
+                            height: 1,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text('Day streak', style: theme.textTheme.bodySmall),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 3),
-                  Text('Day streak', style: theme.textTheme.bodySmall),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Keep building your workout consistency!',
-                    textAlign: TextAlign.center,
-                  ),
-                ] else
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const _StreakFlame(size: 60),
-                      const SizedBox(width: 14),
-                      Flexible(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              '$days',
-                              key: const ValueKey('streak-count'),
-                              style: theme.textTheme.displayLarge?.copyWith(
-                                fontSize: 52,
-                                height: 1,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              'Day streak',
-                              style: theme.textTheme.bodySmall,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-              ] else
-                Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    loading
-                        ? 'Loading current streak…'
-                        : 'Current streak unavailable',
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-              if (!loading && days == null)
-                _retry('Retry streak', widget.retryStreak),
-            ],
-          );
-        },
+                ],
+              ),
+          ] else
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                loading
+                    ? 'Loading current streak…'
+                    : 'Current streak unavailable',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          if (!loading && days == null)
+            _retry('Retry streak', widget.retryStreak),
+        ],
       );
+    },
+  );
 
   Widget _recentActivity({bool compact = false}) => FutureBuilder<void>(
     future: _historyLoad,
@@ -263,6 +286,11 @@ class _WorkoutStreakDialogState extends State<WorkoutStreakDialog> {
     final dialogTheme = DigiGymWorkoutTheme.confirmation(theme);
     final surfaces = DigiGymSurfaces.of(context);
     final accent = surfaces.streakAccent;
+    final native =
+        !kIsWeb &&
+        theme.platform == TargetPlatform.iOS &&
+        DuoLayout.poseOf(context) != null &&
+        DuoLayout.regionsOf(context) != null;
     final adaptive =
         widget.refinedAndroid && theme.platform == TargetPlatform.iOS;
     Widget historyHeading() => Row(
@@ -292,6 +320,7 @@ class _WorkoutStreakDialogState extends State<WorkoutStreakDialog> {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final wide =
+              !native &&
               adaptive &&
               DuoLayout.poseOf(context) == DuoPose.expandedLandscape &&
               constraints.maxWidth >= 680 &&
@@ -306,14 +335,20 @@ class _WorkoutStreakDialogState extends State<WorkoutStreakDialog> {
             ),
             constraints: BoxConstraints(
               maxWidth: wide ? 720 : 440,
-              maxHeight: adaptive
+              maxHeight: native || adaptive
                   ? constraints.maxHeight - 24
                   : constraints.maxHeight * .75,
             ),
             child: DuoPopupSurface(
               referenceTheme: theme,
               surface: DashboardGlassCard(
-                padding: EdgeInsets.all(adaptive ? 14 : 20),
+                padding: EdgeInsets.all(
+                  native
+                      ? 20
+                      : adaptive
+                      ? 14
+                      : 20,
+                ),
                 backdropSigma: DigiGymWorkoutTheme.confirmationBackdropSigma,
                 lightingOpacity:
                     DigiGymWorkoutTheme.confirmationLightingOpacity,
@@ -359,6 +394,37 @@ class _WorkoutStreakDialogState extends State<WorkoutStreakDialog> {
                               child: Text(
                                 'Sign in to view your workout streak and recent activity.',
                               ),
+                            );
+                          }
+                          if (native) {
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                _currentStreak(request, native: true),
+                                const SizedBox(height: 24),
+                                OutlinedButton.icon(
+                                  key: const ValueKey('streak-view-history'),
+                                  onPressed: () => _close(viewHistory: true),
+                                  style: OutlinedButton.styleFrom(
+                                    side: BorderSide(color: accent),
+                                    backgroundColor: accent.withValues(
+                                      alpha: .10,
+                                    ),
+                                    foregroundColor:
+                                        theme.colorScheme.onSurface,
+                                    minimumSize: const Size(48, 52),
+                                    padding: const EdgeInsets.all(12),
+                                  ),
+                                  icon: Icon(
+                                    Icons.history_rounded,
+                                    color: accent,
+                                  ),
+                                  label: const Text(
+                                    'View Workout History',
+                                    textAlign: TextAlign.center,
+                                  ),
+                                ),
+                              ],
                             );
                           }
                           if (wide) {
@@ -532,7 +598,7 @@ class _ActivityDay extends StatelessWidget {
                       height: 1.2,
                       fontWeight: isToday ? FontWeight.w600 : null,
                       color: isToday
-                          ? colors.onSurface
+                          ? DigiGymDashboardTheme.primaryTextOf(context)
                           : colors.onSurfaceVariant,
                     ),
                   ),

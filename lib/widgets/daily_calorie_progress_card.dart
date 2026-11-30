@@ -12,12 +12,14 @@ class DailyCalorieProgressCard extends StatelessWidget {
   final UserProfile user;
   final int? calorieTarget;
   final Color? detailIconColor;
+  final Color? primaryTextColor;
   final int? consumed;
   const DailyCalorieProgressCard({
     super.key,
     required this.user,
     this.calorieTarget,
     this.detailIconColor,
+    this.primaryTextColor,
     required this.consumed,
   });
   static const orange = Color(0xFFFF8800);
@@ -38,6 +40,8 @@ class DailyCalorieProgressCard extends StatelessWidget {
         ? '${CalorieFormat.format(difference, grouped: true).replaceFirst(' Cal', '')} remaining'
         : '${CalorieFormat.format(-difference, grouped: true).replaceFirst(' Cal', '')} over goal';
     final ink = theme.colorScheme.onSurface;
+    final textInk =
+        primaryTextColor ?? DigiGymDashboardTheme.primaryTextOf(context);
     final muted = theme.colorScheme.onSurfaceVariant;
     final accent = detailIconColor ?? DigiGymSurfaces.of(context).accent;
     return DashboardGlassCard(
@@ -128,7 +132,7 @@ class DailyCalorieProgressCard extends StatelessWidget {
                         value: digits,
                         fontSize: 48,
                         dotWeight: 860,
-                        color: ink,
+                        color: textInk,
                         fitToWidth: true,
                         shrinkWrap: true,
                       );
@@ -136,7 +140,7 @@ class DailyCalorieProgressCard extends StatelessWidget {
                         '/ ${CalorieFormat.format(target, grouped: true)}',
                         style: theme.textTheme.titleMedium?.copyWith(
                           fontSize: 18,
-                          color: ink,
+                          color: textInk,
                         ),
                       );
                       if (constraints.maxWidth < 260 ||
@@ -202,7 +206,7 @@ class DailyCalorieProgressCard extends StatelessWidget {
                     ),
                     remainingStyle: theme.textTheme.bodySmall!.copyWith(
                       fontWeight: FontWeight.w700,
-                      color: ink,
+                      color: textInk,
                     ),
                   ),
                   const SizedBox(height: 13),

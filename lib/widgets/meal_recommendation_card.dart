@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../models/meal.dart';
@@ -33,6 +34,33 @@ class MealRecommendationCard extends StatelessWidget {
     Icons.restaurant_rounded,
     Icons.lunch_dining_rounded,
   ];
+
+  // Recipe identities keep icons stable across filtering, ordering and profiles.
+  // Material has no wrap, sandwich or chicken-plate glyph; use neutral utensils.
+  static const recipeIcons = <String, IconData>{
+    'chicken-rice': Icons.rice_bowl_rounded,
+    'yogurt-oats': Icons.soup_kitchen_rounded,
+    'egg-avocado-toast': Icons.egg_alt_rounded,
+    'chicken-salad': Icons.eco_rounded,
+    'tuna-wrap': Icons.restaurant_rounded,
+    'vegetable-omelette': Icons.egg_alt_rounded,
+    'oatmeal-banana': Icons.soup_kitchen_rounded,
+    'chicken-sandwich': Icons.restaurant_rounded,
+    'salmon-vegetables': Icons.set_meal_rounded,
+    'tofu-rice': Icons.rice_bowl_rounded,
+    'lentil-quinoa': Icons.rice_bowl_rounded,
+    'chickpea-salad': Icons.eco_rounded,
+    'edamame-tofu': Icons.restaurant_rounded,
+    'bean-burrito': Icons.restaurant_rounded,
+    'overnight-oats': Icons.soup_kitchen_rounded,
+    'lentil-stew': Icons.soup_kitchen_rounded,
+    'tofu-edamame-rice': Icons.rice_bowl_rounded,
+    'mediterranean-chickpea-salad': Icons.eco_rounded,
+    'vegan-teriyaki-tofu-stir-fry': Icons.rice_bowl_rounded,
+    'spinach-strawberry-feta-salad': Icons.eco_rounded,
+    'salmon-brown-rice': Icons.set_meal_rounded,
+    'lemon-herb-chicken-sweet-potato': Icons.restaurant_rounded,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -78,7 +106,9 @@ class MealRecommendationCard extends StatelessWidget {
                           borderRadius: BorderRadius.circular(16),
                         ),
                         child: Icon(
-                          icons[iconIndex % icons.length],
+                          !kIsWeb && workoutTypography
+                              ? recipeIcons[meal.id] ?? Icons.restaurant_rounded
+                              : icons[iconIndex % icons.length],
                           color: refinedPresentation ? neutralIcon : green,
                           size: compact ? 24 : 27,
                         ),

@@ -66,7 +66,9 @@ class AppAppearanceScreen extends StatelessWidget {
                                   option.$3,
                                   style: TextStyle(
                                     fontSize: 16,
-                                    color: theme.colorScheme.onSurface,
+                                    color: DigiGymDashboardTheme.primaryTextOf(
+                                      context,
+                                    ),
                                   ),
                                 ),
                               ),

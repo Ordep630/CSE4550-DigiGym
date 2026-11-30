@@ -1,3 +1,6 @@
+import '../theme/groceries_theme.dart';
+import '../theme/digigym_dashboard_theme.dart';
+
 import 'package:flutter/material.dart';
 
 import '../models/meal.dart';
@@ -25,7 +28,10 @@ class SavedGroceryListDetailScreen extends StatelessWidget {
       ? _content(context)
       : DuoSafeRoute(
           child: Theme(
-            data: DigiGymScreenTheme.route(context),
+            data: GroceriesTheme.apply(
+              context,
+              DigiGymScreenTheme.route(context),
+            ),
             child: DigiGymAtmosphericBackground(
               child: Builder(
                 builder: (context) {
@@ -35,6 +41,7 @@ class SavedGroceryListDetailScreen extends StatelessWidget {
                       context,
                       title: 'Saved List',
                       showBack: true,
+                      backColor: GroceriesTheme.sageAccentOf(context),
                     ),
                     body: SafeArea(
                       top: false,
@@ -120,7 +127,7 @@ class SavedGroceryListDetailScreen extends StatelessWidget {
                       title: Text(
                         item.name,
                         style: theme.textTheme.bodyLarge?.copyWith(
-                          color: theme.colorScheme.onSurface,
+                          color: DigiGymDashboardTheme.primaryTextOf(context),
                         ),
                       ),
                       subtitle: Text(

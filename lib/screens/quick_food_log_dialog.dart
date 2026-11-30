@@ -1,6 +1,7 @@
 import 'package:digigym_backend_client/digigym_backend_client.dart';
 import 'package:digigym_nutrition/digigym_nutrition.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 
 import '../services/nutrition_controller.dart';
 import '../services/usda_search_ranking.dart';
@@ -192,7 +193,7 @@ class _QuickFoodLogDialogState extends State<QuickFoodLogDialog> {
             suffixIcon: IconButton(
               key: const ValueKey('quick-log-usda-submit'),
               tooltip: 'Search USDA foods',
-              color: DigiGymActionColors.of(context),
+              color: MealsTheme.actionColor(context),
               onPressed: _lookupBusy == true ? null : _searchFoods,
               icon: const Icon(Icons.search, size: 20),
             ),
@@ -289,10 +290,12 @@ class _QuickFoodLogDialogState extends State<QuickFoodLogDialog> {
             child: FilledButton(
               key: const ValueKey('save-quick-log'),
               style: FilledButton.styleFrom(
-                // The existing deep brand green keeps white text legible in
-                // both palettes, including the dark theme's brighter accents.
-                backgroundColor: DigiGymSurfaces.light.accent,
-                foregroundColor: Colors.white,
+                backgroundColor:
+                    MealsTheme.sageAccentOf(context) ??
+                    DigiGymSurfaces.light.accent,
+                foregroundColor: MealsTheme.sageAccentOf(context) == null
+                    ? Colors.white
+                    : Theme.of(context).colorScheme.onPrimary,
                 minimumSize: size,
                 padding: padding,
                 shape: shape,
@@ -435,6 +438,16 @@ class _QuickFoodLogDialogState extends State<QuickFoodLogDialog> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    if (duo && !kIsWeb) ...[
+                      Text(
+                        'Enter food manually or tap the search icon for USDA nutrition per 100 g.',
+                        key: const ValueKey('quick-log-instruction'),
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
                     TextFormField(
                       key: const ValueKey('quick-log-name'),
                       controller: _name,
@@ -450,7 +463,7 @@ class _QuickFoodLogDialogState extends State<QuickFoodLogDialog> {
                             ? IconButton(
                                 key: const ValueKey('quick-log-usda-open'),
                                 tooltip: 'Search USDA foods',
-                                color: DigiGymActionColors.of(context),
+                                color: MealsTheme.actionColor(context),
                                 constraints: const BoxConstraints(
                                   minWidth: 44,
                                   minHeight: 44,

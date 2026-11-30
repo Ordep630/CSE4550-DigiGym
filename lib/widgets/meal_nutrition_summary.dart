@@ -4,6 +4,8 @@ import 'package:digigym_nutrition/digigym_nutrition.dart';
 
 import '../models/meal.dart';
 import '../theme/digigym_dashboard_theme.dart';
+import '../theme/meals_theme.dart';
+import '../utils/calorie_format.dart';
 
 /// Wrapping, readable macros; nutritional mass remains in grams.
 class MealNutritionSummary extends StatelessWidget {
@@ -41,6 +43,74 @@ class MealNutritionSummary extends StatelessWidget {
               ),
           ],
         );
+}
+
+/// Compact values for the native Duo portion and planned-day summaries.
+/// Callers supply computed totals and preserve their unknown-nutrition state.
+class MealNutritionValues extends StatelessWidget {
+  const MealNutritionValues({
+    super.key,
+    required this.calories,
+    required this.protein,
+    required this.carbs,
+    required this.fat,
+    this.caloriesKey,
+    this.additionalUnknownCalories = false,
+  });
+
+  final int? calories;
+  final String protein, carbs, fat;
+  final Key? caloriesKey;
+  final bool additionalUnknownCalories;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final numberStyle = theme.textTheme.headlineSmall?.copyWith(
+      fontFamily: DigiGymDashboardTheme.textFont,
+      fontWeight: FontWeight.w600,
+    );
+    final unitStyle = theme.textTheme.titleMedium?.copyWith(
+      fontFamily: DigiGymDashboardTheme.textFont,
+      fontWeight: FontWeight.w600,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text.rich(
+          TextSpan(
+            children: [
+              TextSpan(
+                text: calories == null
+                    ? 'Calories unknown'
+                    : CalorieFormat.format(
+                        calories!,
+                        grouped: true,
+                      ).replaceFirst(' Cal', ''),
+                style: numberStyle,
+              ),
+              if (calories != null) TextSpan(text: ' Cal', style: unitStyle),
+            ],
+          ),
+          key: caloriesKey,
+        ),
+        if (additionalUnknownCalories)
+          Text(
+            '+ unknown calories',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        const SizedBox(height: 8),
+        MealMacroPills(
+          protein: protein,
+          carbs: carbs,
+          fat: fat,
+          workoutTypography: true,
+        ),
+      ],
+    );
+  }
 }
 
 /// Shared presentation only: values come from the existing nutrition models.
@@ -138,7 +208,7 @@ class MealMacroChip extends StatelessWidget {
             TextSpan(
               text: value,
               style: TextStyle(
-                color: colors.onSurface,
+                color: MealsTheme.primaryTextColor(context),
                 fontWeight: valueWeight,
               ),
             ),

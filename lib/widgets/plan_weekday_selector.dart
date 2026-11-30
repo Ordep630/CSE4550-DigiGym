@@ -10,6 +10,7 @@ class PlanWeekdaySelector extends StatelessWidget {
   final String keyPrefix;
   final int keyStart;
   final bool compactSpacing;
+  final Color? accentColor;
   const PlanWeekdaySelector({
     super.key,
     required this.selected,
@@ -17,6 +18,7 @@ class PlanWeekdaySelector extends StatelessWidget {
     required this.keyPrefix,
     this.keyStart = 1,
     this.compactSpacing = false,
+    this.accentColor,
   });
   static const labels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   @override
@@ -63,7 +65,7 @@ class PlanWeekdaySelector extends StatelessWidget {
                           Theme.of(context).brightness == Brightness.dark
                       ? BorderSide(
                           color: selected == i
-                              ? DigiGymActionColors.of(context)
+                              ? accentColor ?? DigiGymActionColors.of(context)
                               : DigiGymDarkColors.secondaryText.withValues(
                                   alpha: .55,
                                 ),

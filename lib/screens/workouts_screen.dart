@@ -289,6 +289,11 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
 
   bool get _showRecommendations =>
       RecommendationPreferencesScope.workoutsVisible(context);
+  bool get _nativeDuoTabs =>
+      !kIsWeb &&
+      Theme.of(context).platform == TargetPlatform.iOS &&
+      DuoLayout.poseOf(context) != null &&
+      DuoLayout.regionsOf(context) != null;
   List<WorkoutView> get _views => [
     WorkoutView.myPlan,
     if (!_syncAssignment) WorkoutView.exercises,
@@ -310,8 +315,8 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
     if (_pages.hasClients) {
       _pages.animateToPage(
         _requestedPage!,
-        duration: const Duration(milliseconds: 250),
-        curve: Curves.easeOut,
+        duration: Duration(milliseconds: _nativeDuoTabs ? 300 : 250),
+        curve: _nativeDuoTabs ? Curves.ease : Curves.easeOut,
       );
     }
   }
@@ -884,6 +889,7 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
           _DuoWorkoutTabs(
             key: ValueKey(('workout-tabs', _showRecommendations)),
             showRecommendations: _showRecommendations,
+            pages: nativeDuo && _syncAssignment ? _pages : null,
             compact: !modernDuo,
             selected: _view,
             onSelected: (view) => _showView(view),
@@ -1314,7 +1320,9 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
                         MealMacroChip(
                           label: number,
                           value: unit,
-                          labelColor: theme.colorScheme.onSurface,
+                          labelColor: DigiGymDashboardTheme.primaryTextOf(
+                            context,
+                          ),
                           labelWeight: FontWeight.w600,
                           valueWeight: FontWeight.w400,
                         ),
@@ -1443,14 +1451,16 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
                     child: ListTile(
                       contentPadding: EdgeInsets.zero,
                       selected: index == i,
-                      selectedColor: theme.colorScheme.onSurface,
+                      selectedColor: DigiGymDashboardTheme.primaryTextOf(
+                        context,
+                      ),
                       title: Text(
                         alternatives[i].title,
                         style: TextStyle(
                           fontWeight: FontWeight.w600,
                           color: index == i
                               ? DigiGymActionColors.of(context)
-                              : theme.colorScheme.onSurface,
+                              : DigiGymDashboardTheme.primaryTextOf(context),
                         ),
                       ),
                       subtitle: Column(
@@ -1464,7 +1474,9 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
                               MealMacroChip(
                                 label: '${alternatives[i].durationMinutes}',
                                 value: 'min',
-                                labelColor: theme.colorScheme.onSurface,
+                                labelColor: DigiGymDashboardTheme.primaryTextOf(
+                                  context,
+                                ),
                                 labelWeight: FontWeight.w600,
                                 valueWeight: FontWeight.w400,
                               ),
@@ -1473,7 +1485,9 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
                                 value: alternatives[i].exercises.length == 1
                                     ? 'exercise'
                                     : 'exercises',
-                                labelColor: theme.colorScheme.onSurface,
+                                labelColor: DigiGymDashboardTheme.primaryTextOf(
+                                  context,
+                                ),
                                 labelWeight: FontWeight.w600,
                                 valueWeight: FontWeight.w400,
                               ),
@@ -1524,7 +1538,9 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
                               MealMacroChip(
                                 label: number,
                                 value: unit,
-                                labelColor: theme.colorScheme.onSurface,
+                                labelColor: DigiGymDashboardTheme.primaryTextOf(
+                                  context,
+                                ),
                                 labelWeight: FontWeight.w600,
                                 valueWeight: FontWeight.w400,
                               ),
@@ -1776,12 +1792,14 @@ class _WorkoutSegments extends StatelessWidget {
 
 class _DuoWorkoutTabs extends StatefulWidget {
   final WorkoutView selected;
+  final PageController? pages;
   final ValueChanged<WorkoutView> onSelected;
   final bool compact;
   final bool showRecommendations;
   const _DuoWorkoutTabs({
     super.key,
     required this.selected,
+    this.pages,
     required this.onSelected,
     this.compact = false,
     this.showRecommendations = true,
@@ -1803,8 +1821,31 @@ class _DuoWorkoutTabsState extends State<_DuoWorkoutTabs>
     initialIndex: views.indexOf(widget.selected).clamp(0, views.length - 1),
   );
   @override
+  void initState() {
+    super.initState();
+    widget.pages?.addListener(_followPage);
+  }
+
+  void _followPage() {
+    final pages = widget.pages;
+    if (pages == null || !pages.hasClients || _tabs.indexIsChanging) return;
+    final page = (pages.page ?? 0).clamp(0.0, views.length - 1.0);
+    final index = page.round();
+    if (_tabs.index != index) _tabs.index = index;
+    _tabs.offset = (page - index).clamp(-1.0, 1.0);
+  }
+
+  @override
   void didUpdateWidget(_DuoWorkoutTabs oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.pages, widget.pages)) {
+      oldWidget.pages?.removeListener(_followPage);
+      widget.pages?.addListener(_followPage);
+    }
+    if (widget.pages != null) {
+      _followPage();
+      return;
+    }
     if (oldWidget.selected != widget.selected ||
         oldWidget.compact != widget.compact) {
       _tabs.index = views.indexOf(widget.selected).clamp(0, views.length - 1);
@@ -1813,6 +1854,7 @@ class _DuoWorkoutTabsState extends State<_DuoWorkoutTabs>
 
   @override
   void dispose() {
+    widget.pages?.removeListener(_followPage);
     _tabs.dispose();
     super.dispose();
   }

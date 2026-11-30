@@ -1,3 +1,5 @@
+import '../theme/groceries_theme.dart';
+
 import 'package:flutter/material.dart';
 
 import '../models/grocery_item.dart';
@@ -71,8 +73,12 @@ class GroceryLibraryView extends StatelessWidget {
                 tooltip: 'Add Grocery',
                 iconSize: 22,
                 style: IconButton.styleFrom(
-                  backgroundColor: DigiGymSurfaces.light.accent,
-                  foregroundColor: Colors.white,
+                  backgroundColor:
+                      GroceriesTheme.sageAccentOf(context) ??
+                      DigiGymSurfaces.light.accent,
+                  foregroundColor: GroceriesTheme.sageAccentOf(context) == null
+                      ? Colors.white
+                      : theme.colorScheme.onPrimary,
                   minimumSize: const Size(36, 36),
                   fixedSize: const Size(36, 36),
                   padding: const EdgeInsets.all(7),
@@ -164,7 +170,9 @@ class GroceryLibraryView extends StatelessWidget {
                             item.name,
                             semanticsLabel: 'Edit saved grocery ${item.name}',
                             style: theme.textTheme.bodyLarge?.copyWith(
-                              color: theme.colorScheme.onSurface,
+                              color: DigiGymDashboardTheme.primaryTextOf(
+                                context,
+                              ),
                             ),
                           ),
                           subtitle: Text(

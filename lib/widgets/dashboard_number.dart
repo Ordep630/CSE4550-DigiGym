@@ -41,7 +41,7 @@ class DashboardNumber extends StatelessWidget {
     final parts = RegExp(r'^([0-9][0-9.,:]*)(.*)$').firstMatch(value);
     final number = parts?.group(1) ?? value;
     final unit = parts?.group(2) ?? '';
-    final foreground = color ?? Theme.of(context).colorScheme.onSurface;
+    final foreground = color ?? DigiGymDashboardTheme.primaryTextOf(context);
     final surfaces = DigiGymSurfaces.of(context);
     final scale = dotted ? surfaces.numberScale : 1.0;
 
@@ -97,7 +97,13 @@ class DashboardNumber extends StatelessWidget {
         fillRatio: statisticTypography
             ? DigiGymDotTypography.statisticFillRatio
             : DigiGymDotTypography.fillRatio,
-        color: statisticTypography ? color ?? surfaces.numeralInk : foreground,
+        color: statisticTypography
+            ? color ??
+                  DigiGymDashboardTheme.primaryTextOf(
+                    context,
+                    fallback: surfaces.numeralInk,
+                  )
+            : foreground,
       );
       // Preserve Doto's approved intrinsic line metrics. The existing Workout
       // renderer paints inside that slot without resizing cards or unit text.

@@ -451,7 +451,7 @@ class WorkoutDurationDisplay extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scaler = MediaQuery.textScalerOf(context);
-    final color = Theme.of(context).colorScheme.onSurface;
+    final color = DigiGymDashboardTheme.primaryTextOf(context);
     final height = scaler.scale(DigiGymDotTypography.workoutHeight);
     return _WorkoutDurationSlot(
       label: '$minutes minutes',

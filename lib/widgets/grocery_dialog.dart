@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'digigym_dialog.dart';
+import '../theme/groceries_theme.dart';
 
 /// A grocery overlay owns keyboard scrolling independently of the list behind it.
 class GroceryDialog extends StatefulWidget {
@@ -30,11 +31,13 @@ class _GroceryDialogState extends State<GroceryDialog> {
   @override
   Widget build(BuildContext context) => PrimaryScrollController(
     controller: _scroll,
-    child: DigiGymDialog(
-      title: widget.title,
-      content: widget.content,
-      actions: widget.actions,
-      translucentSurface: widget.translucentSurface,
+    child: GroceriesTheme(
+      child: DigiGymDialog(
+        title: widget.title,
+        content: widget.content,
+        actions: widget.actions,
+        translucentSurface: widget.translucentSurface,
+      ),
     ),
   );
 }

@@ -1,3 +1,5 @@
+import '../theme/groceries_theme.dart';
+
 import 'package:flutter/material.dart';
 
 import '../data/grocery_catalog.dart';
@@ -22,7 +24,7 @@ Future<GroceryItem?> openAddGroceries(
     return showDialog<GroceryItem>(
       context: context,
       builder: (context) => Theme(
-        data: theme,
+        data: GroceriesTheme.apply(context, theme),
         child: Dialog(
           backgroundColor: Colors.transparent,
           insetPadding: const EdgeInsets.all(24),
@@ -47,7 +49,10 @@ Future<GroceryItem?> openAddGroceries(
     MaterialPageRoute(
       builder: (_) => DuoSafeRoute(
         child: Theme(
-          data: DigiGymScreenTheme.route(context),
+          data: GroceriesTheme.apply(
+            context,
+            DigiGymScreenTheme.route(context),
+          ),
           child: DigiGymAtmosphericBackground(
             child: AddGroceriesScreen(controller: controller),
           ),
@@ -278,7 +283,12 @@ class _AddGroceriesScreenState extends State<AddGroceriesScreen> {
       resizeToAvoidBottomInset: !widget.embedded,
       appBar: widget.modal || widget.embedded
           ? null
-          : workoutAppBar(context, title: 'Add Groceries', showBack: true),
+          : workoutAppBar(
+              context,
+              title: 'Add Groceries',
+              showBack: true,
+              backColor: GroceriesTheme.sageAccentOf(context),
+            ),
       body: SafeArea(
         top: widget.modal,
         bottom: !widget.embedded,

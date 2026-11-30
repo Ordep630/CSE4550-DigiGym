@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../models/workout_schedule_day.dart';
+import '../services/nutrition_controller.dart';
 import '../theme/digigym_dashboard_theme.dart';
 import '../theme/digigym_dot_typography.dart';
 import '../theme/home_activity_colors.dart';
@@ -30,9 +31,13 @@ class MonthlyActivityCalendar extends StatefulWidget {
   final bool compactSixWeekMonths;
   final TextStyle? actionStyle;
 
-  /// Presentation of verified, account-scoped goal outcomes only. Intake alone
-  /// or today's mutable target cannot establish a historical goal achievement.
-  /// Home leaves this empty until its repository provides trustworthy facts.
+  /// Optional, read-only intake history. Native Duo Home supplies its shared
+  /// account controller and current effective goal. Historical target snapshots
+  /// are not stored: earlier intake is compared with the current goal as well.
+  final NutritionController? nutrition;
+  final int? calorieTarget;
+
+  /// Explicit outcomes supplied by callers independently of intake history.
   final Set<DateTime> verifiedCalorieGoalDays;
   final Color? calorieGoalColor;
 
@@ -52,6 +57,8 @@ class MonthlyActivityCalendar extends StatefulWidget {
     this.dateRowScale = 1,
     this.compactSixWeekMonths = false,
     this.actionStyle,
+    this.nutrition,
+    this.calorieTarget,
     this.verifiedCalorieGoalDays = const {},
     this.calorieGoalColor,
   });
@@ -110,11 +117,98 @@ class _MonthlyActivityCalendarState extends State<MonthlyActivityCalendar>
   late DateTime _today;
   DateTime? _visibleMonth;
 
+  NutritionController? _nutrition;
+  int? _nutritionRevision;
+  int? _foodRequestEpoch;
+  Map<DateTime, int>? _foodTotals;
+  bool? _nutritionRefreshQueued;
+
+  void _bindNutrition() {
+    final controller = widget.nutrition;
+    if (identical(controller, _nutrition) &&
+        controller?.foodHistoryRevision == _nutritionRevision) {
+      return;
+    }
+    if (!identical(controller, _nutrition)) {
+      _nutrition?.removeListener(_nutritionChanged);
+      _nutrition = controller;
+      controller?.addListener(_nutritionChanged);
+    }
+    _nutritionRevision = controller?.foodHistoryRevision;
+    _foodTotals = null;
+    final epoch = _foodRequestEpoch = (_foodRequestEpoch ?? 0) + 1;
+    if (controller != null && controller.current) {
+      unawaited(_loadFoodHistory(controller, epoch));
+    }
+  }
+
+  void _nutritionChanged() {
+    final controller = _nutrition;
+    if (controller == null ||
+        (controller.current &&
+            controller.foodHistoryRevision == _nutritionRevision)) {
+      return;
+    }
+    if (_nutritionRefreshQueued == true) return;
+    _nutritionRefreshQueued = true;
+    // A shared controller may notify while a sibling is being built.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _nutritionRefreshQueued = false;
+      if (!mounted || !identical(controller, _nutrition)) return;
+      setState(() {
+        if (!controller.current) {
+          _foodTotals = null;
+        } else {
+          _bindNutrition();
+        }
+      });
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  Future<void> _loadFoodHistory(
+    NutritionController controller,
+    int epoch,
+  ) async {
+    final revision = controller.foodHistoryRevision;
+    try {
+      final rows = await controller.foodHistory();
+      if (!mounted ||
+          !controller.current ||
+          !identical(controller, _nutrition) ||
+          epoch != _foodRequestEpoch ||
+          revision != controller.foodHistoryRevision) {
+        return;
+      }
+      final totals = <DateTime, int>{};
+      for (final row in rows) {
+        if ((row.id ?? 0) <= 0 ||
+            row.authUserId.toString() != controller.accountId) {
+          continue;
+        }
+        final date = nutritionLocalDate(row.consumedAt);
+        totals.update(
+          date,
+          (value) => value + row.calories,
+          ifAbsent: () => row.calories,
+        );
+      }
+      setState(() => _foodTotals = totals);
+    } catch (_) {
+      if (mounted &&
+          identical(controller, _nutrition) &&
+          epoch == _foodRequestEpoch) {
+        setState(() => _foodTotals = null);
+      }
+    }
+  }
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _refresh(notify: false);
+    _bindNutrition();
   }
 
   void _refresh({bool notify = true}) {
@@ -141,6 +235,7 @@ class _MonthlyActivityCalendarState extends State<MonthlyActivityCalendar>
   void didUpdateWidget(MonthlyActivityCalendar oldWidget) {
     super.didUpdateWidget(oldWidget);
     _refresh(notify: false);
+    _bindNutrition();
   }
 
   @override
@@ -156,21 +251,32 @@ class _MonthlyActivityCalendarState extends State<MonthlyActivityCalendar>
   void dispose() {
     _midnight?.cancel();
     WidgetsBinding.instance.removeObserver(this);
+    _nutrition?.removeListener(_nutritionChanged);
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    // Bind retained calendar/controller instances when this feature hot reloads.
+    _bindNutrition();
     final theme = Theme.of(context);
     final surfaces = DigiGymSurfaces.of(context);
     final currentMonth = DateTime(_today.year, _today.month);
     final display = _visibleMonth ?? currentMonth;
     final showingToday = display == currentMonth;
-    final canGoBack = widget.days.any(
-      (day) => day.isCompleted && day.date.isBefore(display),
-    );
+    final foodTotals =
+        _nutrition?.current == true &&
+            _nutrition?.foodHistoryRevision == _nutritionRevision
+        ? _foodTotals
+        : null;
+    final canGoBack =
+        widget.days.any(
+          (day) => day.isCompleted && day.date.isBefore(display),
+        ) ||
+        (foodTotals?.keys.any((date) => date.isBefore(display)) ?? false);
     final canNavigate =
-        widget.onCompletedDate != null && (canGoBack || !showingToday);
+        (widget.onCompletedDate != null || widget.nutrition != null) &&
+        (canGoBack || !showingToday);
     final heading = Text(
       'Monthly Activity',
       style:
@@ -339,6 +445,13 @@ class _MonthlyActivityCalendarState extends State<MonthlyActivityCalendar>
     final dates = MonthlyActivityCalendar.monthDates(display);
     final supplied = {for (final day in widget.days) day.date: day};
     final verifiedGoals = {
+      if (_nutrition?.current == true &&
+          _nutrition?.foodHistoryRevision == _nutritionRevision &&
+          (widget.calorieTarget ?? 0) > 0)
+        for (final entry in (_foodTotals ?? const <DateTime, int>{}).entries)
+          if (entry.value >= widget.calorieTarget! &&
+              !entry.key.isAfter(_today))
+            entry.key,
       for (final day in widget.verifiedCalorieGoalDays)
         if (!DateUtils.dateOnly(day.toLocal()).isAfter(_today))
           DateUtils.dateOnly(day.toLocal()),
@@ -536,7 +649,7 @@ class _CalendarDate extends StatelessWidget {
                       height: 1.15,
                       fontWeight: current ? FontWeight.w600 : FontWeight.w400,
                       color: current
-                          ? colors.onSurface
+                          ? DigiGymDashboardTheme.primaryTextOf(context)
                           : colors.onSurfaceVariant.withValues(
                               alpha: future ? .6 : 1,
                             ),

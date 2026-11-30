@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../widgets/duo_layout.dart';
@@ -42,7 +43,7 @@ class MealDetailsScreen extends StatelessWidget {
         : 0.0;
     final routeTheme = DigiGymScreenTheme.route(context);
     final theme = onLog != null || onAddToPlan != null
-        ? MealsTheme.apply(routeTheme)
+        ? MealsTheme.apply(routeTheme, sage: duo && !kIsWeb)
         : routeTheme;
     return DuoSafeRoute(
       child: Theme(
@@ -165,6 +166,29 @@ class MealDetailsContent extends StatelessWidget {
               textAlign: duo ? TextAlign.center : null,
             ),
           );
+    Widget ingredientRow(String name, String amount) {
+      final aligned = duo && !kIsWeb;
+      return Padding(
+        padding: EdgeInsets.symmetric(vertical: aligned ? 4 : 8),
+        child: aligned
+            ? Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: Text(name, style: theme.textTheme.bodySmall)),
+                  const SizedBox(width: 12),
+                  Text(
+                    amount,
+                    textAlign: TextAlign.end,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              )
+            : Text('$amount · $name'),
+      );
+    }
+
     final details = [
       introGap,
       Text(meal.description),
@@ -231,18 +255,10 @@ class MealDetailsContent extends StatelessWidget {
           children: [
             if (meal.sourceIngredients case final ingredients?)
               for (final item in ingredients)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Text('${item.amount.label} · ${item.name}'),
-                )
+                ingredientRow(item.name, item.amount.label)
             else
               for (final item in meal.ingredients)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Text(
-                    '${item.quantity.label} · ${item.ingredient.name}',
-                  ),
-                ),
+                ingredientRow(item.ingredient.name, item.quantity.label),
           ],
         ),
       ),

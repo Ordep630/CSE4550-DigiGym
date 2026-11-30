@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/digigym_dashboard_theme.dart';
+import '../theme/meals_theme.dart';
 import '../theme/digigym_workout_theme.dart';
 import 'dashboard_glass_card.dart';
 import 'duo_popup_surface.dart';
@@ -35,11 +36,12 @@ class DigiGymDialog extends StatelessWidget {
     final contentTheme = DigiGymDashboardTheme.content(
       DigiGymDashboardTheme.resolve(Theme.of(context)),
     );
-    final base = _workoutConfirmation
+    final controlTheme = _workoutConfirmation
         ? DigiGymWorkoutTheme.confirmation(contentTheme)
         : translucentSurface
         ? DigiGymDashboardTheme.bmiDialog(contentTheme)
         : contentTheme;
+    final base = MealsTheme.retainAccent(context, controlTheme);
     final surfaces = base.extension<DigiGymSurfaces>()!;
     final theme = base.copyWith(
       colorScheme: base.colorScheme.copyWith(primary: surfaces.accent),

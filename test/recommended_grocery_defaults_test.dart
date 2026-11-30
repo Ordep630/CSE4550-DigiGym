@@ -45,7 +45,7 @@ void main() {
       expect(mealCatalog, hasLength(16));
       expect(ingredients, hasLength(26));
       expect(recommendedGroceryDefaults, hasLength(11));
-      expect(c.personalLibrary, hasLength(101));
+      expect(c.personalLibrary, hasLength(113));
       for (final item in ingredients.values) {
         final saved = c.libraryFor(ingredientItem(item));
         expect(saved, isNotNull, reason: item.ingredient.id);
@@ -65,7 +65,7 @@ void main() {
           expect(original.quantity.unit, IngredientUnit.gram);
         }
       }
-      expect(c.personalLibrary.map((i) => i.id).toSet(), hasLength(101));
+      expect(c.personalLibrary.map((i) => i.id).toSet(), hasLength(113));
       expect(c.items, isEmpty);
       expect(c.savedLists, isEmpty);
       // Library aliases must not change existing purchase conversions/handling.
@@ -105,7 +105,7 @@ void main() {
         ),
       );
       await c.initialize();
-      expect(c.personalLibrary, hasLength(101));
+      expect(c.personalLibrary, hasLength(113));
       for (final old in preferences) {
         final ingredient = mealCatalog
             .expand((meal) => meal.ingredients)
@@ -154,7 +154,7 @@ void main() {
     await c.initialize();
     expect(c.error, isNull);
     final after = document(store, c);
-    expect(after['catalogLibraryVersion'], 2);
+    expect(after['catalogLibraryVersion'], 3);
     for (final row in before['personalLibrary'] as List) {
       expect(
         c.personalLibrary.singleWhere((i) => i.id == row['id']).toJson(),
@@ -227,11 +227,11 @@ void main() {
     final before = document(store, c)..['catalogLibraryVersion'] = 1;
     store.values[c.storageKey] = jsonEncode(before);
     await Future.wait([c.refreshCatalogLibrary(), c.refreshCatalogLibrary()]);
-    expect(c.personalLibrary, hasLength(101));
+    expect(c.personalLibrary, hasLength(113));
     expect(c.personalLibrary.any((i) => i.catalogId == 'bananas'), isFalse);
     expect(c.items.single.toJson(), row.copyWith(purchased: true).toJson());
     expect(document(store, c)['savedLists'], before['savedLists']);
-    expect(document(store, c)['catalogLibraryVersion'], 2);
+    expect(document(store, c)['catalogLibraryVersion'], 3);
     final writes = store.writes.length;
     await c.refreshCatalogLibrary();
     expect(store.writes, hasLength(writes));

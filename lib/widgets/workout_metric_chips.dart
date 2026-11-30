@@ -1,3 +1,5 @@
+import '../theme/digigym_dashboard_theme.dart';
+
 import 'package:flutter/material.dart';
 
 import '../models/exercise.dart';
@@ -50,7 +52,7 @@ class WorkoutRoutineMetrics extends StatelessWidget {
         MealMacroChip(
           label: number,
           value: unit,
-          labelColor: Theme.of(context).colorScheme.onSurface,
+          labelColor: DigiGymDashboardTheme.primaryTextOf(context),
           labelWeight: FontWeight.w600,
           valueWeight: FontWeight.w400,
         ),

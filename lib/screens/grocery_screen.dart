@@ -22,6 +22,8 @@ import 'saved_grocery_lists_screen.dart';
 import 'saved_grocery_list_detail_screen.dart';
 import '../theme/digigym_dashboard_theme.dart';
 import '../theme/digigym_screen_theme.dart';
+import '../theme/groceries_theme.dart';
+import '../widgets/grocery_empty_state.dart';
 import '../widgets/dashboard_glass_card.dart';
 import '../widgets/grocery_shopping_card.dart';
 import '../widgets/workout_app_bar.dart';
@@ -125,7 +127,10 @@ class _GroceryScreenState extends State<GroceryScreen> {
           settings: const RouteSettings(name: '/groceries/saved-lists'),
           builder: (_) => DuoSafeRoute(
             child: Theme(
-              data: DigiGymScreenTheme.route(context),
+              data: GroceriesTheme.apply(
+                context,
+                DigiGymScreenTheme.route(context),
+              ),
               child: DigiGymAtmosphericBackground(
                 child: SavedGroceryListsScreen(
                   controller: controller,
@@ -329,6 +334,7 @@ class _GroceryScreenState extends State<GroceryScreen> {
         content: const Text('Grocery item removed'),
         action: SnackBarAction(
           label: 'Undo',
+          textColor: GroceriesTheme.sageAccentOf(context),
           onPressed: () => controller.restore(item),
         ),
       ),
@@ -370,7 +376,7 @@ class _GroceryScreenState extends State<GroceryScreen> {
                 decoration: item.purchased ? TextDecoration.lineThrough : null,
                 color: item.purchased
                     ? theme.colorScheme.onSurfaceVariant
-                    : theme.colorScheme.onSurface,
+                    : DigiGymDashboardTheme.primaryTextOf(context),
               ),
             ),
             subtitle: Text(
@@ -397,7 +403,10 @@ class _GroceryScreenState extends State<GroceryScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      GroceriesTheme(child: Builder(builder: _buildPage));
+
+  Widget _buildPage(BuildContext context) {
     final controller = _controller();
     final theme = Theme.of(context);
     final expandedDuo = DuoLayout.hasExpandedLandscape(context);
@@ -770,9 +779,11 @@ class _CurrentShoppingWorkspaceState extends State<_CurrentShoppingWorkspace>
   }) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final accent = theme.brightness == Brightness.dark
-        ? DigiGymDarkColors.loginGreen
-        : colors.primary;
+    final accent =
+        GroceriesTheme.sageAccentOf(context) ??
+        (theme.brightness == Brightness.dark
+            ? DigiGymDarkColors.loginGreen
+            : colors.primary);
     return ChoiceChip(
       key: key,
       label: expandLabel
@@ -821,9 +832,11 @@ class _CurrentShoppingWorkspaceState extends State<_CurrentShoppingWorkspace>
     _syncTabCount();
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final accent = theme.brightness == Brightness.dark
-        ? DigiGymDarkColors.loginGreen
-        : colors.primary;
+    final accent =
+        GroceriesTheme.sageAccentOf(context) ??
+        (theme.brightness == Brightness.dark
+            ? DigiGymDarkColors.loginGreen
+            : colors.primary);
     final browsing =
         widget.duo &&
         widget.catalog != null &&
@@ -890,7 +903,9 @@ class _CurrentShoppingWorkspaceState extends State<_CurrentShoppingWorkspace>
                 child: Text(
                   '${category?.label ?? 'All Items'} ($count)',
                   style: theme.textTheme.bodyMedium?.copyWith(
-                    color: selected ? accent : colors.onSurface,
+                    color: selected
+                        ? accent
+                        : DigiGymDashboardTheme.primaryTextOf(context),
                     fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
                   ),
                 ),
@@ -977,8 +992,13 @@ class _CurrentShoppingWorkspaceState extends State<_CurrentShoppingWorkspace>
           : !DuoLayout.isOuterDisplay(context),
       compactAdd: DuoLayout.hasExpandedLandscape(context),
     );
-    final itemCards = <Widget>[
-      if (shown.isEmpty) ...[
+    final trulyEmpty =
+        widget.duo &&
+        GroceriesTheme.isNativeDuo(context) &&
+        widget.controller.ready &&
+        widget.items.isEmpty;
+    List<Widget> itemCards() => <Widget>[
+      if (shown.isEmpty && !trulyEmpty) ...[
         const SizedBox(height: 12),
         DashboardGlassCard(
           key: const ValueKey('groceries-empty'),
@@ -1018,6 +1038,32 @@ class _CurrentShoppingWorkspaceState extends State<_CurrentShoppingWorkspace>
         ),
       ],
     ];
+    Widget shoppingItems({required bool primary}) => trulyEmpty
+        ? CustomScrollView(
+            key: const PageStorageKey('empty-shopping-items'),
+            primary: primary,
+            slivers: [
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: Padding(
+                  padding: EdgeInsets.only(
+                    bottom: 20 + MediaQuery.paddingOf(context).bottom,
+                  ),
+                  child: const GroceryEmptyState.shopping(
+                    key: ValueKey('groceries-empty'),
+                  ),
+                ),
+              ),
+            ],
+          )
+        : ListView(
+            key: const PageStorageKey('folded-shopping-items'),
+            primary: primary,
+            padding: EdgeInsets.only(
+              bottom: 20 + MediaQuery.paddingOf(context).bottom,
+            ),
+            children: itemCards(),
+          );
     final filterRow = Row(
       key: const ValueKey('grocery-filter-row'),
       children: [
@@ -1059,7 +1105,7 @@ class _CurrentShoppingWorkspaceState extends State<_CurrentShoppingWorkspace>
       if (widget.duo && widget.sourceActions != null) widget.sourceActions!,
       const SizedBox(height: 12),
       filterRow,
-      ...itemCards,
+      ...itemCards(),
     ];
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -1105,18 +1151,7 @@ class _CurrentShoppingWorkspaceState extends State<_CurrentShoppingWorkspace>
                             child: ClipRect(
                               child: Material(
                                 type: MaterialType.transparency,
-                                child: ListView(
-                                  key: const PageStorageKey(
-                                    'folded-shopping-items',
-                                  ),
-                                  primary: true,
-                                  padding: EdgeInsets.only(
-                                    bottom:
-                                        20 +
-                                        MediaQuery.paddingOf(context).bottom,
-                                  ),
-                                  children: itemCards,
-                                ),
+                                child: shoppingItems(primary: true),
                               ),
                             ),
                           ),
@@ -1455,15 +1490,21 @@ class _CurrentShoppingWorkspaceState extends State<_CurrentShoppingWorkspace>
                           child: ClipRect(
                             child: Material(
                               type: MaterialType.transparency,
-                              child: ListView(
-                                key: const PageStorageKey('duo-shopping-items'),
-                                primary: true,
-                                padding: EdgeInsets.only(
-                                  bottom:
-                                      20 + MediaQuery.paddingOf(context).bottom,
-                                ),
-                                children: itemCards,
-                              ),
+                              child: trulyEmpty
+                                  ? shoppingItems(primary: true)
+                                  : ListView(
+                                      key: const PageStorageKey(
+                                        'duo-shopping-items',
+                                      ),
+                                      primary: true,
+                                      padding: EdgeInsets.only(
+                                        bottom:
+                                            20 +
+                                            MediaQuery.paddingOf(context)
+                                                .bottom,
+                                      ),
+                                      children: itemCards(),
+                                    ),
                             ),
                           ),
                         ),
@@ -1499,7 +1540,7 @@ class _CurrentShoppingWorkspaceState extends State<_CurrentShoppingWorkspace>
                       ),
                       const SizedBox(height: 12),
                       statusFilters,
-                      ...itemCards,
+                      ...itemCards(),
                     ],
                   ),
                 _libraryView(embedded: true),
@@ -1515,11 +1556,15 @@ class _CurrentShoppingWorkspaceState extends State<_CurrentShoppingWorkspace>
                       ),
                     )
                   else
-                    ListView(
-                      primary: false,
-                      padding: const EdgeInsets.only(top: 20),
-                      children: const [Text('No saved lists yet.')],
-                    )
+                    GroceriesTheme.isNativeDuo(context)
+                        ? const GroceryEmptyState.saved(
+                            key: ValueKey('saved-lists-empty'),
+                          )
+                        : ListView(
+                            primary: false,
+                            padding: const EdgeInsets.only(top: 20),
+                            children: const [Text('No saved lists yet.')],
+                          )
                 else
                   SavedGroceryListsScreen(
                     controller: widget.controller,
@@ -1628,7 +1673,9 @@ class _DuoShoppingWorkspaceState extends State<_DuoShoppingWorkspace> {
                       category?.label ?? 'All Items',
                       style: theme.textTheme.bodyMedium?.copyWith(
                         fontWeight: selected ? FontWeight.w600 : null,
-                        color: selected ? colors.primary : colors.onSurface,
+                        color: selected
+                            ? colors.primary
+                            : DigiGymDashboardTheme.primaryTextOf(context),
                       ),
                     ),
                   ),
@@ -1774,7 +1821,7 @@ class _DuoShoppingWorkspaceState extends State<_DuoShoppingWorkspace> {
                     labelStyle: theme.textTheme.labelLarge?.copyWith(
                       color: status == _filter
                           ? colors.primary
-                          : colors.onSurface,
+                          : DigiGymDashboardTheme.primaryTextOf(context),
                     ),
                     showCheckmark: false,
                     onSelected: (_) => setState(() => _filter = status),

@@ -238,27 +238,34 @@ class DashboardPage extends StatelessWidget {
     TextStyle? actionStyle,
   }) {
     final workout = session;
-    MonthlyActivityCalendar calendar({
-      List<WorkoutScheduleDay> days = const [],
-    }) => MonthlyActivityCalendar(
-      clock: clock,
-      highlightColor: accent,
-      days: days,
-      expandCard: expandCard,
-      integratedHeader: integratedHeader,
-      headingStyle: headingStyle,
-      glassVariant: glassVariant,
-      refinedDateLabel: refineAndroid,
-      dateRowScale: dateRowScale,
-      compactSixWeekMonths: compactSixWeekMonths,
-      actionStyle: actionStyle,
-      onViewHistory: refineAndroid && workout != null ? onViewActivity : null,
-      // Food Diary has no historical target snapshots or established goal-hit
-      // rule. Genesis/Yoni must supply verified outcomes before dates go here;
-      // never compare old intake to the current mutable profile target.
-      verifiedCalorieGoalDays: const {},
-      onCompletedDate: workout == null ? null : onActivitySelected,
-      onTodayChanged: workout == null ? null : onActivityDayChanged,
+    Widget calendar({List<WorkoutScheduleDay> days = const []}) => Builder(
+      builder: (context) {
+        final native =
+            !kIsWeb &&
+            Theme.of(context).platform == TargetPlatform.iOS &&
+            DuoLayout.poseOf(context) != null &&
+            DuoLayout.regionsOf(context) != null;
+        return MonthlyActivityCalendar(
+          nutrition: native ? nutrition : null,
+          calorieTarget: native ? _calorieTarget : null,
+          clock: clock,
+          highlightColor: accent,
+          days: days,
+          expandCard: expandCard,
+          integratedHeader: integratedHeader,
+          headingStyle: headingStyle,
+          glassVariant: glassVariant,
+          refinedDateLabel: refineAndroid,
+          dateRowScale: dateRowScale,
+          compactSixWeekMonths: compactSixWeekMonths,
+          actionStyle: actionStyle,
+          onViewHistory: refineAndroid && workout != null
+              ? onViewActivity
+              : null,
+          onCompletedDate: workout == null ? null : onActivitySelected,
+          onTodayChanged: workout == null ? null : onActivityDayChanged,
+        );
+      },
     );
     return workout == null
         ? calendar()

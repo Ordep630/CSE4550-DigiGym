@@ -326,6 +326,26 @@ class NutritionController extends ChangeNotifier {
     }, food: true);
   }
 
+  /// Remove exactly one persisted intake record, never its scheduled meal.
+  Future<bool?> removeFoodLog(FoodEntry entry) {
+    if (!current ||
+        entry.id == null ||
+        entry.authUserId.toString() != accountId) {
+      throw StateError(
+        'This food log is not available for the active account.',
+      );
+    }
+    return mutate(() async {
+      if (!await source.deleteFoodEntry(entry.id!)) {
+        throw StateError('Food log unavailable.');
+      }
+      // A confirmed removal ends this request's retry lifetime. A later log
+      // can use a different serving amount without reviving the old attempt.
+      _scheduledAttempts.remove(entry.requestId);
+      return true;
+    }, food: true);
+  }
+
   final DateTime Function() clock;
   final Map<DateTime, List<FoodEntry>> _days = {};
   final Set<DateTime> _staleDays = {};
@@ -393,6 +413,12 @@ class NutritionController extends ChangeNotifier {
 
   Future<void> initialize() async =>
       Future.wait([loadDay(date), loadLibrary()]);
+
+  // Nullable storage keeps already-running controllers safe across hot reload.
+  int? _foodHistoryRevision;
+  int get foodHistoryRevision => _foodHistoryRevision ?? 0;
+  void _invalidateFoodHistory() =>
+      _foodHistoryRevision = foodHistoryRevision + 1;
 
   Future<List<FoodEntry>> foodHistory() async {
     if (!current) throw StateError('Sign in again to view food history.');
@@ -481,6 +507,7 @@ class NutritionController extends ChangeNotifier {
 
   Future<void> refreshToday() async {
     if (!current) return;
+    _invalidateFoodHistory();
     _staleDays.addAll(_days.keys);
     await loadDay(date);
     if (!current) return;
@@ -580,6 +607,7 @@ class NutritionController extends ChangeNotifier {
     try {
       final result = await operation();
       if (!current) throw StateError('The active account changed.');
+      if (food) _invalidateFoodHistory();
       try {
         if (food) {
           // Keep the last persisted rows visible while refreshing. Emptying the

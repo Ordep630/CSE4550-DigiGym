@@ -593,7 +593,10 @@ class _FoodHistoryScreenState extends State<FoodHistoryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = DigiGymWorkoutTheme.apply(DigiGymScreenTheme.route(context));
+    final theme = MealsTheme.retainAccent(
+      context,
+      DigiGymWorkoutTheme.apply(DigiGymScreenTheme.route(context)),
+    );
     return DuoSafeRoute(
       child: Theme(
         data: theme,

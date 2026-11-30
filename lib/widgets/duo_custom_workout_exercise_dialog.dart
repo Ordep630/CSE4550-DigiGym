@@ -246,7 +246,9 @@ class _DuoCustomWorkoutExerciseDialogState
                                   fontWeight: FontWeight.w600,
                                   color: expanded
                                       ? green
-                                      : theme.colorScheme.onSurface,
+                                      : DigiGymDashboardTheme.primaryTextOf(
+                                          context,
+                                        ),
                                 ),
                               ),
                             ),

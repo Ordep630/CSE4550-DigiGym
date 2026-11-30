@@ -13,6 +13,8 @@ abstract final class DigiGymDarkColors {
   // Existing Profile Log Out red, shared with destructive dialog actions.
   static const destructive = Color(0xFFFF5F68);
   static const primaryText = Color(0xFFF4F7F5);
+  // Approved iPhone dark text; surface ink remains independent of typography.
+  static const softPrimaryText = Color(0xFFE8EEEC);
   static const secondaryText = Color(0xFFABB5AF);
 }
 
@@ -47,6 +49,14 @@ abstract final class DigiGymDashboardTheme {
   static const numberFont = 'DigiGymDoto';
   static const cardRadius = 16.0;
 
+  static Color primaryTextOf(BuildContext context, {Color? fallback}) {
+    final theme = Theme.of(context);
+    return theme.brightness == Brightness.dark &&
+            theme.platform == TargetPlatform.iOS
+        ? DigiGymDarkColors.softPrimaryText
+        : fallback ?? theme.colorScheme.onSurface;
+  }
+
   /// Only the light dashboard calorie flame: a compact warm separation shadow.
   static const calorieFlameLightShadow = Shadow(
     color: Color(0x487F6A24),
@@ -55,9 +65,39 @@ abstract final class DigiGymDashboardTheme {
   );
 
   /// Apply to page content, leaving navigation typography untouched.
-  static ThemeData content(ThemeData base) =>
-      controls(base)
-          .copyWith(textTheme: base.textTheme.apply(fontFamily: textFont));
+  static ThemeData content(ThemeData base) {
+    final themed = controls(base)
+        .copyWith(textTheme: base.textTheme.apply(fontFamily: textFont));
+    if (themed.brightness != Brightness.dark ||
+        themed.platform != TargetPlatform.iOS) {
+      return themed;
+    }
+    // Resolve the default title after applying the content font, preserving
+    // its existing metrics and leaving subtitle and icon colors independent.
+    final title =
+        themed.listTileTheme.titleTextStyle ??
+        (themed.useMaterial3 ||
+                themed.listTileTheme.style == ListTileStyle.drawer
+            ? themed.textTheme.bodyLarge
+            : themed.textTheme.titleMedium);
+    // Raw app themes are not localized yet. Main/route content calls this
+    // again with Theme.of(context), once Flutter has resolved font metrics.
+    if (title?.fontSize == null) return themed;
+    final primary =
+        title?.color == null ||
+        title?.color == Colors.white ||
+        title?.color == themed.colorScheme.onSurface ||
+        title?.color == DigiGymDarkColors.softPrimaryText;
+    return primary
+        ? themed.copyWith(
+            listTileTheme: themed.listTileTheme.copyWith(
+              titleTextStyle: title?.copyWith(
+                color: DigiGymDarkColors.softPrimaryText,
+              ),
+            ),
+          )
+        : themed;
+  }
 
   /// Scoped below the navigation's Theme, including when pushed forms opt in.
   /// Keep every navigation, glass and background field of DigiGymSurfaces intact.
@@ -122,9 +162,12 @@ abstract final class DigiGymDashboardTheme {
           onSurfaceVariant: DigiGymDarkColors.secondaryText,
           outlineVariant: DigiGymDarkColors.primaryText.withValues(alpha: 0.08),
         );
+    final primaryInk = base.platform == TargetPlatform.iOS
+        ? DigiGymDarkColors.softPrimaryText
+        : colors.onSurface;
     final text = base.textTheme.apply(
-      bodyColor: colors.onSurface,
-      displayColor: colors.onSurface,
+      bodyColor: primaryInk,
+      displayColor: primaryInk,
     );
 
     return base.copyWith(
@@ -149,7 +192,7 @@ abstract final class DigiGymDashboardTheme {
       listTileTheme: base.listTileTheme.copyWith(iconColor: colors.primary),
       expansionTileTheme: base.expansionTileTheme.copyWith(
         textColor: colors.primary,
-        collapsedTextColor: colors.onSurface,
+        collapsedTextColor: primaryInk,
         iconColor: colors.primary,
         collapsedIconColor: colors.onSurfaceVariant,
         backgroundColor: Colors.transparent,

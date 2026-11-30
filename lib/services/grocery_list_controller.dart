@@ -6,6 +6,7 @@ import 'package:serverpod_auth_idp_flutter/serverpod_auth_idp_flutter.dart'
 import 'package:uuid/uuid.dart';
 
 import '../data/grocery_catalog.dart';
+import '../data/genesis_grocery_defaults.dart';
 import '../data/recommended_grocery_defaults.dart';
 import '../models/grocery_amount.dart';
 import '../models/grocery_item.dart';
@@ -53,7 +54,7 @@ class GroceryListController extends ChangeNotifier {
   final List<GroceryItem> _recent = [];
   final Map<String, GroceryLibraryItem> _personal = {};
   final Map<String, SavedGroceryList> _savedLists = {};
-  static const _currentCatalogVersion = 2;
+  static const _currentCatalogVersion = 3;
   int _catalogVersion = 0;
   bool _catalogPending = false;
   int _nextCustom = 0;
@@ -145,7 +146,7 @@ class GroceryListController extends ChangeNotifier {
     final identity = catalog != null
         ? 'catalog:$catalog'
         : item.ingredientId != null
-        ? 'ingredient:${item.ingredientId}'
+        ? 'ingredient:${genesisLibraryIngredientId(item.ingredientId)}'
         : '${normalizeGroceryName(item.name)}:${item.category.name}';
     return 'personal:${const Uuid().v5(Namespace.url.value, '$accountKey:$identity')}';
   }
@@ -160,7 +161,9 @@ class GroceryListController extends ChangeNotifier {
     if (catalog != null && savedCatalog == catalog) {
       return true;
     }
-    if (item.ingredientId != null && saved.ingredientId == item.ingredientId) {
+    if (item.ingredientId != null &&
+        genesisLibraryIngredientId(saved.ingredientId) ==
+            genesisLibraryIngredientId(item.ingredientId)) {
       return true;
     }
     final savedKnown = saved.catalogId != null || saved.ingredientId != null;
@@ -460,6 +463,11 @@ class GroceryListController extends ChangeNotifier {
     // Upgrade only the new defaults. Never resurrect deleted version-1 entries.
     if (_catalogVersion < 2) {
       for (final item in recommendedGroceryDefaults) {
+        _savePersonal(item);
+      }
+    }
+    if (_catalogVersion < 3) {
+      for (final item in genesisGroceryDefaults) {
         _savePersonal(item);
       }
     }

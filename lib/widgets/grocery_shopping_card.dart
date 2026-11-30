@@ -32,6 +32,7 @@ class GroceryShoppingCard extends StatelessWidget {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
     final ink = theme.colorScheme.onSurface;
+    final textInk = DigiGymDashboardTheme.primaryTextOf(context);
     final muted = theme.colorScheme.onSurfaceVariant;
     final progress = total == 0 ? 0.0 : purchased / total;
     return DashboardGlassCard(
@@ -98,12 +99,14 @@ class GroceryShoppingCard extends StatelessWidget {
                         style: theme.textTheme.headlineMedium?.copyWith(
                           fontSize: 32,
                           fontWeight: FontWeight.w600,
-                          color: ink,
+                          color: textInk,
                         ),
                       ),
                       Text(
                         'items checked off',
-                        style: theme.textTheme.bodyMedium?.copyWith(color: ink),
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: textInk,
+                        ),
                       ),
                     ],
                   ),
@@ -127,7 +130,7 @@ class GroceryShoppingCard extends StatelessWidget {
                   textAlign: TextAlign.right,
                   style: theme.textTheme.bodySmall?.copyWith(
                     fontWeight: FontWeight.w700,
-                    color: ink,
+                    color: textInk,
                   ),
                 ),
                 if (!duoAdd || showAdd) ...[

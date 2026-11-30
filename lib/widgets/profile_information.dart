@@ -37,9 +37,10 @@ class ProfileInformation extends StatelessWidget {
               DigiGymFitnessLevelColors.intermediate =>
                 DigiGymWorkoutTheme.intermediatePlanAccent,
               DigiGymFitnessLevelColors.advanced => theme.colorScheme.error,
-              _ => valueColor ?? theme.colorScheme.onSurface,
+              _ => valueColor ?? DigiGymDashboardTheme.primaryTextOf(context),
             }
-          : valueColor ?? (dark ? theme.colorScheme.onSurface : null),
+          : valueColor ??
+                (dark ? DigiGymDashboardTheme.primaryTextOf(context) : null),
     );
     final content = LayoutBuilder(
       builder: (context, constraints) {
