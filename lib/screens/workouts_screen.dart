@@ -1,3 +1,5 @@
+import '../services/recommendation_preferences.dart';
+
 import 'dart:math' as math;
 import 'dart:async';
 
@@ -87,6 +89,9 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
   WorkoutScheduleController? _owned;
   final _scheduleKey = GlobalKey();
   bool _restored = false;
+  List<WorkoutView>? _visibleViews;
+  bool _remappingViews = false;
+  bool _foldedRecommendation = false;
   bool _userSwiping = false;
   int? _requestedPage;
   bool _wasModernDuo = false;
@@ -185,7 +190,8 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
         : stored is WorkoutView
         ? stored
         : WorkoutView.myPlan;
-    return _syncAssignment && view == WorkoutView.exercises
+    return (_syncAssignment && view == WorkoutView.exercises) ||
+            !_views.contains(view)
         ? WorkoutView.myPlan
         : view;
   }
@@ -229,6 +235,28 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
       });
     }
     _wasModernDuo = modern;
+    final visible = _views;
+    final previous = _visibleViews;
+    _visibleViews = visible;
+    if (_restored && previous != null && !listEquals(previous, visible)) {
+      if (!visible.contains(_view)) _view = WorkoutView.myPlan;
+      _remappingViews = true;
+      _requestedPage = null;
+      _userSwiping = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (_pages.hasClients) _pages.jumpToPage(_pageIndex(_view));
+        _remappingViews = false;
+        PageStorage.maybeOf(context)
+            ?.writeState(context, _view, identifier: _storageKey);
+        if (!_showRecommendations && _foldedRecommendation) {
+          final route = _foldedExercisesRoute;
+          _foldedExercisesRoute = null;
+          _foldedRecommendation = false;
+          if (route?.isActive == true) route!.navigator?.removeRoute(route);
+        }
+      });
+    }
     if (_restored) return;
     _restored = true;
     _view = _savedView();
@@ -259,12 +287,18 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
     }
   }
 
-  List<WorkoutView> get _views => _syncAssignment
-      ? [WorkoutView.myPlan, WorkoutView.moreWorkouts, WorkoutView.myWorkouts]
-      : WorkoutView.values;
+  bool get _showRecommendations =>
+      RecommendationPreferencesScope.workoutsVisible(context);
+  List<WorkoutView> get _views => [
+    WorkoutView.myPlan,
+    if (!_syncAssignment) WorkoutView.exercises,
+    if (_showRecommendations) WorkoutView.moreWorkouts,
+    WorkoutView.myWorkouts,
+  ];
   int _pageIndex(WorkoutView view) =>
       _views.indexOf(view).clamp(0, _views.length - 1);
   Future<void> _showView(WorkoutView view) async {
+    if (!_views.contains(view)) return;
     if (view != _view &&
         _view == WorkoutView.myWorkouts &&
         !await canLeaveInlineEditor()) {
@@ -283,6 +317,7 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
   }
 
   void _pageChanged(int index) {
+    if (_remappingViews || index < 0 || index >= _views.length) return;
     // Scrollable.ensureVisible in a nested right-hand pane can request an
     // unrelated horizontal offset. Only a tab tap or user swipe changes tabs.
     if (_syncAssignment &&
@@ -596,9 +631,15 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
         expandedExercises: foldedDetail ? _expansionFor(plan, day?.date) : null,
       ),
     );
-    if (foldedDetail) _foldedExercisesRoute = route;
+    if (foldedDetail) {
+      _foldedExercisesRoute = route;
+      _foldedRecommendation = duoRecommendation;
+    }
     Navigator.of(context).push<void>(route).whenComplete(() {
-      if (identical(_foldedExercisesRoute, route)) _foldedExercisesRoute = null;
+      if (identical(_foldedExercisesRoute, route)) {
+        _foldedExercisesRoute = null;
+        _foldedRecommendation = false;
+      }
     });
   }
 
@@ -609,6 +650,7 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
           listenable: Listenable.merge([
             _schedule,
             ?widget.session,
+            ?widget.session?.history,
             ?widget.checklist,
           ]),
           builder: (context, _) => _build(context),
@@ -686,14 +728,44 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
         theme.platform == TargetPlatform.iOS &&
         DuoLayout.poseOf(context) != null &&
         DuoLayout.regionsOf(context) != null;
+    // Keep the approved initial spacing inside each scroll viewport, as the
+    // Food Diary does, instead of leaving a stationary gap beneath the tabs.
+    final scrollTopInset = nativeDuo && (modernDuo || _syncAssignment)
+        ? 12.0
+        : 0.0;
     final alignLandscape =
         nativeDuo &&
         DuoLayout.poseOf(context) == DuoPose.expandedLandscape &&
         DuoLayout.regionsOf(context)?.display == DuoDisplay.inner;
+    final inlineDatePreview =
+        alignLandscape && assignment != null && assignment.date != _today;
+    final alignFoldedPortrait =
+        nativeDuo &&
+        DuoLayout.poseOf(context) == DuoPose.closedPortrait &&
+        DuoLayout.regionsOf(context)?.display == DuoDisplay.outer;
     final recommendedTitleStyle = theme.textTheme.titleLarge?.copyWith(
       fontFamily: DigiGymDashboardTheme.textFont,
       fontWeight: FontWeight.w600,
     );
+    const gutter = 20.0;
+    double foldedContentTop(double width) {
+      final title = TextPainter(
+        text: TextSpan(
+          text: 'Recommended Workouts',
+          style: recommendedTitleStyle,
+        ),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout(maxWidth: math.max(0, width - 2 * gutter));
+      // Match the text's natural start inside Recommended's existing title row.
+      final leading = math.max(
+        0.0,
+        (kMinInteractiveDimension - title.height) / 2,
+      );
+      title.dispose();
+      return scrollTopInset + leading;
+    }
+
     Widget recommendedHeading() => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -810,12 +882,16 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
         ],
         if (modernDuo || _syncAssignment)
           _DuoWorkoutTabs(
+            key: ValueKey(('workout-tabs', _showRecommendations)),
+            showRecommendations: _showRecommendations,
             compact: !modernDuo,
             selected: _view,
             onSelected: (view) => _showView(view),
           ),
         SizedBox(
-          height: modernDuo || _syncAssignment
+          height: scrollTopInset > 0
+              ? 0
+              : modernDuo || _syncAssignment
               ? 12
               : expandedDuo
               ? 24
@@ -823,7 +899,6 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
         ),
       ],
     );
-    const gutter = 20.0;
     const scheduleMin = 310.0;
     final overviewMin = _syncAssignment
         ? 320.0
@@ -852,13 +927,34 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
             ],
           )
         : null;
+    final recoveryReceipt = nativeDuo && plan.isRecovery
+        ? DailyOverviewData.recoveryReceipt(
+            accountId:
+                widget.session?.accountAvailable == true &&
+                    widget.session?.accountId == widget.user.accountId
+                ? widget.user.accountId
+                : null,
+            plan: plan,
+            date: assignment?.date ?? _today,
+            history: widget.session?.history.value ?? const [],
+          )
+        : null;
     final recommended = !hasPrescription
         ? _assignmentMessage(context, assignment!, header: cardHeader)
         : WorkoutOverview(
+            displayTitle: nativeDuo && _syncAssignment
+                ? (assignment?.workoutTitle ??
+                      (plan.customPlanId == null
+                          ? plan.title
+                          : 'Custom Workout'))
+                : null,
             header: cardHeader,
             progress: _syncAssignment
                 ? WorkoutSetProgress(
                     plan: plan,
+                    recoveryCompleted: nativeDuo && plan.isRecovery
+                        ? recoveryReceipt != null
+                        : null,
                     checklist: assignment?.date == _today
                         ? widget.checklist
                         : null,
@@ -1013,10 +1109,10 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
         return SingleChildScrollView(
           key: PageStorageKey(('duo-workout-plan', account, name)),
           primary: false,
-          // PageView clips both panes to the shared vertical viewport.
-          clipBehavior: Clip.none,
+          // Each native pane clips at the tab divider, including during drags.
+          clipBehavior: nativeDuo ? Clip.hardEdge : Clip.none,
           padding: EdgeInsets.only(
-            top: top,
+            top: top + scrollTopInset,
             bottom: gutter + MediaQuery.paddingOf(context).bottom,
           ),
           child: content,
@@ -1032,7 +1128,10 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
       second: independent ? pane('schedule', planner) : planner,
     );
 
-    Widget section(WorkoutView view) => switch (view) {
+    Widget section(
+      WorkoutView view, {
+      double? compactTopPadding,
+    }) => switch (view) {
       WorkoutView.myWorkouts =>
         _customPlans == null
             ? const Text('Sign in to create local workout plans.')
@@ -1041,6 +1140,8 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
                 store: _customPlans!,
                 user: widget.user,
                 recommendedDays: _schedule.workoutDays,
+                scrollTopInset: scrollTopInset,
+                compactTopPadding: compactTopPadding,
               ),
       WorkoutView.myPlan => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1093,7 +1194,7 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
                       '${plan.exercises.length} exercises · Estimated ${plan.durationMinutes} min',
                     ),
                     const SizedBox(height: 16),
-                  ] else if (!canExecute) ...[
+                  ] else if (!canExecute && !alignLandscape) ...[
                     Text(
                       plan.isRecovery
                           ? 'Recovery Day · Preview only'
@@ -1114,6 +1215,16 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
                     checklist: canExecute ? widget.checklist : null,
                     prescriptionChips: _syncAssignment,
                     concise: _syncAssignment,
+                    headerLeading: inlineDatePreview
+                        ? Text(
+                            'Preview',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              fontSize: theme.textTheme.labelLarge?.fontSize,
+                              fontWeight: FontWeight.w400,
+                            ),
+                          )
+                        : null,
+                    headerBottomSpacing: inlineDatePreview ? 4 : 8,
                     canRecord: assignment == null
                         ? null
                         : () => _canTrackDay(assignment.date, plan),
@@ -1224,21 +1335,26 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
         ],
       ),
     };
-    Widget singleColumnPage(BuildContext context, WorkoutView view) => ListView(
-      key: PageStorageKey(('workout-scroll', account, view)),
-      padding: EdgeInsets.fromLTRB(
-        gutter,
-        0,
-        gutter,
-        gutter + MediaQuery.paddingOf(context).bottom,
-      ),
-      children: [
-        if (!expandedDuo && !_syncAssignment) header,
-        view == WorkoutView.myPlan
-            ? section(view)
-            : DuoLayout.safePanel(context, section(view)),
-      ],
-    );
+    Widget singleColumnPage(BuildContext context, WorkoutView view) =>
+        LayoutBuilder(
+          builder: (context, constraints) => ListView(
+            key: PageStorageKey(('workout-scroll', account, view)),
+            padding: EdgeInsets.fromLTRB(
+              gutter,
+              alignFoldedPortrait && view == WorkoutView.myPlan
+                  ? foldedContentTop(constraints.maxWidth)
+                  : scrollTopInset,
+              gutter,
+              gutter + MediaQuery.paddingOf(context).bottom,
+            ),
+            children: [
+              if (!expandedDuo && !_syncAssignment) header,
+              view == WorkoutView.myPlan
+                  ? section(view)
+                  : DuoLayout.safePanel(context, section(view)),
+            ],
+          ),
+        );
 
     Widget modernPlan() => LayoutBuilder(
       builder: (context, constraints) {
@@ -1259,7 +1375,7 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
           return SingleChildScrollView(
             padding: EdgeInsets.fromLTRB(
               gutter,
-              alignLandscape ? 20 : 8,
+              (alignLandscape ? 20 : 8) + scrollTopInset,
               gutter,
               gutter + MediaQuery.paddingOf(context).bottom,
             ),
@@ -1281,7 +1397,7 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
             second: pureRest
                 ? Padding(
                     padding: EdgeInsets.only(
-                      top: alignLandscape ? 20 : 8,
+                      top: (alignLandscape ? 20 : 8) + scrollTopInset,
                       bottom: gutter + MediaQuery.paddingOf(context).bottom,
                     ),
                     child: const _DuoRestMessage(),
@@ -1438,13 +1554,21 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
 
     Widget page(WorkoutView view) {
       return TickerMode(
+        key: ValueKey(view),
         enabled: view == _view,
         child: ExcludeSemantics(
           excluding: view != _view,
           child: ExcludeFocus(
             excluding: view != _view,
             child: view == WorkoutView.myWorkouts
-                ? section(view)
+                ? LayoutBuilder(
+                    builder: (context, constraints) => section(
+                      view,
+                      compactTopPadding: alignFoldedPortrait
+                          ? foldedContentTop(constraints.maxWidth)
+                          : null,
+                    ),
+                  )
                 : modernDuo
                 ? view == WorkoutView.myPlan
                       ? modernPlan()
@@ -1496,6 +1620,11 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
         controller: _pages,
         onPageChanged: _pageChanged,
         itemCount: _views.length,
+        findChildIndexCallback: (key) {
+          if (key is! ValueKey<WorkoutView>) return null;
+          final index = _views.indexOf(key.value);
+          return index < 0 ? null : index;
+        },
         itemBuilder: (context, index) => page(_views[index]),
       ),
     );
@@ -1528,7 +1657,18 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
               // Shared controls stay stationary above the pages.
               if (expandedDuo || _syncAssignment)
                 DuoLayout.safePanel(context, header),
-              Expanded(child: pages),
+              Expanded(
+                // Contain ancestor-painted ink as well as scroll content below
+                // the stationary tabs, without changing the viewport geometry.
+                child: nativeDuo
+                    ? ClipRect(
+                        child: Material(
+                          type: MaterialType.transparency,
+                          child: pages,
+                        ),
+                      )
+                    : pages,
+              ),
             ],
           ),
         ),
@@ -1638,10 +1778,13 @@ class _DuoWorkoutTabs extends StatefulWidget {
   final WorkoutView selected;
   final ValueChanged<WorkoutView> onSelected;
   final bool compact;
+  final bool showRecommendations;
   const _DuoWorkoutTabs({
+    super.key,
     required this.selected,
     required this.onSelected,
     this.compact = false,
+    this.showRecommendations = true,
   });
   @override
   State<_DuoWorkoutTabs> createState() => _DuoWorkoutTabsState();
@@ -1651,20 +1794,20 @@ class _DuoWorkoutTabsState extends State<_DuoWorkoutTabs>
     with SingleTickerProviderStateMixin {
   List<WorkoutView> get views => [
     WorkoutView.myPlan,
-    WorkoutView.moreWorkouts,
+    if (widget.showRecommendations) WorkoutView.moreWorkouts,
     WorkoutView.myWorkouts,
   ];
   late final _tabs = TabController(
-    length: 3,
+    length: views.length,
     vsync: this,
-    initialIndex: views.indexOf(widget.selected).clamp(0, 2),
+    initialIndex: views.indexOf(widget.selected).clamp(0, views.length - 1),
   );
   @override
   void didUpdateWidget(_DuoWorkoutTabs oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.selected != widget.selected ||
         oldWidget.compact != widget.compact) {
-      _tabs.index = views.indexOf(widget.selected).clamp(0, 2);
+      _tabs.index = views.indexOf(widget.selected).clamp(0, views.length - 1);
     }
   }
 
@@ -1686,15 +1829,16 @@ class _DuoWorkoutTabsState extends State<_DuoWorkoutTabs>
           ? const EdgeInsets.symmetric(horizontal: 6)
           : null,
       onTap: (i) {
-        _tabs.index = views.indexOf(widget.selected).clamp(0, 2);
+        _tabs.index = views.indexOf(widget.selected).clamp(0, views.length - 1);
         widget.onSelected(views[i]);
       },
       tabs: [
         for (final label in [
           'Workout',
-          Theme.of(context).platform == TargetPlatform.iOS
-              ? 'Recommended'
-              : 'Discover',
+          if (widget.showRecommendations)
+            Theme.of(context).platform == TargetPlatform.iOS
+                ? 'Recommended'
+                : 'Discover',
           'My Plans',
         ])
           Tab(

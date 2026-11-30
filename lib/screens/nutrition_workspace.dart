@@ -1,3 +1,5 @@
+import '../services/recommendation_preferences.dart';
+
 import 'dart:math' as math;
 
 import '../services/backend_meal_recommendations.dart';
@@ -8,7 +10,7 @@ import '../widgets/grocery_plan_actions.dart';
 import 'package:digigym_backend_client/digigym_backend_client.dart';
 import 'package:digigym_nutrition/digigym_nutrition.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, listEquals;
 
 import '../models/meal.dart';
 import '../models/nutrition.dart';
@@ -59,8 +61,10 @@ class NutritionWorkspace extends StatefulWidget {
 }
 
 class _NutritionWorkspaceState extends State<NutritionWorkspace>
-    with SingleTickerProviderStateMixin {
-  late final TabController _tabs;
+    with TickerProviderStateMixin {
+  late TabController _tabs;
+  List<int>? _visibleSections;
+  List<int> get _sections => _visibleSections ?? const [0, 1, 2];
   String _query = '';
   final _search = TextEditingController();
   String? _selectedMealId;
@@ -149,7 +153,40 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
     super.initState();
     data.configureMeals(widget.recommendations);
     _tabs = TabController(length: 3, vsync: this, initialIndex: data.section);
-    _tabs.addListener(() => data.section = _tabs.index);
+    _tabs.addListener(_storeSection);
+  }
+
+  void _storeSection() => data.section = _sections[_tabs.index];
+
+  void _syncVisibleTabs({int? selectedSection}) {
+    final visible = [
+      0,
+      if (RecommendationPreferencesScope.mealsVisible(context)) 1,
+      2,
+    ];
+    final selected = selectedSection ?? _sections[_tabs.index];
+    final destination = visible.contains(selected) ? selected : 0;
+    if (!listEquals(visible, _sections)) {
+      _tabs.dispose();
+      _visibleSections = visible;
+      data.section = destination;
+      _tabs = TabController(
+        length: visible.length,
+        initialIndex: visible.indexOf(destination),
+        vsync: this,
+      );
+      _tabs.addListener(_storeSection);
+      if (!visible.contains(1)) {
+        final route = _foldedDetails.remove(_MealsDetail.recipe);
+        if (route != null) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (route.isActive) route.navigator?.removeRoute(route);
+          });
+        }
+      }
+    } else if (selectedSection != null) {
+      _tabs.index = visible.indexOf(destination);
+    }
   }
 
   @override
@@ -163,6 +200,7 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
       _backendMealsKey = null;
     }
     if (oldWidget.controller != data) {
+      _syncVisibleTabs(selectedSection: data.section);
       _closeFoodHistory();
       _emptyPlanChecks?.clear();
     }
@@ -174,6 +212,7 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _syncVisibleTabs();
     _syncFoldedDetails();
   }
 
@@ -726,7 +765,7 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
         TextButton(
           onPressed: () {
             if (onPlanScreen) Navigator.of(context).pop();
-            _tabs.animateTo(2);
+            _tabs.animateTo(_sections.indexOf(2));
           },
           child: const Text('Choose a meal plan in My Plans'),
         ),
@@ -1386,6 +1425,7 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
 
   Widget _plans() {
     final workoutLayout = _workoutPlanLayout;
+    final scrollTopInset = workoutLayout && !kIsWeb ? 12.0 : 0.0;
     final wide = DuoLayout.poseOf(context) == DuoPose.expandedLandscape;
     final selected =
         data.availablePlans.where((p) => p.id == _selectedPlanId).firstOrNull ??
@@ -1547,7 +1587,7 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
       key: PageStorageKey('nutrition-plans-${data.accountId}'),
       padding: EdgeInsets.fromLTRB(
         columns ? 0 : 20,
-        20,
+        20 + scrollTopInset,
         columns ? 0 : 20,
         24 + MediaQuery.paddingOf(context).bottom,
       ),
@@ -1582,6 +1622,7 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
                 : MealPlanEditor(
                     key: ValueKey('embedded-meal-plan-${selected.id}'),
                     embedded: true,
+                    scrollTopInset: scrollTopInset,
                     controller: data,
                     plan: selected,
                     groceries: widget.groceries,
@@ -1592,16 +1633,20 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
         );
       },
     );
-    // Workout's stationary tab header ends with this 12-point gap. Keep it
-    // local to My Plans so Food Diary and Recommended retain their geometry.
-    return workoutLayout
-        ? Column(
-            children: [
-              const SizedBox(height: 12),
-              Expanded(child: plans),
-            ],
-          )
-        : plans;
+    if (!workoutLayout) return plans;
+    if (kIsWeb) {
+      return Column(
+        children: [
+          const SizedBox(height: 12),
+          Expanded(child: plans),
+        ],
+      );
+    }
+    // Like Food Diary, the viewport begins at the tabs; its original top gap
+    // now scrolls with each pane. Retain the existing transparent ink boundary.
+    return ClipRect(
+      child: Material(type: MaterialType.transparency, child: plans),
+    );
   }
 
   @override
@@ -1636,9 +1681,10 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
               tabs: [
                 for (final label in [
                   'Food Diary',
-                  Theme.of(context).platform == TargetPlatform.iOS
-                      ? 'Recommended'
-                      : 'Discover',
+                  if (_sections.contains(1))
+                    Theme.of(context).platform == TargetPlatform.iOS
+                        ? 'Recommended'
+                        : 'Discover',
                   'My Plans',
                 ])
                   Tab(
@@ -1654,9 +1700,17 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
               builder: (_, _) => TabBarView(
                 controller: _tabs,
                 children: [
-                  _KeepNutritionPage(child: _diary()),
-                  _KeepNutritionPage(child: _discover()),
                   _KeepNutritionPage(
+                    key: const ValueKey('diary'),
+                    child: _diary(),
+                  ),
+                  if (_sections.contains(1))
+                    _KeepNutritionPage(
+                      key: const ValueKey('recommendations'),
+                      child: _discover(),
+                    ),
+                  _KeepNutritionPage(
+                    key: const ValueKey('plans'),
                     child: DuoLayout.safePanel(context, _plans()),
                   ),
                 ],
@@ -1722,7 +1776,7 @@ class _NoMealsPlanned extends StatelessWidget {
 
 class _KeepNutritionPage extends StatefulWidget {
   final Widget child;
-  const _KeepNutritionPage({required this.child});
+  const _KeepNutritionPage({super.key, required this.child});
   @override
   State<_KeepNutritionPage> createState() => _KeepNutritionPageState();
 }

@@ -4,6 +4,7 @@ import 'package:digigym_backend_client/digigym_backend_client.dart';
 import '../services/workout_scheduling.dart';
 import 'workout_record_details.dart';
 import 'workout_checklist.dart';
+import 'workout_plan.dart';
 
 enum OverviewHistoryStatus { loading, ready, unavailable }
 
@@ -34,6 +35,7 @@ class DailyOverviewData {
   final bool confirmedLegacyLog;
   final WorkoutChecklistProgress? checklist;
   final OverviewWorkoutDay workoutDay;
+  final bool recoveryCompletionEnabled;
 
   const DailyOverviewData._({
     required this.workout,
@@ -46,6 +48,7 @@ class DailyOverviewData {
     required this.confirmedLegacyLog,
     required this.checklist,
     required this.workoutDay,
+    required this.recoveryCompletionEnabled,
   });
 
   factory DailyOverviewData.read({
@@ -161,25 +164,25 @@ class DailyOverviewData {
             ? OverviewWorkoutStatus.none
             : OverviewWorkoutStatus.noQualifyingActivity;
       }
-      final recovery = reliableAssignment ? assignment.plan : null;
-      if (allowRecoveryCompletion &&
-          recovery?.isRecovery == true &&
-          recovery!.customPlanId == null &&
-          todayRows.any((row) {
-            if (!isLegacyLog(row) || row.workoutName != recovery.title) {
-              return false;
-            }
-            final details = WorkoutRecordDetails.decode(row.details);
-            return details.sessionId != null &&
-                details.plannedSeconds == recovery.estimatedSeconds &&
-                listEquals(
-                  details.exercises,
-                  WorkoutRecordDetails.snapshot(recovery),
-                );
-          })) {
+    }
+    if (allowRecoveryCompletion &&
+        reliableAssignment &&
+        assignment.plan?.isRecovery == true) {
+      final receipt = recoveryReceipt(
+        accountId: accountId,
+        plan: assignment.plan,
+        date: today,
+        history: history,
+      );
+      workoutDay = OverviewWorkoutDay.recovery;
+      confirmedLegacyLog = receipt != null;
+      partialPlanProgress = null;
+      if (receipt != null) {
         workout = OverviewWorkoutStatus.completed;
-        workoutDay = OverviewWorkoutDay.recovery;
-        confirmedLegacyLog = true;
+      } else if (status == OverviewHistoryStatus.ready) {
+        // Other saved activity still counts in history/consistency, but cannot
+        // complete this recovery prescription merely by sharing its date.
+        workout = OverviewWorkoutStatus.none;
       }
     }
     // Never add local marks to a saved percentage or to a different plan.
@@ -204,7 +207,41 @@ class DailyOverviewData {
       confirmedLegacyLog: confirmedLegacyLog,
       checklist: local,
       workoutDay: workoutDay,
+      recoveryCompletionEnabled: allowRecoveryCompletion,
     );
+  }
+
+  /// The existing explicit recovery save is identified by owner, local day,
+  /// routine, and its frozen prescription. Checklist size never implies credit.
+  static CompletedWorkout? recoveryReceipt({
+    required String? accountId,
+    required WorkoutPlan? plan,
+    required DateTime date,
+    required Iterable<CompletedWorkout> history,
+  }) {
+    if (accountId == null ||
+        plan == null ||
+        !plan.isRecovery ||
+        plan.customPlanId != null) {
+      return null;
+    }
+    final day = workoutLocalDate(date);
+    for (final row in history) {
+      if ((row.id ?? 0) <= 0 ||
+          row.authUserId.toString() != accountId ||
+          workoutLocalDate(row.completedAt) != day ||
+          row.workoutName != plan.title ||
+          !isLegacyLog(row)) {
+        continue;
+      }
+      final saved = WorkoutRecordDetails.decode(row.details);
+      if (saved.sessionId != null &&
+          saved.plannedSeconds == plan.estimatedSeconds &&
+          listEquals(saved.exercises, WorkoutRecordDetails.snapshot(plan))) {
+        return row;
+      }
+    }
+    return null;
   }
 
   static bool isLegacyLog(CompletedWorkout row) =>
@@ -248,6 +285,19 @@ class DailyOverviewData {
     OverviewWorkoutStatus.logged => confirmedLegacyLog ? 1 : 0,
     OverviewWorkoutStatus.marked => checklist!.fraction,
     _ => 0,
+  };
+
+  // Rest retains its neutral schedule ring. Native Duo recovery alone uses
+  // confirmed completion; legacy/Android presentation remains unchanged.
+  double? get workoutIndicatorProgress => switch (workoutDay) {
+    OverviewWorkoutDay.rest => 1,
+    OverviewWorkoutDay.recovery =>
+      recoveryCompletionEnabled
+          ? (workout == OverviewWorkoutStatus.completed && confirmedLegacyLog
+                ? 1
+                : 0)
+          : 1,
+    OverviewWorkoutDay.training => workoutProgress,
   };
 
   double? get calorieProgress => calories == null || target <= 0

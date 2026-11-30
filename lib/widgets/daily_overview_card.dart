@@ -276,16 +276,7 @@ class DailyOverviewRings extends StatelessWidget {
           alignment: Alignment.center,
           children: [
             for (final (name, fraction, color, index) in [
-              // A full neutral circle denotes schedule status only. The model's
-              // actual workoutProgress remains unchanged and earns no credit.
-              (
-                'workout',
-                data.workoutDay == OverviewWorkoutDay.training
-                    ? data.workoutProgress
-                    : 1.0,
-                workoutColor,
-                0,
-              ),
+              ('workout', data.workoutIndicatorProgress, workoutColor, 0),
               ('calories', data.calorieProgress, calorieColor, 1),
               ('consistency', data.consistencyProgress, consistencyColor, 2),
             ])

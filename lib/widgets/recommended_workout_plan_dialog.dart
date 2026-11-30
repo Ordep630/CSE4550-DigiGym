@@ -73,6 +73,7 @@ class _RecommendedWorkoutPlanDialogState
       weekday: weekday,
       expectedDay: expected,
       exercises: widget.routine.exercises,
+      workoutTitle: widget.routine.title,
       replaceExisting: replace,
       canSave: () => mounted && widget.canSave(),
     );

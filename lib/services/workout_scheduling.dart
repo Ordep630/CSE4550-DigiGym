@@ -10,6 +10,8 @@ class AssignedWorkoutDay {
   final bool isWorkout;
   final WorkoutPlan? plan;
   final String? customPlanId;
+  // Display-only weekday metadata; never part of a prescription/checklist ID.
+  final String? workoutTitle;
   final bool isTodayOverride;
   const AssignedWorkoutDay({
     required this.date,
@@ -17,6 +19,7 @@ class AssignedWorkoutDay {
     required this.isWorkout,
     this.plan,
     this.customPlanId,
+    this.workoutTitle,
     this.isTodayOverride = false,
   });
 
@@ -42,6 +45,7 @@ abstract final class WorkoutScheduling {
         configured: true,
         isWorkout: !day.rest,
         customPlanId: custom.id,
+        workoutTitle: day.workoutTitle,
         plan: day.rest
             ? null
             : WorkoutPlan.custom(

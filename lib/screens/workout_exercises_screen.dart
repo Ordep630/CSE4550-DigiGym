@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 
 import '../widgets/duo_layout.dart';
+import '../widgets/workout_metric_chips.dart';
 import '../widgets/recommended_workout_today_dialog.dart';
 
 import '../services/workout_checklist_controller.dart';
@@ -106,6 +107,12 @@ class _WorkoutExercisesScreenState extends State<WorkoutExercisesScreen> {
     );
     final theme = DigiGymWorkoutTheme.apply(baseTheme);
     final plan = widget.plan;
+    final foldedDetails =
+        !kIsWeb &&
+        !widget.walkthrough &&
+        theme.platform == TargetPlatform.iOS &&
+        DuoLayout.isOuterDisplay(context) &&
+        DuoLayout.regionsOf(context)?.display == DuoDisplay.outer;
     return DuoSafeRoute(
       child: Theme(
         data: theme,
@@ -149,14 +156,16 @@ class _WorkoutExercisesScreenState extends State<WorkoutExercisesScreen> {
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Estimated ${plan.durationMinutes} min • ${plan.exercises.length} ${plan.exercises.length == 1 ? 'exercise' : 'exercises'}',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
+                  const SizedBox(height: workoutDetailsSectionGap),
+                  if (!foldedDetails) ...[
+                    Text(
+                      'Estimated ${plan.durationMinutes} min • ${plan.exercises.length} ${plan.exercises.length == 1 ? 'exercise' : 'exercises'}',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 12),
+                    const SizedBox(height: 12),
+                  ],
                   if (widget.walkthrough && plan.exercises.isNotEmpty) ...[
                     Text(
                       _canSave
@@ -230,11 +239,16 @@ class _WorkoutExercisesScreenState extends State<WorkoutExercisesScreen> {
                     WorkoutExerciseList(
                       plan: plan,
                       checklist: _canRecord ? widget.checklist : null,
-                      prescriptionChips: widget.prescriptionChips,
-                      concise: widget.prescriptionChips,
+                      prescriptionChips:
+                          foldedDetails || widget.prescriptionChips,
+                      concise: foldedDetails || widget.prescriptionChips,
                       canRecord: widget.canRecord,
                       history: widget.session?.history,
                       expandedExercises: widget.expandedExercises,
+                      headerBottomSpacing: foldedDetails ? 4 : 8,
+                      headerLeading: foldedDetails
+                          ? WorkoutRoutineMetrics(plan: plan)
+                          : null,
                     ),
                     if (widget.onAddToPlan != null &&
                         !kIsWeb &&

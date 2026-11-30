@@ -3,6 +3,7 @@ import 'package:digigym_nutrition/digigym_nutrition.dart';
 import 'package:flutter/material.dart';
 
 import '../services/nutrition_controller.dart';
+import '../services/usda_search_ranking.dart';
 import '../theme/digigym_dashboard_theme.dart';
 import '../theme/meals_theme.dart';
 import '../widgets/digigym_dialog.dart';
@@ -173,6 +174,10 @@ class _QuickFoodLogDialogState extends State<QuickFoodLogDialog> {
 
   Widget _searchContent(BuildContext context) {
     final theme = Theme.of(context);
+    final foods = rankUsdaSearchResults(
+      _searchQuery.text,
+      _matches?.foods ?? const [],
+    );
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -225,22 +230,22 @@ class _QuickFoodLogDialogState extends State<QuickFoodLogDialog> {
             child: const Text('Retry search'),
           ),
         ] else if (_matches != null)
-          if (_matches!.foods.isEmpty)
+          if (foods.isEmpty)
             const Padding(
               padding: EdgeInsets.only(top: 12),
               child: Text('No matching foods with reported calories.'),
             )
           else
-            for (var i = 0; i < _matches!.foods.length; i++)
+            for (var i = 0; i < foods.length; i++)
               ListTile(
                 key: ValueKey('quick-log-usda-result-$i'),
                 contentPadding: EdgeInsets.zero,
-                title: Text(_matches!.foods[i].name),
+                title: Text(foods[i].name),
                 subtitle: Text(
-                  '${_nutrientText(_matches!.foods[i].portion.referenceCalories)} Cal per '
-                  '${_basis(_matches!.foods[i].portion)}',
+                  '${_nutrientText(foods[i].portion.referenceCalories)} Cal per '
+                  '${_basis(foods[i].portion)}',
                 ),
-                onTap: () => _selectFood(_matches!.foods[i]),
+                onTap: () => _selectFood(foods[i]),
               ),
       ],
     );

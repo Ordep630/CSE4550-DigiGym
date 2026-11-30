@@ -143,6 +143,48 @@ Future<void> search(WidgetTester t, String query) async {
 void main() {
   setUpAll(loadWorkoutVisualFonts);
 
+  testWidgets(
+    'ranked USDA rows select the original food and preserve its nutrition and one-save workflow',
+    (t) async {
+      final pastry = food('Croissants, apple', id: 11);
+      final raw = food('Apples, raw, with skin', id: 22);
+      final source = _CatalogSource()
+        ..response = FoodSearchResult(foods: [pastry, raw], status: 'ready');
+      await _host(t, source);
+      await tap(t, k('quick-log-usda-open'));
+      await search(t, 'Apple');
+      await t.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: k('quick-log-usda-result-0'),
+          matching: find.text(raw.name),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: k('quick-log-usda-result-1'),
+          matching: find.text(pastry.name),
+        ),
+        findsOneWidget,
+      );
+      expect(source.response.foods, [pastry, raw]);
+      await tap(t, k('quick-log-usda-result-0'));
+      expect(value(t, 'name'), raw.name);
+      expect(value(t, 'calories'), '53.5');
+      expect(value(t, 'protein'), '1.23456789');
+      expect(value(t, 'carbs'), isEmpty);
+      await tap(t, k('save-quick-log'));
+      expect(source.writes, 1);
+      final saved = source.rows.single;
+      expect(saved.portion!.sourceId, raw.portion.sourceId);
+      expect(saved.portion!.referenceCalories, raw.portion.referenceCalories);
+      expect(saved.portion!.referenceQuantity, 100);
+      expect(saved.portion!.referenceUnit, 'g');
+      expect(t.takeException(), isNull);
+    },
+  );
+
   for (final wide in [false, true]) {
     for (final dark in [false, true]) {
       testWidgets(

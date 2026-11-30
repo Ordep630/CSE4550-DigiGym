@@ -135,7 +135,7 @@ void main() {
 
   for (final android in [false, true]) {
     testWidgets(
-      'folded positions and Android presentation remain isolated android=$android',
+      'folded tabs share Recommended content start and Android stays isolated android=$android',
       (t) async {
         final f = integration.IntegrationFixture();
         if (android) {
@@ -150,10 +150,13 @@ void main() {
         }
         await integration.destination(t, 1);
         final screen = t.widget<WorkoutsScreen>(find.byType(WorkoutsScreen));
-        expect(
-          t.getTopLeft(key('workout-featured')).dy,
-          closeTo(t.getTopLeft(key('workout-pages')).dy, .01),
-        );
+        final workoutTop = t.getTopLeft(key('workout-featured')).dy;
+        if (android) {
+          expect(
+            workoutTop,
+            closeTo(t.getBottomLeft(find.byType(TabBar)).dy + 12, .01),
+          );
+        }
         await t.tap(
           find.widgetWithText(Tab, android ? 'Discover' : 'Recommended'),
         );
@@ -167,7 +170,13 @@ void main() {
             )),
           ),
         );
-        expect(list.padding!.resolve(TextDirection.ltr).top, 0);
+        expect(list.padding!.resolve(TextDirection.ltr).top, android ? 0 : 12);
+        final tabsBottom = t.getBottomLeft(find.byType(TabBar)).dy;
+        final viewport = verticalIn(find.byKey(list.key!));
+        expect(
+          t.getTopLeft(viewport).dy,
+          closeTo(tabsBottom + (android ? 12 : 0), .01),
+        );
         if (android) {
           expect(key('recommended-workouts-heading'), findsNothing);
           expect(key('recommended-workouts-subtitle'), findsNothing);
@@ -187,6 +196,26 @@ void main() {
           expect(title.fontFamily, 'DigiGymInter');
           expect(title.fontWeight, FontWeight.w600);
           expect(t.widget<Text>(subtitle).style!.fontWeight, FontWeight.w400);
+          final referenceTop = t
+              .getTopLeft(key('recommended-workouts-heading'))
+              .dy;
+          expect(workoutTop, closeTo(referenceTop, .01));
+          await t.tap(find.widgetWithText(Tab, 'My Plans'));
+          await t.pumpAndSettle();
+          expect(
+            t.getTopLeft(find.text('My Workout Plans')).dy,
+            closeTo(referenceTop, .01),
+          );
+          expect(
+            t
+                .getTopLeft(
+                  verticalIn(
+                    find.byKey(const PageStorageKey('custom-workouts-compact')),
+                  ),
+                )
+                .dy,
+            closeTo(tabsBottom, .01),
+          );
         }
         expect(t.takeException(), isNull);
         await t.pumpWidget(const SizedBox());

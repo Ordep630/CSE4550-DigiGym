@@ -103,6 +103,7 @@ class WorkoutExerciseList extends StatefulWidget {
 
   /// Optional presentation alongside Expand All; other callers keep the count.
   final Widget? headerLeading;
+  final double headerBottomSpacing;
   const WorkoutExerciseList({
     super.key,
     required this.plan,
@@ -114,6 +115,7 @@ class WorkoutExerciseList extends StatefulWidget {
     this.canRecord,
     this.expandedExercises,
     this.headerLeading,
+    this.headerBottomSpacing = 8,
   });
   @override
   State<WorkoutExerciseList> createState() => _WorkoutExerciseListState();
@@ -291,7 +293,7 @@ class _WorkoutExerciseListState extends State<WorkoutExerciseList> {
               ),
             ],
           ),
-        const SizedBox(height: 8),
+        SizedBox(height: widget.headerBottomSpacing),
         for (var i = 0; i < count; i++)
           WorkoutGlassCard(
             key: ValueKey('checklist-exercise-$i'),

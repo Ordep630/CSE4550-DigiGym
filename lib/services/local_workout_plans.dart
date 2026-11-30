@@ -148,6 +148,7 @@ class LocalWorkoutPlans extends ChangeNotifier {
     required int weekday,
     required CustomWorkoutDay expectedDay,
     required List<Exercise> exercises,
+    String? workoutTitle,
     required bool replaceExisting,
     required bool Function() canSave,
   }) async {
@@ -158,6 +159,9 @@ class LocalWorkoutPlans extends ChangeNotifier {
     if (snapshot.isEmpty || snapshot.length > 30) {
       throw ArgumentError.value(exercises, 'exercises');
     }
+    final title = workoutTitle == null
+        ? null
+        : localPlanText(workoutTitle, 120);
     final expected = jsonEncode(expectedDay.toJson());
     var result = WorkoutPlanCopyResult.unavailable;
     final saved = await _write(
@@ -175,7 +179,11 @@ class LocalWorkoutPlans extends ChangeNotifier {
             )
             .toList();
         final days = [...current.days];
-        days[weekday] = CustomWorkoutDay(rest: false, exercises: rows);
+        days[weekday] = CustomWorkoutDay(
+          rest: false,
+          workoutTitle: title,
+          exercises: rows,
+        );
         return [
           for (final plan in plans)
             if (plan.id == planId)

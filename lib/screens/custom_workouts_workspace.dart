@@ -7,6 +7,7 @@ import '../widgets/workout_exercise_list.dart';
 import '../models/workout_plan.dart';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:uuid/uuid.dart';
 
 import '../models/custom_workout_plan.dart';
@@ -48,6 +49,8 @@ class CustomWorkoutsWorkspace extends StatefulWidget {
   final String? detailPlanId;
   final bool recommendedDetails;
   final Set<int>? recommendedDays;
+  final double scrollTopInset;
+  final double? compactTopPadding;
   final _WorkoutPlanPreviewState? _previewState;
   const CustomWorkoutsWorkspace({
     super.key,
@@ -56,6 +59,8 @@ class CustomWorkoutsWorkspace extends StatefulWidget {
     this.detailPlanId,
     this.recommendedDetails = false,
     this.recommendedDays,
+    this.scrollTopInset = 0,
+    this.compactTopPadding,
   }) : _previewState = null;
   const CustomWorkoutsWorkspace._detail({
     required this.store,
@@ -64,7 +69,8 @@ class CustomWorkoutsWorkspace extends StatefulWidget {
     this.recommendedDetails = false,
     this.recommendedDays,
     required this._previewState,
-  });
+  }) : scrollTopInset = 0,
+       compactTopPadding = null;
   @override
   State<CustomWorkoutsWorkspace> createState() =>
       CustomWorkoutsWorkspaceState();
@@ -419,6 +425,20 @@ class CustomWorkoutsWorkspaceState extends State<CustomWorkoutsWorkspace>
                 firstMin: 280,
                 secondMin: 320,
               );
+          final nativeDuo =
+              !kIsWeb &&
+              Theme.of(context).platform == TargetPlatform.iOS &&
+              DuoLayout.poseOf(context) != null &&
+              DuoLayout.regionsOf(context) != null;
+          final foldedPortrait =
+              nativeDuo &&
+              DuoLayout.poseOf(context) == DuoPose.closedPortrait &&
+              DuoLayout.regionsOf(context)?.display == DuoDisplay.outer;
+          final nativeWide =
+              nativeDuo &&
+              wide &&
+              DuoLayout.poseOf(context) == DuoPose.expandedLandscape &&
+              DuoLayout.regionsOf(context)?.display == DuoDisplay.inner;
           final detailRoute =
               widget.detailPlanId != null || widget.recommendedDetails;
           Widget activeLabel() => Text(
@@ -430,7 +450,9 @@ class CustomWorkoutsWorkspaceState extends State<CustomWorkoutsWorkspace>
             primary: false,
             padding: EdgeInsets.fromLTRB(
               wide ? 0 : 20,
-              20,
+              foldedPortrait && name == 'custom-workouts-compact'
+                  ? widget.compactTopPadding ?? 20 + widget.scrollTopInset
+                  : 20 + widget.scrollTopInset,
               wide ? 0 : 20,
               24 + MediaQuery.paddingOf(context).bottom,
             ),
@@ -729,7 +751,7 @@ class CustomWorkoutsWorkspaceState extends State<CustomWorkoutsWorkspace>
                 selected: day,
                 onSelected: (i) => setState(() => _preview.day = i),
               ),
-              const SizedBox(height: 16),
+              SizedBox(height: foldedPortrait ? workoutDetailsSectionGap : 16),
               if (prescription == null)
                 const Text('Rest Day')
               else
@@ -737,6 +759,22 @@ class CustomWorkoutsWorkspaceState extends State<CustomWorkoutsWorkspace>
                   key: ValueKey(('custom-plan-exercises', id, day)),
                   prescriptionChips: true,
                   plan: prescription,
+                  headerLeading: foldedPortrait && detailRoute
+                      ? WorkoutRoutineMetrics(plan: prescription)
+                      : nativeWide
+                      ? Text(
+                          recommended
+                              ? prescription.title
+                              : selected.days[day].workoutTitle ??
+                                    'Custom Workout',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        )
+                      : null,
+                  headerBottomSpacing: foldedPortrait && detailRoute ? 4 : 8,
                   expandedExercises: _preview.expansions.putIfAbsent((
                     id,
                     day,
@@ -1163,6 +1201,11 @@ class CustomWorkoutPlanEditorState extends State<CustomWorkoutPlanEditor> {
   String? _error;
   Set<String>? _expandedRows;
   Set<String> get _expandedExerciseIds => _expandedRows ??= <String>{};
+  bool get _duoDayTitleUI =>
+      !kIsWeb &&
+      Theme.of(context).platform == TargetPlatform.iOS &&
+      DuoLayout.poseOf(context) != null &&
+      DuoLayout.regionsOf(context) != null;
   bool get _duoExerciseUI =>
       Theme.of(context).platform == TargetPlatform.iOS &&
       switch ((
@@ -1405,7 +1448,11 @@ class CustomWorkoutPlanEditorState extends State<CustomWorkoutPlanEditor> {
       } else {
         rows[index] = result;
       }
-      _days[_day] = CustomWorkoutDay(rest: false, exercises: rows);
+      _days[_day] = CustomWorkoutDay(
+        rest: false,
+        workoutTitle: _days[_day].workoutTitle,
+        exercises: rows,
+      );
       _dirty = true;
     });
   }
@@ -1476,6 +1523,7 @@ class CustomWorkoutPlanEditorState extends State<CustomWorkoutPlanEditor> {
                             .toList();
                         _days[_day] = CustomWorkoutDay(
                           rest: rows.isEmpty,
+                          workoutTitle: _days[_day].workoutTitle,
                           exercises: rows,
                         );
                         _expandedExerciseIds.remove(row.id);
@@ -1590,11 +1638,37 @@ class CustomWorkoutPlanEditorState extends State<CustomWorkoutPlanEditor> {
                 if (yes != true || !mounted) return;
               }
               setState(() {
-                _days[_day] = CustomWorkoutDay(rest: value);
+                _days[_day] = CustomWorkoutDay(
+                  rest: value,
+                  workoutTitle: _days[_day].workoutTitle,
+                );
                 _dirty = true;
               });
             },
     ),
+    if (_duoDayTitleUI && !_days[_day].rest) ...[
+      const SizedBox(height: 8),
+      TextFormField(
+        key: ValueKey(('custom-workout-title', _day)),
+        initialValue: _days[_day].workoutTitle ?? '',
+        maxLength: 120,
+        enabled: !_saving,
+        decoration: const InputDecoration(
+          labelText: 'Workout title (optional)',
+          counterText: '',
+        ),
+        onChanged: (value) => setState(() {
+          final day = _days[_day];
+          _days[_day] = CustomWorkoutDay(
+            rest: day.rest,
+            workoutTitle: value,
+            exercises: day.exercises,
+          );
+          _dirty = true;
+        }),
+      ),
+      const SizedBox(height: 12),
+    ],
     for (final row in _days[_day].exercises)
       if (_duoExerciseUI)
         _duoDraftExercise(context, row)
@@ -1621,6 +1695,7 @@ class CustomWorkoutPlanEditorState extends State<CustomWorkoutPlanEditor> {
                           .toList();
                       _days[_day] = CustomWorkoutDay(
                         rest: rows.isEmpty,
+                        workoutTitle: _days[_day].workoutTitle,
                         exercises: rows,
                       );
                       _dirty = true;

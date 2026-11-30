@@ -369,6 +369,14 @@ class WorkoutChecklistController extends ChangeNotifier {
         !_plans.containsKey(workoutChecklistPlanId(plan))) {
       return null;
     }
+    if (plan.isRecovery) {
+      return DailyOverviewData.recoveryReceipt(
+        accountId: accountId,
+        plan: plan,
+        date: date,
+        history: rows,
+      );
+    }
     for (final row in rows) {
       if ((row.id ?? 0) <= 0 ||
           row.authUserId.toString() != accountId ||

@@ -1,3 +1,4 @@
+import '../services/recommendation_preferences.dart';
 import '../services/local_workout_plans.dart';
 import '../services/local_workout_today.dart';
 
@@ -64,6 +65,7 @@ class HomeScreen extends StatefulWidget {
   final KeyValueStorage? customWorkoutStorage;
   final KeyValueStorage? mealPlanPreferenceStorage;
   final KeyValueStorage? nutritionGoalStorage;
+  final KeyValueStorage? recommendationPreferenceStorage;
   final KeyValueStorage? groceryStorage;
   final Duration Function()? workoutMonotonicNow;
   final DeviceLayoutProfile deviceProfile;
@@ -90,6 +92,7 @@ class HomeScreen extends StatefulWidget {
     this.customWorkoutStorage,
     this.mealPlanPreferenceStorage,
     this.nutritionGoalStorage,
+    this.recommendationPreferenceStorage,
     this.groceryStorage,
     this.workoutMonotonicNow,
     this.deviceProfile = DeviceLayoutProfile.standard,
@@ -147,6 +150,36 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _nutritionGoals = preference;
     preference.addListener(_nutritionGoalsChanged);
     unawaited(preference.initialize());
+  }
+
+  RecommendationPreferences? _recommendationPreferences;
+  KeyValueStorage? _recommendationStorage;
+  void _bindRecommendationPreferences() {
+    final account =
+        !kIsWeb &&
+            Theme.of(context).platform == TargetPlatform.iOS &&
+            widget.deviceProfile == DeviceLayoutProfile.iPhoneDuo &&
+            !widget.user.isDemo &&
+            _data.ownsProfile(widget.user) &&
+            RecommendationPreferences.isAccountId(widget.user.accountId)
+        ? widget.user.accountId
+        : null;
+    if (_recommendationPreferences?.accountId == account &&
+        identical(
+          _recommendationStorage,
+          widget.recommendationPreferenceStorage,
+        )) {
+      return;
+    }
+    _recommendationPreferences?.dispose();
+    _recommendationPreferences = null;
+    _recommendationStorage = widget.recommendationPreferenceStorage;
+    if (account == null) return;
+    _recommendationPreferences = RecommendationPreferences(
+      accountId: account,
+      storage: widget.recommendationPreferenceStorage,
+    );
+    unawaited(_recommendationPreferences!.initialize());
   }
 
   StreamSubscription<DuoNavigationRegions?>? _duoRegionsSubscription;
@@ -704,6 +737,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _nutrition?.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _releaseNutritionGoals();
+    _recommendationPreferences?.dispose();
     unawaited(_duoRegionsSubscription?.cancel());
     _invalidateStreakPopup();
     _groceries?.dispose();
@@ -753,6 +787,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _bindActiveWorkoutPlans();
     // Also binds during hot reload, without requiring initState to run again.
     _bindNutritionGoals();
+    _bindRecommendationPreferences();
     final calorieTarget = _nutritionGoals?.ready == true
         ? _nutritionGoals!.values.effectiveCalories(
             widget.user.estimatedCalories,
@@ -904,9 +939,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final showBottomNavigation =
         androidWindow == null && !reserveSide && !awaitingGeometry;
     final profileDetail = selectedIndex == 4 && _profileCompactDetail;
-    final page = KeyedSubtree(
-      key: _pageKey,
-      child: Theme(data: contentTheme, child: pages[selectedIndex]),
+    final page = RecommendationPreferencesScope(
+      preferences: _recommendationPreferences,
+      child: KeyedSubtree(
+        key: _pageKey,
+        child: Theme(data: contentTheme, child: pages[selectedIndex]),
+      ),
     );
     final androidMedia = androidWindow == null
         ? null

@@ -429,6 +429,32 @@ void main() {
         );
         await tap(t, find.widgetWithText(Tab, 'My Plans'));
         await tap(t, selection);
+        final contentRight =
+            native.outerPortraitRegions.size.width -
+            native.outerPortraitRegions.safeArea.right -
+            20;
+        final summary = t.getRect(key('planned-nutrition-card'));
+        expect(summary.left, closeTo(20, .01));
+        expect(summary.right, closeTo(contentRight, .01));
+        for (var weekday = 1; weekday <= 7; weekday++) {
+          final control = key('plan-day-$weekday');
+          expect(control.hitTestable(), findsOneWidget);
+          expect(t.getRect(control).left, greaterThanOrEqualTo(summary.left));
+          expect(
+            t.getRect(control).right,
+            lessThanOrEqualTo(contentRight + .01),
+          );
+        }
+        final status = key(
+          builtIn ? 'meal-plan-active-status' : 'activate-meal-plan',
+        );
+        expect(t.getRect(status).right, lessThanOrEqualTo(contentRight + .01));
+        if (!builtIn) {
+          expect(
+            t.getRect(key('add-planned-meal')).right,
+            closeTo(contentRight, .01),
+          );
+        }
         await tap(t, key('plan-day-5'));
         await tap(
           t,

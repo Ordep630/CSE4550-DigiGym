@@ -7,6 +7,7 @@ import 'package:digigym/models/exercise.dart';
 import 'package:digigym/models/workout_checklist.dart';
 import 'package:digigym/models/workout_plan.dart';
 import 'package:digigym/services/local_workout_plans.dart';
+import 'package:digigym/services/workout_scheduling.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'custom_workout_catalog_test.dart' show user;
@@ -77,6 +78,59 @@ void main() {
     }
   });
 
+  test(
+    'optional weekday titles preserve legacy JSON and checklist identities',
+    () {
+      final original = sample();
+      final legacy = original.toJson();
+      expect(CustomWorkoutPlan.fromJson(legacy).toJson(), legacy);
+      expect(original.days.first.workoutTitle, isNull);
+      final days = [...original.days];
+      days[0] = CustomWorkoutDay(
+        rest: days[0].rest,
+        workoutTitle: '  Upper Push  ',
+        exercises: days[0].exercises,
+      );
+      final renamed = CustomWorkoutPlan(
+        id: original.id,
+        name: original.name,
+        days: days,
+      );
+      final reopened = CustomWorkoutPlan.fromJson(
+        jsonDecode(jsonEncode(renamed.toJson())),
+      );
+      expect(reopened.days[0].workoutTitle, 'Upper Push');
+      AssignedWorkoutDay assignment(CustomWorkoutPlan plan) =>
+          WorkoutScheduling.customWeek(
+            user: user(),
+            custom: plan,
+            date: DateTime(2026, 11, 23),
+          ).singleWhere((d) => d.date.weekday == DateTime.monday);
+      expect(assignment(reopened).workoutTitle, 'Upper Push');
+      expect(assignment(reopened).plan!.title, original.name);
+      expect(
+        workoutChecklistPlanId(assignment(reopened).plan!),
+        workoutChecklistPlanId(assignment(original).plan!),
+      );
+      final cleared = CustomWorkoutDay(
+        rest: false,
+        workoutTitle: ' ',
+        exercises: reopened.days[0].exercises,
+      );
+      expect(cleared.workoutTitle, isNull);
+      expect(cleared.toJson(), original.days[0].toJson());
+      for (final invalid in [123, 'x' * 121]) {
+        expect(
+          () => CustomWorkoutDay.fromJson({
+            ...original.days[0].toJson(),
+            'workoutTitle': invalid,
+          }),
+          throwsFormatException,
+        );
+      }
+    },
+  );
+
   test('all 11 routines copy and reopen with exact snapshots, timing, and fresh row IDs', () async {
     final memory = MemoryScheduleStorage()..values['unrelated'] = 'kept';
     final store = LocalWorkoutPlans(accountId: 'a', storage: memory);
@@ -101,6 +155,7 @@ void main() {
           weekday: 2,
           expectedDay: expected,
           exercises: routine.exercises,
+          workoutTitle: routine.title,
           replaceExisting: expected.exercises.isNotEmpty,
           canSave: () => true,
         ),
@@ -109,6 +164,7 @@ void main() {
       final reopen = LocalWorkoutPlans(accountId: 'a', storage: memory);
       await reopen.initialize();
       final copied = reopen.plans.first;
+      expect(copied.days[2].workoutTitle, routine.title);
       for (var i = 0; i < 7; i++) {
         if (i != 2) expect(copied.days[i].toJson(), original.days[i].toJson());
       }

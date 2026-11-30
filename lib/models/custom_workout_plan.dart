@@ -100,13 +100,19 @@ String _canonicalPrescription(Exercise exercise) {
 
 class CustomWorkoutDay {
   final bool rest;
+  final String? workoutTitle;
   final List<CustomWorkoutExercise> exercises;
   CustomWorkoutDay({
     this.rest = true,
+    String? workoutTitle,
     List<CustomWorkoutExercise> exercises = const [],
-  }) : exercises = List.unmodifiable(exercises);
+  }) : workoutTitle = workoutTitle?.trim().isEmpty == true
+           ? null
+           : workoutTitle?.trim(),
+       exercises = List.unmodifiable(exercises);
   Map<String, Object?> toJson() => {
     'rest': rest,
+    if (workoutTitle != null) 'workoutTitle': workoutTitle,
     'exercises': exercises.map((e) => e.toJson()).toList(),
   };
   static CustomWorkoutDay fromJson(Object? raw) {
@@ -123,7 +129,13 @@ class CustomWorkoutDay {
         exercises.map((e) => e.id).toSet().length != exercises.length) {
       throw const FormatException('Invalid day assignment');
     }
-    return CustomWorkoutDay(rest: raw['rest'] as bool, exercises: exercises);
+    return CustomWorkoutDay(
+      rest: raw['rest'] as bool,
+      workoutTitle: raw['workoutTitle'] == null
+          ? null
+          : localPlanText(raw['workoutTitle'], 120),
+      exercises: exercises,
+    );
   }
 }
 

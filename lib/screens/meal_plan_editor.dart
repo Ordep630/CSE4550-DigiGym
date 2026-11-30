@@ -1,5 +1,6 @@
 import 'package:digigym_backend_client/digigym_backend_client.dart';
 import 'package:digigym_nutrition/digigym_nutrition.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../widgets/duo_layout.dart';
@@ -95,6 +96,7 @@ class MealPlanEditor extends StatefulWidget {
   final UserProfile user;
   final List<Meal> recommendations;
   final bool embedded;
+  final double scrollTopInset;
   final GroceryListController? groceries;
   final ValueChanged<bool>? onInteractionChanged;
   const MealPlanEditor({
@@ -104,6 +106,7 @@ class MealPlanEditor extends StatefulWidget {
     required this.user,
     required this.recommendations,
     this.embedded = false,
+    this.scrollTopInset = 0,
     this.groceries,
     this.onInteractionChanged,
   });
@@ -116,6 +119,12 @@ class _MealPlanEditorState extends State<MealPlanEditor> {
   bool _loading = true;
   String? _error;
   bool get _builtIn => widget.plan.id == 0;
+  bool get _foldedRightSafeArea =>
+      !kIsWeb &&
+      !widget.embedded &&
+      Theme.of(context).platform == TargetPlatform.iOS &&
+      DuoLayout.poseOf(context) == DuoPose.closedPortrait &&
+      DuoLayout.regionsOf(context)?.display == DuoDisplay.outer;
   bool get _workoutPlanLayout =>
       widget.embedded &&
       Theme.of(context).platform == TargetPlatform.iOS &&
@@ -304,28 +313,42 @@ class _MealPlanEditorState extends State<MealPlanEditor> {
                   rows.isNotEmpty && rows.every((i) => expanded.contains(i.id));
               // Match CustomWorkoutsWorkspace's independently scrolling
               // detail pane: top 20, then one default WorkoutGlassCard.
-              Widget planList({required List<Widget> children}) => ListView(
-                primary: false,
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: EdgeInsets.fromLTRB(
-                  widget.embedded ? 0 : 20,
-                  workoutLayout ? 20 : (widget.embedded ? 8 : 20),
-                  widget.embedded ? 0 : 20,
-                  24 + MediaQuery.paddingOf(context).bottom,
-                ),
-                children: workoutLayout
-                    ? [
-                        WorkoutGlassCard(
-                          key: const ValueKey('duo-meal-plan-container'),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: children,
+              Widget planList({required List<Widget> children}) {
+                final list = ListView(
+                  primary: false,
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: EdgeInsets.fromLTRB(
+                    widget.embedded ? 0 : 20,
+                    (workoutLayout ? 20 : (widget.embedded ? 8 : 20)) +
+                        widget.scrollTopInset,
+                    widget.embedded ? 0 : 20,
+                    24 + MediaQuery.paddingOf(context).bottom,
+                  ),
+                  children: workoutLayout
+                      ? [
+                          WorkoutGlassCard(
+                            key: const ValueKey('duo-meal-plan-container'),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: children,
+                            ),
                           ),
-                        ),
-                      ]
-                    : children,
-              );
+                        ]
+                      : children,
+                );
+                // Match folded detail routes while consuming only the right
+                // inset. The list keeps its existing margins and vertical space.
+                return _foldedRightSafeArea
+                    ? SafeArea(
+                        top: false,
+                        left: false,
+                        bottom: false,
+                        child: list,
+                      )
+                    : list;
+              }
+
               Widget expandAll() => TextButton.icon(
                 key: const ValueKey('meal-expand-all'),
                 icon: workoutLayout

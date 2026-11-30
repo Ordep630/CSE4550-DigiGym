@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+
+import 'duo_layout.dart';
 
 import '../models/workout_plan.dart';
 import '../models/workout_checklist.dart';
@@ -11,12 +14,18 @@ class WorkoutSetProgress extends StatelessWidget {
   final WorkoutChecklistController? checklist;
   final String? status;
   final bool showLabel;
+
+  /// Legacy attribution input, retained for compatibility but no longer shown.
+  final String? planName;
+  final bool? recoveryCompleted;
   const WorkoutSetProgress({
     super.key,
     this.plan,
     this.checklist,
     this.status,
     this.showLabel = true,
+    this.planName,
+    this.recoveryCompleted,
   });
 
   @override
@@ -44,13 +53,25 @@ class WorkoutSetProgress extends StatelessWidget {
                 (i) => checklistSetCount(plan!, i),
               ).fold<int>(0, (n, count) => n + count));
     final checked = progress?.checked ?? 0;
+    final nativeCard =
+        plan != null &&
+        !kIsWeb &&
+        theme.platform == TargetPlatform.iOS &&
+        DuoLayout.poseOf(context) != null &&
+        DuoLayout.regionsOf(context) != null;
+    // Keep the progress block's height while retaining the thicker Today track.
+    final labelGap = nativeCard ? 8.0 - (12 - 9) : 8.0;
     return Column(
       key: const ValueKey('workout-set-progress'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         LinearProgressIndicator(
           key: const ValueKey('workout-set-progress-bar'),
-          value: neutral != null ? 1 : progress?.fraction ?? 0,
+          value: neutral != null
+              ? plan?.isRecovery == true && recoveryCompleted != null
+                    ? (recoveryCompleted! ? 1 : 0)
+                    : 1
+              : progress?.fraction ?? 0,
           color: neutral == null
               ? DigiGymActionColors.of(context)
               : theme.brightness == Brightness.light
@@ -60,11 +81,11 @@ class WorkoutSetProgress extends StatelessWidget {
               ? DigiGymSurfaces.light.progressTrack
               : null,
           borderRadius: BorderRadius.circular(20),
-          minHeight: 9,
+          minHeight: nativeCard ? 12 : 9,
           semanticsLabel: neutral ?? '$checked of $total sets marked locally',
         ),
         if (showLabel) ...[
-          const SizedBox(height: 8),
+          SizedBox(height: labelGap),
           Text(
             neutral ?? '$checked / $total sets',
             key: const ValueKey('workout-set-progress-label'),

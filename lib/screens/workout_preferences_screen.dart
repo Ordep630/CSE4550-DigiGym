@@ -1,3 +1,5 @@
+import '../services/recommendation_preferences.dart';
+
 import 'package:flutter/material.dart';
 
 import '../services/workout_start_preference.dart';
@@ -69,7 +71,29 @@ class _WorkoutPreferencesScreenState extends State<WorkoutPreferencesScreen> {
         ),
       );
       final local = widget.personalization;
-      if (local == null) return confirmation;
+      final recommendations =
+          RecommendationPreferencesScope.isNativeDuo(context)
+          ? RecommendationPreferencesScope.maybeOf(context)
+          : null;
+      if (local == null && recommendations == null) return confirmation;
+      Widget recommendationToggle({
+        required String id,
+        required String title,
+        required bool value,
+        required Future<bool> Function(bool) save,
+      }) => DashboardGlassCard(
+        padding: EdgeInsets.zero,
+        child: SwitchListTile(
+          key: ValueKey(id),
+          title: Text(title),
+          value: value,
+          onChanged: recommendations!.ready && !recommendations.busy
+              ? save
+              : null,
+          activeTrackColor: surfaces.accent,
+          activeThumbColor: surfaces.onAccent,
+        ),
+      );
       Widget heading(String text) => Padding(
         padding: const EdgeInsets.only(bottom: 8),
         child: Text(
@@ -81,28 +105,58 @@ class _WorkoutPreferencesScreenState extends State<WorkoutPreferencesScreen> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          heading('PROFILE'),
-          DashboardGlassCard(
-            padding: EdgeInsets.zero,
-            child: SwitchListTile(
-              key: const ValueKey('show-email-on-profile'),
-              title: const Text('Show Email on Profile Card'),
-              subtitle: const Text(
-                'Only affects the main Profile card on this device.',
+          if (local != null) ...[
+            heading('PROFILE'),
+            DashboardGlassCard(
+              padding: EdgeInsets.zero,
+              child: SwitchListTile(
+                key: const ValueKey('show-email-on-profile'),
+                title: const Text('Show Email on Profile Card'),
+                subtitle: const Text(
+                  'Only affects the main Profile card on this device.',
+                ),
+                value: local.ready && local.showEmail,
+                onChanged: !local.ready || local.busy
+                    ? null
+                    : local.setShowEmail,
+                activeTrackColor: surfaces.accent,
+                activeThumbColor: surfaces.onAccent,
               ),
-              value: local.ready && local.showEmail,
-              onChanged: !local.ready || local.busy ? null : local.setShowEmail,
-              activeTrackColor: surfaces.accent,
-              activeThumbColor: surfaces.onAccent,
             ),
-          ),
-          if (local.error != null) ...[
-            const SizedBox(height: 8),
-            Text(local.error!),
+            if (local.error != null) ...[
+              const SizedBox(height: 8),
+              Text(local.error!),
+            ],
+            const SizedBox(height: 20),
           ],
-          const SizedBox(height: 20),
           heading('WORKOUTS'),
           confirmation,
+          if (recommendations != null) ...[
+            const SizedBox(height: 10),
+            recommendationToggle(
+              id: 'show-workout-recommendations',
+              title: 'Show Workout Recommendations',
+              value: recommendations.showWorkouts,
+              save: recommendations.setShowWorkouts,
+            ),
+            const SizedBox(height: 20),
+            heading('MEALS'),
+            recommendationToggle(
+              id: 'show-meal-recommendations',
+              title: 'Show Meal Recommendations',
+              value: recommendations.showMeals,
+              save: recommendations.setShowMeals,
+            ),
+            if (recommendations.error != null) ...[
+              const SizedBox(height: 8),
+              Text(recommendations.error!),
+              if (!recommendations.ready)
+                TextButton(
+                  onPressed: recommendations.retryLoading,
+                  child: const Text('Retry settings'),
+                ),
+            ],
+          ],
         ],
       );
     }

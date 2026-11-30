@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 
 import '../theme/digigym_dashboard_theme.dart';
 import '../widgets/dashboard_glass_card.dart';
+import '../widgets/duo_layout.dart';
 import '../widgets/profile_components.dart';
 
 class GettingStartedScreen extends StatelessWidget {
@@ -36,6 +38,161 @@ class GettingStartedScreen extends StatelessWidget {
     ),
   ];
 
+  static const duoGettingStartedTopics = [
+    (
+      'Home',
+      Icons.home_outlined,
+      [
+        (
+          'Daily progress',
+          'Check logged calories and protein, and compare your progress with daily goals.',
+        ),
+        (
+          'Workout time',
+          "See today's planned workout time and tap it to open Workout.",
+        ),
+        ('Weekly schedule', 'Tap a day to preview its workout or rest day.'),
+      ],
+    ),
+    (
+      'Workout',
+      Icons.fitness_center_rounded,
+      [
+        (
+          "Today's workout",
+          'Open your workout, expand exercises for instructions, and check off sets as you finish them.',
+        ),
+        (
+          'Finish a workout',
+          'Use the completion button when finished; Recovery & Mobility only needs Mark Workout Complete, without checking individual sets.',
+        ),
+        (
+          'Recommended',
+          'Do Today uses a routine for today only, while Add to Plan copies it into a custom plan.',
+        ),
+        (
+          'My Plans',
+          'Create a plan, choose exercises and weekdays, and set it active to use its schedule.',
+        ),
+      ],
+    ),
+    (
+      'Meals',
+      Icons.restaurant_rounded,
+      [
+        (
+          'Food Diary & Quick Log',
+          "Select a date, then log a planned meal with its green icon or enter food manually in Quick Log.",
+        ),
+        (
+          'USDA search',
+          "Tap the search icon in Quick Log's Food Name field and check the 100 g nutrition values before saving.",
+        ),
+        (
+          'Recommended & My Plans',
+          'Browse meal ideas, use Add to Plan to schedule a meal, or create and activate a plan in My Plans.',
+        ),
+        (
+          'Food History',
+          'Review the food entries you have logged, including their dates and nutrition.',
+        ),
+      ],
+    ),
+    (
+      'Groceries',
+      Icons.shopping_basket_outlined,
+      [
+        (
+          'My Groceries',
+          'Use Add Grocery to save your own ingredient in the food library.',
+        ),
+        (
+          'Shopping List',
+          "Tap + beside a library ingredient, or use a meal's Add to Shopping List action.",
+        ),
+        (
+          'Purchases',
+          'Check off bought items, filter the list, or remove items you no longer need.',
+        ),
+        (
+          'Saved Lists',
+          'Save a shopping list for later and load it when you need it again.',
+        ),
+      ],
+    ),
+    (
+      'Profile',
+      Icons.person_outline_rounded,
+      [
+        (
+          'Edit Profile',
+          'Update your details, fitness goal, and food preference.',
+        ),
+        (
+          'Preferences',
+          'Choose whether to show your email, confirm before workouts, and see workout or meal recommendations.',
+        ),
+        (
+          'Appearance & goals',
+          'Choose Light Mode, Dark Mode, or Follow System in App Appearance, and set daily targets in Nutrition Goals.',
+        ),
+        (
+          'Account',
+          'Use Change Password when available, or Log Out to sign out.',
+        ),
+      ],
+    ),
+  ];
+
+  static const duoBasicsTopics = [
+    (
+      'Calories & Macros',
+      Icons.local_fire_department_outlined,
+      [
+        ('Calories', 'Calories measure the energy in food.'),
+        ('Protein', 'Protein helps your body build and repair itself.'),
+        ('Carbs', 'Carbs give your body energy.'),
+        ('Fat', 'Fat supports everyday body functions.'),
+        (
+          'Consumed vs Target',
+          'Consumed shows what you have logged; Target is your daily goal, and protein, carbs, and fat are measured in grams.',
+        ),
+      ],
+    ),
+    (
+      'Workout Basics',
+      Icons.fitness_center_rounded,
+      [
+        ('Rep', 'One repetition is one complete movement, such as a squat.'),
+        ('Set', 'A set is a group of repetitions performed together.'),
+        ('Duration', 'Duration is the time to spend on a timed exercise.'),
+        ('Rest', 'Rest is the pause between sets.'),
+        (
+          'Recovery Day',
+          'Complete the gentler Recovery & Mobility workout with its completion button; a normal Rest Day has no workout to complete.',
+        ),
+      ],
+    ),
+    (
+      'Plans & Progress',
+      Icons.calendar_today_outlined,
+      [
+        (
+          'Plan ahead',
+          'Choose meals or workouts for specific days; adding them does not mean you have eaten or completed them.',
+        ),
+        (
+          'Record what you did',
+          'Log food after eating and confirm workout completion; browsing exercise instructions records no activity.',
+        ),
+        (
+          'Review history',
+          'Open Workout History for saved workouts and Food History for logged meals and food.',
+        ),
+      ],
+    ),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final children = <Widget>[..._sections(context)];
@@ -53,42 +210,99 @@ class GettingStartedScreen extends StatelessWidget {
           );
   }
 
-  List<Widget> _sections(BuildContext context) => [
-    DashboardGlassCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Welcome to DigiGym',
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Recommend. Log. Visualize.',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'Discover recommended workouts and meals, record your activity, and follow your fitness goals. Start with the sections below.',
+  Widget _featureRows(
+    BuildContext context,
+    String topic,
+    List<(String, String)> items,
+  ) {
+    final text = Theme.of(context).textTheme.bodyMedium;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (index, (label, explanation)) in items.indexed) ...[
+          if (index > 0) const SizedBox(height: 8),
+          Column(
+            key: ValueKey(('help-feature', topic, label)),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(label, style: text?.copyWith(fontWeight: FontWeight.w600)),
+              const SizedBox(height: 2),
+              Text(
+                explanation,
+                style: text?.copyWith(fontWeight: FontWeight.w400),
+              ),
+            ],
           ),
         ],
+      ],
+    );
+  }
+
+  List<Widget> _sections(BuildContext context) {
+    final nativeDuo =
+        !kIsWeb &&
+        Theme.of(context).platform == TargetPlatform.iOS &&
+        DuoLayout.regionsOf(context) != null;
+    final groups = [
+      (
+        'Getting Started',
+        nativeDuo
+            ? duoGettingStartedTopics
+            : [
+                for (final (title, icon, text) in sections)
+                  (title, icon, [('', text)]),
+              ],
       ),
-    ),
-    const SizedBox(height: 16),
-    Text('Getting Started', style: Theme.of(context).textTheme.titleLarge),
-    const SizedBox(height: 10),
-    for (final (title, icon, text) in sections) ...[
+      if (nativeDuo) ('Fitness & Nutrition Basics', duoBasicsTopics),
+    ];
+    return [
       DashboardGlassCard(
-        padding: EdgeInsets.zero,
-        child: ExpansionTile(
-          key: PageStorageKey('getting-started-$title'),
-          leading: Icon(icon, color: DigiGymSurfaces.of(context).accent),
-          title: Text(title),
-          childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          children: [Text(text)],
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Welcome to DigiGym',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 8),
+            if (!nativeDuo) ...[
+              Text(
+                'Recommend. Log. Visualize.',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 8),
+            ],
+            Text(
+              nativeDuo
+                  ? 'Everything you need to know about workouts, meals, groceries, and tracking your progress.'
+                  : 'Discover recommended workouts and meals, record your activity, and follow your fitness goals. Start with the sections below.',
+            ),
+          ],
         ),
       ),
-      const SizedBox(height: 10),
-    ],
-  ];
+      for (final (heading, topics) in groups) ...[
+        const SizedBox(height: 16),
+        Text(heading, style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 10),
+        for (final (title, icon, items) in topics) ...[
+          DashboardGlassCard(
+            padding: EdgeInsets.zero,
+            child: ExpansionTile(
+              key: PageStorageKey('getting-started-$title'),
+              leading: Icon(icon, color: DigiGymSurfaces.of(context).accent),
+              title: Text(title),
+              childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              children: [
+                if (nativeDuo)
+                  _featureRows(context, title, items)
+                else
+                  Text(items.single.$2),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+        ],
+      ],
+    ];
+  }
 }

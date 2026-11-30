@@ -104,6 +104,7 @@ void main() {
         await submit();
         expect(find.byType(DigiGymDialog), findsNothing);
         final copied = store.plans.first.days[2].toJson();
+        expect(store.plans.first.days[2].workoutTitle, routine.title);
         expect(
           store.plans.first.days[2].exercises.first.exercise.name,
           'Dumbbell Bench Press',

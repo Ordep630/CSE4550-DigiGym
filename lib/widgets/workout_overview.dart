@@ -16,6 +16,7 @@ import 'workout_start_button.dart';
 /// The recommendation and, while in use, its workout session.
 class WorkoutOverview extends StatelessWidget {
   final WorkoutPlan plan;
+  final String? displayTitle;
   final VoidCallback onViewExercises;
   final WorkoutSessionController? session;
   final WorkoutStartPreference? startPreference;
@@ -35,6 +36,7 @@ class WorkoutOverview extends StatelessWidget {
   const WorkoutOverview({
     super.key,
     required this.plan,
+    this.displayTitle,
     required this.onViewExercises,
     this.session,
     this.startPreference,
@@ -166,9 +168,10 @@ class WorkoutOverview extends StatelessWidget {
             duration,
           const SizedBox(height: 12),
           Text(
-            showCountdown || plan.exercises.isEmpty
-                ? controller!.title!
-                : plan.title,
+            displayTitle ??
+                (showCountdown || plan.exercises.isEmpty
+                    ? controller!.title!
+                    : plan.title),
             style: theme.textTheme.titleLarge?.copyWith(
               fontWeight: FontWeight.w600,
             ),

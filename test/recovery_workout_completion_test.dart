@@ -89,6 +89,14 @@ void main() {
               .data;
           expect(initial.workoutDay, OverviewWorkoutDay.recovery);
           expect(initial.workout, OverviewWorkoutStatus.none);
+          expect(
+            t
+                .widget<CircularProgressIndicator>(
+                  key('daily-overview-workout-ring'),
+                )
+                .value,
+            0,
+          );
           expect(f.api.recordedDays, isEmpty);
           await integration.destination(t, 1);
           final screen = t.widget<WorkoutsScreen>(find.byType(WorkoutsScreen));
@@ -97,6 +105,14 @@ void main() {
               .firstWhere((d) => d.date == screen.checklist!.today);
           expect(assignment.plan!.isRecovery, isTrue);
           expect(assignment.customPlanId, isNull);
+          expect(
+            t
+                .widget<LinearProgressIndicator>(
+                  key('workout-set-progress-bar'),
+                )
+                .value,
+            0,
+          );
           final checklistBefore = Map<String, String>.of(
             f.checklistStore.values,
           );
@@ -156,6 +172,16 @@ void main() {
             findsNothing,
           ); // One explicit tap, no set confirmation.
           expect(find.text('Completed'), findsNothing);
+          if (wide) {
+            expect(
+              t
+                  .widget<LinearProgressIndicator>(
+                    key('workout-set-progress-bar'),
+                  )
+                  .value,
+              0,
+            );
+          }
           gate.complete();
           await t.pumpAndSettle();
           expect(f.api.completionCalls, 1);
@@ -192,7 +218,20 @@ void main() {
             await t.tap(find.byType(BackButton));
             await t.pumpAndSettle();
           }
+          final progress = t.widget<LinearProgressIndicator>(
+            key('workout-set-progress-bar'),
+          );
+          expect(progress.value, 1);
+          expect(progress.color, gray);
           await integration.destination(t, 0);
+          expect(
+            t
+                .widget<CircularProgressIndicator>(
+                  key('daily-overview-workout-ring'),
+                )
+                .value,
+            1,
+          );
           final home = t.widget<DailyOverviewCard>(
             find.byType(DailyOverviewCard),
           );
