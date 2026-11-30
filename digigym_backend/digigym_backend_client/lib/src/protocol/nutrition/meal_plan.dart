@@ -24,6 +24,7 @@ abstract class MealPlan
     required this.name,
     required this.createdAt,
     required this.updatedAt,
+    this.requestId,
   });
 
   factory MealPlan({
@@ -33,6 +34,7 @@ abstract class MealPlan
     required String name,
     required DateTime createdAt,
     required DateTime updatedAt,
+    String? requestId,
   }) = _MealPlanImpl;
 
   factory MealPlan.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -53,6 +55,7 @@ abstract class MealPlan
       updatedAt: _isc.DateTimeJsonExtension.fromJson(
         jsonSerialization['updatedAt'],
       ),
+      requestId: jsonSerialization['requestId'] as String?,
     );
   }
 
@@ -71,6 +74,8 @@ abstract class MealPlan
 
   DateTime updatedAt;
 
+  String? requestId;
+
   /// Returns a shallow copy of this [MealPlan]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -81,6 +86,7 @@ abstract class MealPlan
     String? name,
     DateTime? createdAt,
     DateTime? updatedAt,
+    String? requestId,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -92,6 +98,7 @@ abstract class MealPlan
       'name': name,
       'createdAt': createdAt.toJson(),
       'updatedAt': updatedAt.toJson(),
+      if (requestId != null) 'requestId': requestId,
     };
   }
 
@@ -105,6 +112,7 @@ abstract class MealPlan
       'name': name,
       'createdAt': createdAt.toJson(),
       'updatedAt': updatedAt.toJson(),
+      if (requestId != null) 'requestId': requestId,
     };
   }
 
@@ -124,6 +132,7 @@ class _MealPlanImpl extends MealPlan {
     required String name,
     required DateTime createdAt,
     required DateTime updatedAt,
+    String? requestId,
   }) : super._(
          id: id,
          authUserId: authUserId,
@@ -131,6 +140,7 @@ class _MealPlanImpl extends MealPlan {
          name: name,
          createdAt: createdAt,
          updatedAt: updatedAt,
+         requestId: requestId,
        );
 
   /// Returns a shallow copy of this [MealPlan]
@@ -144,6 +154,7 @@ class _MealPlanImpl extends MealPlan {
     String? name,
     DateTime? createdAt,
     DateTime? updatedAt,
+    Object? requestId = _Undefined,
   }) {
     return MealPlan(
       id: id is int? ? id : this.id,
@@ -154,6 +165,7 @@ class _MealPlanImpl extends MealPlan {
       name: name ?? this.name,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
+      requestId: requestId is String? ? requestId : this.requestId,
     );
   }
 }

@@ -1,3 +1,5 @@
+import '../services/account_document_storage.dart';
+
 import 'package:digigym_backend_client/digigym_backend_client.dart';
 import 'package:digigym_nutrition/digigym_nutrition.dart';
 import 'package:flutter/material.dart';
@@ -59,6 +61,7 @@ Future<void> scheduleMeal(
     ),
   );
   final sourceSnapshots = <String, FoodPortion>{};
+  final requestId = nutritionRequestId();
   var saving = false;
   String? error;
   final createCustom = await showDialog<bool>(
@@ -216,24 +219,26 @@ Future<void> scheduleMeal(
                       final portion = reference.copyWith(quantity: value);
                       portionTotals(portion);
                       final result = await data.mutate(
-                        () => data.source.savePlanItem(
+                        () => data.savePlannedMeal(
                           id: item?.id,
                           planId: target,
                           day: selectedDay,
                           category: category,
                           name: food.name,
                           portion: portion,
+                          requestId: requestId,
                         ),
                         planId: target,
                       );
                       if (result != null && context.mounted) {
                         Navigator.pop(context, false);
                       }
-                    } catch (_) {
+                    } catch (failure) {
                       if (context.mounted) {
                         update(
-                          () =>
-                              error = 'Could not save the planned meal. Retry.',
+                          () => error = failure is AccountSyncConflict
+                              ? failure.toString()
+                              : 'Could not save the planned meal. Retry.',
                         );
                       }
                     } finally {

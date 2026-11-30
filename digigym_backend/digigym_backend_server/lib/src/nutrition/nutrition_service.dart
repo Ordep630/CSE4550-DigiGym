@@ -33,7 +33,7 @@ class NutritionService {
       _result(UsdaNutritionProvider.parseFood(food));
 
   static NutritionResult _result(UsdaNutritionFood food) => NutritionResult(
-    foodId: food.foodId,
+    fdcId: food.foodId,
     name: food.name,
     calories: food.calories,
     proteinGrams: food.proteinGrams,

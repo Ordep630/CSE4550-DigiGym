@@ -1,9 +1,11 @@
+import 'account_document_storage.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:serverpod_auth_idp_flutter/serverpod_auth_idp_flutter.dart'
     show KeyValueStorage, FlutterSecureKeyValueStorage;
 import 'package:uuid/uuid.dart';
 
-/// A device-local preference referencing existing backend-owned meal plans.
+/// An account-scoped selection referencing existing backend-owned meal plans.
 /// This service cannot log food, copy a plan, or change planned nutrition.
 class LocalMealPlanPreference extends ChangeNotifier {
   final String accountId;
@@ -41,10 +43,10 @@ class LocalMealPlanPreference extends ChangeNotifier {
       planId = id;
       ready = true;
       error = null;
-    } catch (_) {
+    } catch (failure) {
       if (_closed) return;
       ready = false;
-      error = 'Could not load the active meal plan on this device. Saved meal plans are unchanged.';
+      error = failure is AccountSyncConflict ? failure.toString() : 'Could not load the active meal plan on this device. Saved meal plans are unchanged.';
     }
     _notify();
   }
@@ -61,8 +63,10 @@ class LocalMealPlanPreference extends ChangeNotifier {
         planId = id;
         error = null;
         return true;
-      } catch (_) {
-        if (!_closed) error = 'Could not save the active meal plan on this device. Please retry.';
+      } catch (failure) {
+        if (!_closed) {
+          error = failure is AccountSyncConflict ? failure.toString() : 'Could not save the active meal plan on this device. Please retry.';
+        }
         return false;
       } finally {
         busy = false;

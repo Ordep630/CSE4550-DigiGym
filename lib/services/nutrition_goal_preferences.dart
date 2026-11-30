@@ -1,3 +1,5 @@
+import 'account_document_storage.dart';
+
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -122,10 +124,12 @@ class NutritionGoalPreferences extends ChangeNotifier {
       _values = loaded;
       ready = true;
       error = null;
-    } catch (_) {
+    } catch (failure) {
       if (_closed) return;
       ready = false;
-      error = 'Could not load nutrition goals on this device. Please retry.';
+      error = failure is AccountSyncConflict
+          ? failure.toString()
+          : 'Could not load nutrition goals on this device. Please retry.';
     }
     _notify();
   }
@@ -148,8 +152,10 @@ class NutritionGoalPreferences extends ChangeNotifier {
         _values = next;
         error = null;
         return true;
-      } catch (_) {
-        if (!_closed) error = 'Could not save nutrition goals. Your saved goals are unchanged. Please retry.';
+      } catch (failure) {
+        if (!_closed) {
+          error = failure is AccountSyncConflict ? failure.toString() : 'Could not save nutrition goals. Your saved goals are unchanged. Please retry.';
+        }
         return false;
       } finally {
         busy = false;

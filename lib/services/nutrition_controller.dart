@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:serverpod_auth_idp_flutter/serverpod_auth_idp_flutter.dart'
     show KeyValueStorage;
 
@@ -112,6 +114,90 @@ class NutritionController extends ChangeNotifier {
     // Configuration is also used when a kept-alive Meals pane receives a new
     // profile. Never notify synchronously during its widget build.
     unawaited(_ensureActivePlan());
+  }
+
+  List<RecipeIngredient> ingredientsForItem(MealPlanItem item) {
+    if (item.recipeSnapshot != null) {
+      try {
+        final doc = jsonDecode(item.recipeSnapshot!) as Map;
+        if (doc['version'] != 1) return const [];
+        return [
+          for (final row in doc['ingredients'] as List)
+            RecipeIngredient.fromJson(Map<String, dynamic>.from(row as Map)),
+        ];
+      } catch (_) {
+        return const [];
+      }
+    }
+    return recipeIngredients(item.portion);
+  }
+
+  Future<MealPlanItem> savePlannedMeal({
+    int? id,
+    required int planId,
+    required int day,
+    required String category,
+    required String name,
+    required FoodPortion portion,
+    String? requestId,
+  }) {
+    final repository = source;
+    final existing = id == null
+        ? null
+        : itemsFor(planId).where((item) => item.id == id).firstOrNull;
+    final sameSource =
+        existing != null &&
+        existing.portion.sourceType == portion.sourceType &&
+        existing.portion.sourceId == portion.sourceId;
+    final rows = recipeIngredients(portion);
+    final snapshot = sameSource && existing.recipeSnapshot != null
+        ? existing.recipeSnapshot
+        : rows.isNotEmpty || id == null
+        ? jsonEncode({
+            'version': 1,
+            'ingredients': rows.map((i) => i.toJson()).toList(),
+          })
+        : null;
+    if (repository is MealPlanSnapshotDataSource && snapshot != null) {
+      return (repository as MealPlanSnapshotDataSource).savePlanItemSnapshot(
+        id: id,
+        planId: planId,
+        day: day,
+        category: category,
+        name: name,
+        portion: portion,
+        recipeSnapshot: snapshot,
+        requestId: requestId,
+      );
+    }
+    return source.savePlanItem(
+      id: id,
+      planId: planId,
+      day: day,
+      category: category,
+      name: name,
+      portion: portion,
+    );
+  }
+
+  Map<String, String>? _planRequests;
+  Future<MealPlan> createMealPlan(String name, {int? copyPlanId}) async {
+    final repository = source;
+    if (repository is! MealPlanSnapshotDataSource) {
+      return copyPlanId == null
+          ? source.createPlan(name)
+          : source.duplicatePlan(copyPlanId, name);
+    }
+    final key = '${copyPlanId ?? 'new'}:$name';
+    final requests = _planRequests ??= {};
+    final request = requests.putIfAbsent(key, nutritionRequestId);
+    final capability = repository as MealPlanSnapshotDataSource;
+    final result = copyPlanId == null
+        ? await capability.createPlanOnce(name, request)
+        : await capability.duplicatePlanOnce(copyPlanId, name, request);
+    if (!current) throw StateError('The active account changed.');
+    requests.remove(key);
+    return result;
   }
 
   MealPlan get builtInPlan => MealPlan(

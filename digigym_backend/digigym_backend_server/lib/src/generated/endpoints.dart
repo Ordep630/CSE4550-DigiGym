@@ -23,6 +23,7 @@ import 'package:serverpod_auth_core_server/serverpod_auth_core_server.dart'
     as _iacs;
 import 'package:serverpod_auth_idp_server/serverpod_auth_idp_server.dart'
     as _iais;
+import '../account_data/account_data_endpoint.dart' as _i92s9d3n;
 import '../auth/email_idp_endpoint.dart' as _iuc1hd5t;
 import '../auth/jwt_refresh_endpoint.dart' as _inwq3ztq;
 import '../greetings/greeting_endpoint.dart' as _il624ik7;
@@ -41,6 +42,12 @@ class Endpoints extends _is.EndpointDispatch {
   @override
   void initializeEndpoints(_is.Server server) {
     var endpoints = <String, _is.Endpoint>{
+      'accountData': _i92s9d3n.AccountDataEndpoint()
+        ..initialize(
+          server,
+          'accountData',
+          null,
+        ),
       'emailIdp': _iuc1hd5t.EmailIdpEndpoint()
         ..initialize(
           server,
@@ -120,6 +127,82 @@ class Endpoints extends _is.EndpointDispatch {
           null,
         ),
     };
+    connectors['accountData'] = _is.EndpointConnector(
+      name: 'accountData',
+      endpoint: endpoints['accountData']!,
+      methodConnectors: {
+        'read': _is.MethodConnector(
+          name: 'read',
+          params: {
+            'namespace': _is.ParameterDescription(
+              name: 'namespace',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'expectedOwner': _is.ParameterDescription(
+              name: 'expectedOwner',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['accountData'] as _i92s9d3n.AccountDataEndpoint)
+                      .read(
+                        session,
+                        params['namespace'],
+                        params['expectedOwner'],
+                      ),
+        ),
+        'write': _is.MethodConnector(
+          name: 'write',
+          params: {
+            'namespace': _is.ParameterDescription(
+              name: 'namespace',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'payload': _is.ParameterDescription(
+              name: 'payload',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'expectedRevision': _is.ParameterDescription(
+              name: 'expectedRevision',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'operationId': _is.ParameterDescription(
+              name: 'operationId',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+            'expectedOwner': _is.ParameterDescription(
+              name: 'expectedOwner',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['accountData'] as _i92s9d3n.AccountDataEndpoint)
+                      .write(
+                        session,
+                        params['namespace'],
+                        params['payload'],
+                        params['expectedRevision'],
+                        params['operationId'],
+                        params['expectedOwner'],
+                      ),
+        ),
+      },
+    );
     connectors['emailIdp'] = _is.EndpointConnector(
       name: 'emailIdp',
       endpoint: endpoints['emailIdp']!,
@@ -418,8 +501,8 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String?>(),
               nullable: true,
             ),
-            'foodId': _is.ParameterDescription(
-              name: 'foodId',
+            'fdcId': _is.ParameterDescription(
+              name: 'fdcId',
               type: _is.getType<int?>(),
               nullable: true,
             ),
@@ -452,7 +535,7 @@ class Endpoints extends _is.EndpointDispatch {
                     portion: params['portion'],
                     mealCategory: params['mealCategory'],
                     requestId: params['requestId'],
-                    foodId: params['foodId'],
+                    fdcId: params['fdcId'],
                     proteinGrams: params['proteinGrams'],
                     carbohydrateGrams: params['carbohydrateGrams'],
                     fatGrams: params['fatGrams'],
@@ -516,8 +599,8 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String?>(),
               nullable: true,
             ),
-            'foodId': _is.ParameterDescription(
-              name: 'foodId',
+            'fdcId': _is.ParameterDescription(
+              name: 'fdcId',
               type: _is.getType<int?>(),
               nullable: true,
             ),
@@ -550,7 +633,7 @@ class Endpoints extends _is.EndpointDispatch {
                     params['consumedAt'],
                     portion: params['portion'],
                     mealCategory: params['mealCategory'],
-                    foodId: params['foodId'],
+                    fdcId: params['fdcId'],
                     proteinGrams: params['proteinGrams'],
                     carbohydrateGrams: params['carbohydrateGrams'],
                     fatGrams: params['fatGrams'],
@@ -635,6 +718,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String>(),
               nullable: false,
             ),
+            'requestId': _is.ParameterDescription(
+              name: 'requestId',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -644,6 +732,7 @@ class Endpoints extends _is.EndpointDispatch {
                   .createPlan(
                     session,
                     params['name'],
+                    requestId: params['requestId'],
                   ),
         ),
         'renamePlan': _is.MethodConnector(
@@ -722,6 +811,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String>(),
               nullable: false,
             ),
+            'requestId': _is.ParameterDescription(
+              name: 'requestId',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -732,6 +826,7 @@ class Endpoints extends _is.EndpointDispatch {
                     session,
                     params['planId'],
                     params['name'],
+                    requestId: params['requestId'],
                   ),
         ),
         'addItem': _is.MethodConnector(
@@ -762,6 +857,16 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<_i8ie6qdw.FoodPortion>(),
               nullable: false,
             ),
+            'recipeSnapshot': _is.ParameterDescription(
+              name: 'recipeSnapshot',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+            'requestId': _is.ParameterDescription(
+              name: 'requestId',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -775,6 +880,8 @@ class Endpoints extends _is.EndpointDispatch {
                     params['mealCategory'],
                     params['name'],
                     params['portion'],
+                    recipeSnapshot: params['recipeSnapshot'],
+                    requestId: params['requestId'],
                   ),
         ),
         'updateItem': _is.MethodConnector(
@@ -805,6 +912,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<_i8ie6qdw.FoodPortion>(),
               nullable: false,
             ),
+            'recipeSnapshot': _is.ParameterDescription(
+              name: 'recipeSnapshot',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -818,6 +930,7 @@ class Endpoints extends _is.EndpointDispatch {
                     params['mealCategory'],
                     params['name'],
                     params['portion'],
+                    recipeSnapshot: params['recipeSnapshot'],
                   ),
         ),
         'deleteItem': _is.MethodConnector(

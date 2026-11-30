@@ -1,3 +1,5 @@
+import '../services/account_document_storage.dart';
+
 import 'dart:math' as math;
 
 import 'package:digigym_backend_client/digigym_backend_client.dart';
@@ -189,7 +191,11 @@ class _FoodEntryEditorState extends State<FoodEntryEditor> {
         ? FoodTemplate(widget.planItem!.name, widget.planItem!.portion)
         : widget.template ?? FoodTemplate('', manualFoodPortion());
     _original = template.portion;
-    _ingredients = List.of(widget.controller.recipeIngredients(_original));
+    _ingredients = List.of(
+      widget.planItem == null
+          ? widget.controller.recipeIngredients(_original)
+          : widget.controller.ingredientsForItem(widget.planItem!),
+    );
     _name = TextEditingController(text: template.name);
     _quantity = _numberController(_original.quantity);
     _referenceQuantity = _numberController(_original.referenceQuantity);
@@ -312,13 +318,14 @@ class _FoodEntryEditorState extends State<FoodEntryEditor> {
       }
       final result = await widget.controller.mutate(
         () => _planning
-            ? widget.controller.source.savePlanItem(
+            ? widget.controller.savePlannedMeal(
                 id: widget.planItem?.id,
                 planId: widget.planId!,
                 day: _day,
                 category: _category,
                 name: _name.text,
                 portion: portion,
+                requestId: _request,
               )
             : widget.controller.source.saveFood(
                 id: widget.entry?.id,
@@ -335,7 +342,11 @@ class _FoodEntryEditorState extends State<FoodEntryEditor> {
     } catch (error) {
       if (mounted) {
         setState(
-          () => _error = error is ArgumentError ? '${error.message}' : 'Could not save. Check your connection and retry. Your changes are still here.',
+          () => _error = error is ArgumentError
+              ? '${error.message}'
+              : error is AccountSyncConflict
+              ? error.toString()
+              : 'Could not save. Check your connection and retry. Your changes are still here.',
         );
       }
     } finally {

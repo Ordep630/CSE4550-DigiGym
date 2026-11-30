@@ -1,3 +1,6 @@
+accountData:
+  - read:
+  - write:
 emailIdp:
   - login:
   - startRegistration:

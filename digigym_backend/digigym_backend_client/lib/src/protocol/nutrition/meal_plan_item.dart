@@ -25,6 +25,8 @@ abstract class MealPlanItem
     required this.mealCategory,
     required this.name,
     required this.portion,
+    this.recipeSnapshot,
+    this.requestId,
   });
 
   factory MealPlanItem({
@@ -35,6 +37,8 @@ abstract class MealPlanItem
     required String mealCategory,
     required String name,
     required _ine0b2id.FoodPortion portion,
+    String? recipeSnapshot,
+    String? requestId,
   }) = _MealPlanItemImpl;
 
   factory MealPlanItem.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -52,6 +56,8 @@ abstract class MealPlanItem
       portion: _ikjknwtv.Protocol().deserialize<_ine0b2id.FoodPortion>(
         jsonSerialization['portion'],
       ),
+      recipeSnapshot: jsonSerialization['recipeSnapshot'] as String?,
+      requestId: jsonSerialization['requestId'] as String?,
     );
   }
 
@@ -72,6 +78,10 @@ abstract class MealPlanItem
 
   _ine0b2id.FoodPortion portion;
 
+  String? recipeSnapshot;
+
+  String? requestId;
+
   /// Returns a shallow copy of this [MealPlanItem]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -83,6 +93,8 @@ abstract class MealPlanItem
     String? mealCategory,
     String? name,
     _ine0b2id.FoodPortion? portion,
+    String? recipeSnapshot,
+    String? requestId,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -95,6 +107,8 @@ abstract class MealPlanItem
       'mealCategory': mealCategory,
       'name': name,
       'portion': portion.toJson(),
+      if (recipeSnapshot != null) 'recipeSnapshot': recipeSnapshot,
+      if (requestId != null) 'requestId': requestId,
     };
   }
 
@@ -109,6 +123,8 @@ abstract class MealPlanItem
       'mealCategory': mealCategory,
       'name': name,
       'portion': portion.toJsonForProtocol(),
+      if (recipeSnapshot != null) 'recipeSnapshot': recipeSnapshot,
+      if (requestId != null) 'requestId': requestId,
     };
   }
 
@@ -129,6 +145,8 @@ class _MealPlanItemImpl extends MealPlanItem {
     required String mealCategory,
     required String name,
     required _ine0b2id.FoodPortion portion,
+    String? recipeSnapshot,
+    String? requestId,
   }) : super._(
          id: id,
          planId: planId,
@@ -137,6 +155,8 @@ class _MealPlanItemImpl extends MealPlanItem {
          mealCategory: mealCategory,
          name: name,
          portion: portion,
+         recipeSnapshot: recipeSnapshot,
+         requestId: requestId,
        );
 
   /// Returns a shallow copy of this [MealPlanItem]
@@ -151,6 +171,8 @@ class _MealPlanItemImpl extends MealPlanItem {
     String? mealCategory,
     String? name,
     _ine0b2id.FoodPortion? portion,
+    Object? recipeSnapshot = _Undefined,
+    Object? requestId = _Undefined,
   }) {
     return MealPlanItem(
       id: id is int? ? id : this.id,
@@ -160,6 +182,10 @@ class _MealPlanItemImpl extends MealPlanItem {
       mealCategory: mealCategory ?? this.mealCategory,
       name: name ?? this.name,
       portion: portion ?? this.portion.copyWith(),
+      recipeSnapshot: recipeSnapshot is String?
+          ? recipeSnapshot
+          : this.recipeSnapshot,
+      requestId: requestId is String? ? requestId : this.requestId,
     );
   }
 }

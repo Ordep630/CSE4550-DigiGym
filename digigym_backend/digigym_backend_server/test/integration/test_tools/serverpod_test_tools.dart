@@ -13,6 +13,10 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'dart:async' as _ida;
 import 'dart:io' as _idi;
+import 'package:digigym_backend_server/src/generated/account_data/account_document.dart'
+    as _ixefoa2r;
+import 'package:digigym_backend_server/src/generated/account_data/account_write_result.dart'
+    as _i6471z0i;
 import 'package:digigym_backend_server/src/generated/fitness/fitness_data.dart'
     as _iqjir54v;
 import 'package:digigym_backend_server/src/generated/greetings/greeting.dart'
@@ -181,6 +185,8 @@ void withServerpod(
 }
 
 class TestEndpoints {
+  late final _AccountDataEndpoint accountData;
+
   late final _EmailIdpEndpoint emailIdp;
 
   late final _JwtRefreshEndpoint jwtRefresh;
@@ -215,6 +221,10 @@ class _InternalTestEndpoints extends TestEndpoints
     _is.SerializationManager serializationManager,
     _is.EndpointDispatch endpoints,
   ) {
+    accountData = _AccountDataEndpoint(
+      endpoints,
+      serializationManager,
+    );
     emailIdp = _EmailIdpEndpoint(
       endpoints,
       serializationManager,
@@ -267,6 +277,93 @@ class _InternalTestEndpoints extends TestEndpoints
       endpoints,
       serializationManager,
     );
+  }
+}
+
+class _AccountDataEndpoint {
+  _AccountDataEndpoint(
+    this._endpointDispatch,
+    this._serializationManager,
+  );
+
+  final _is.EndpointDispatch _endpointDispatch;
+
+  final _is.SerializationManager _serializationManager;
+
+  _ida.Future<_ixefoa2r.AccountDocument?> read(
+    _ist.TestSessionBuilder sessionBuilder,
+    String namespace,
+    _is.UuidValue expectedOwner,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'accountData',
+            method: 'read',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'accountData',
+          methodName: 'read',
+          parameters: _ist.testObjectToJson({
+            'namespace': namespace,
+            'expectedOwner': expectedOwner,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_ixefoa2r.AccountDocument?>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_i6471z0i.AccountWriteResult> write(
+    _ist.TestSessionBuilder sessionBuilder,
+    String namespace,
+    String payload,
+    int expectedRevision,
+    _is.UuidValue operationId,
+    _is.UuidValue expectedOwner,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'accountData',
+            method: 'write',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'accountData',
+          methodName: 'write',
+          parameters: _ist.testObjectToJson({
+            'namespace': namespace,
+            'payload': payload,
+            'expectedRevision': expectedRevision,
+            'operationId': operationId,
+            'expectedOwner': expectedOwner,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_i6471z0i.AccountWriteResult>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
   }
 }
 
@@ -719,7 +816,7 @@ class _FoodEntryEndpoint {
     _i8ie6qdw.FoodPortion? portion,
     String? mealCategory,
     String? requestId,
-    int? foodId,
+    int? fdcId,
     double? proteinGrams,
     double? carbohydrateGrams,
     double? fatGrams,
@@ -742,7 +839,7 @@ class _FoodEntryEndpoint {
             'portion': portion,
             'mealCategory': mealCategory,
             'requestId': requestId,
-            'foodId': foodId,
+            'fdcId': fdcId,
             'proteinGrams': proteinGrams,
             'carbohydrateGrams': carbohydrateGrams,
             'fatGrams': fatGrams,
@@ -805,7 +902,7 @@ class _FoodEntryEndpoint {
     DateTime consumedAt, {
     _i8ie6qdw.FoodPortion? portion,
     String? mealCategory,
-    int? foodId,
+    int? fdcId,
     double? proteinGrams,
     double? carbohydrateGrams,
     double? fatGrams,
@@ -828,7 +925,7 @@ class _FoodEntryEndpoint {
             'consumedAt': consumedAt,
             'portion': portion,
             'mealCategory': mealCategory,
-            'foodId': foodId,
+            'fdcId': fdcId,
             'proteinGrams': proteinGrams,
             'carbohydrateGrams': carbohydrateGrams,
             'fatGrams': fatGrams,
@@ -994,8 +1091,9 @@ class _MealPlanEndpoint {
 
   _ida.Future<_i2rmc2ag.MealPlan> createPlan(
     _ist.TestSessionBuilder sessionBuilder,
-    String name,
-  ) async {
+    String name, {
+    String? requestId,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -1007,7 +1105,10 @@ class _MealPlanEndpoint {
           createSessionCallback: (_) => _localUniqueSession,
           endpointPath: 'mealPlan',
           methodName: 'createPlan',
-          parameters: _ist.testObjectToJson({'name': name}),
+          parameters: _ist.testObjectToJson({
+            'name': name,
+            'requestId': requestId,
+          }),
           serializationManager: _serializationManager,
         );
         var _localReturnValue =
@@ -1123,8 +1224,9 @@ class _MealPlanEndpoint {
   _ida.Future<_i2rmc2ag.MealPlan> duplicatePlan(
     _ist.TestSessionBuilder sessionBuilder,
     int planId,
-    String name,
-  ) async {
+    String name, {
+    String? requestId,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -1139,6 +1241,7 @@ class _MealPlanEndpoint {
           parameters: _ist.testObjectToJson({
             'planId': planId,
             'name': name,
+            'requestId': requestId,
           }),
           serializationManager: _serializationManager,
         );
@@ -1161,8 +1264,10 @@ class _MealPlanEndpoint {
     int dayOfWeek,
     String mealCategory,
     String name,
-    _i8ie6qdw.FoodPortion portion,
-  ) async {
+    _i8ie6qdw.FoodPortion portion, {
+    String? recipeSnapshot,
+    String? requestId,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -1180,6 +1285,8 @@ class _MealPlanEndpoint {
             'mealCategory': mealCategory,
             'name': name,
             'portion': portion,
+            'recipeSnapshot': recipeSnapshot,
+            'requestId': requestId,
           }),
           serializationManager: _serializationManager,
         );
@@ -1202,8 +1309,9 @@ class _MealPlanEndpoint {
     int dayOfWeek,
     String mealCategory,
     String name,
-    _i8ie6qdw.FoodPortion portion,
-  ) async {
+    _i8ie6qdw.FoodPortion portion, {
+    String? recipeSnapshot,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -1221,6 +1329,7 @@ class _MealPlanEndpoint {
             'mealCategory': mealCategory,
             'name': name,
             'portion': portion,
+            'recipeSnapshot': recipeSnapshot,
           }),
           serializationManager: _serializationManager,
         );

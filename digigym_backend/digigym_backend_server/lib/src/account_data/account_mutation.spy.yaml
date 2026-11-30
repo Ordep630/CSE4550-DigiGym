@@ -1,0 +1,15 @@
+class: AccountMutation
+table: account_mutation
+serverOnly: true
+fields:
+  authUser: module:serverpod_auth_core:AuthUser?, relation(onDelete=Cascade)
+  namespace: String
+  operationId: UuidValue
+  expectedRevision: int
+  digest: String
+  # Document revision, or confirmed entity ID for private meal-operation namespaces.
+  revision: int
+indexes:
+  account_mutation_owner_operation_idx:
+    fields: authUserId, operationId
+    unique: true

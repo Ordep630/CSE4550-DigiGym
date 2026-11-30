@@ -1,3 +1,5 @@
+import 'account_document_storage.dart';
+
 import 'dart:async';
 import 'dart:convert';
 
@@ -81,11 +83,11 @@ class LocalWorkoutToday extends ChangeNotifier {
       _loadedDate = date;
       _failedRead = false;
       error = null;
-    } catch (_) {
+    } catch (failure) {
       if (_closed) return;
       _loadedDate = date;
       _failedRead = true;
-      error = 'Could not load today’s workout selection. Your saved data has been kept. Please retry.';
+      error = failure is AccountSyncConflict ? failure.toString() : 'Could not load today’s workout selection. Your saved data has been kept. Please retry.';
     } finally {
       loading = false;
       _scheduleMidnight();
@@ -118,8 +120,10 @@ class LocalWorkoutToday extends ChangeNotifier {
         _plan = snapshot;
         _planDate = date;
         return true;
-      } catch (_) {
-        if (!_closed) error = 'Could not save today’s workout. Your previous selection is unchanged. Please retry.';
+      } catch (failure) {
+        if (!_closed) {
+          error = failure is AccountSyncConflict ? failure.toString() : 'Could not save today’s workout. Your previous selection is unchanged. Please retry.';
+        }
         return false;
       } finally {
         saving = false;

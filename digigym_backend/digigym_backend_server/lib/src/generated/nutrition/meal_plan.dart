@@ -26,6 +26,7 @@ abstract class MealPlan
     required this.name,
     required this.createdAt,
     required this.updatedAt,
+    this.requestId,
   });
 
   factory MealPlan({
@@ -35,6 +36,7 @@ abstract class MealPlan
     required String name,
     required DateTime createdAt,
     required DateTime updatedAt,
+    String? requestId,
   }) = _MealPlanImpl;
 
   factory MealPlan.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -55,6 +57,7 @@ abstract class MealPlan
       updatedAt: _is.DateTimeJsonExtension.fromJson(
         jsonSerialization['updatedAt'],
       ),
+      requestId: jsonSerialization['requestId'] as String?,
     );
   }
 
@@ -75,6 +78,8 @@ abstract class MealPlan
 
   DateTime updatedAt;
 
+  String? requestId;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -88,6 +93,7 @@ abstract class MealPlan
     String? name,
     DateTime? createdAt,
     DateTime? updatedAt,
+    String? requestId,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -99,6 +105,7 @@ abstract class MealPlan
       'name': name,
       'createdAt': createdAt.toJson(),
       'updatedAt': updatedAt.toJson(),
+      if (requestId != null) 'requestId': requestId,
     };
   }
 
@@ -112,6 +119,7 @@ abstract class MealPlan
       'name': name,
       'createdAt': createdAt.toJson(),
       'updatedAt': updatedAt.toJson(),
+      if (requestId != null) 'requestId': requestId,
     };
   }
 
@@ -153,6 +161,7 @@ class _MealPlanImpl extends MealPlan {
     required String name,
     required DateTime createdAt,
     required DateTime updatedAt,
+    String? requestId,
   }) : super._(
          id: id,
          authUserId: authUserId,
@@ -160,6 +169,7 @@ class _MealPlanImpl extends MealPlan {
          name: name,
          createdAt: createdAt,
          updatedAt: updatedAt,
+         requestId: requestId,
        );
 
   /// Returns a shallow copy of this [MealPlan]
@@ -173,6 +183,7 @@ class _MealPlanImpl extends MealPlan {
     String? name,
     DateTime? createdAt,
     DateTime? updatedAt,
+    Object? requestId = _Undefined,
   }) {
     return MealPlan(
       id: id is int? ? id : this.id,
@@ -183,6 +194,7 @@ class _MealPlanImpl extends MealPlan {
       name: name ?? this.name,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
+      requestId: requestId is String? ? requestId : this.requestId,
     );
   }
 }
@@ -213,6 +225,11 @@ class MealPlanUpdateTable extends _is.UpdateTable<MealPlanTable> {
         table.updatedAt,
         value,
       );
+
+  _is.ColumnValue<String, String> requestId(String? value) => _is.ColumnValue(
+    table.requestId,
+    value,
+  );
 }
 
 class MealPlanTable extends _is.Table<int?> {
@@ -234,6 +251,10 @@ class MealPlanTable extends _is.Table<int?> {
       'updatedAt',
       this,
     );
+    requestId = _is.ColumnString(
+      'requestId',
+      this,
+    );
   }
 
   late final MealPlanUpdateTable updateTable;
@@ -247,6 +268,8 @@ class MealPlanTable extends _is.Table<int?> {
   late final _is.ColumnDateTime createdAt;
 
   late final _is.ColumnDateTime updatedAt;
+
+  late final _is.ColumnString requestId;
 
   _iacs.AuthUserTable get authUser {
     if (_authUser != null) return _authUser!;
@@ -268,6 +291,7 @@ class MealPlanTable extends _is.Table<int?> {
     name,
     createdAt,
     updatedAt,
+    requestId,
   ];
 
   @override

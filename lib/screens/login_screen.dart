@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:serverpod_auth_idp_client/serverpod_auth_idp_client.dart'
+    show EmailAccountLoginException, EmailAccountLoginExceptionReason;
 
 import '../models/user_profile.dart';
 import '../models/session.dart';
@@ -133,6 +135,17 @@ class _LoginScreenState extends State<LoginScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text(MissingFitnessProfileException.message)),
+      );
+    } on EmailAccountLoginException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            error.reason == EmailAccountLoginExceptionReason.invalidCredentials
+                ? 'Incorrect email or password. Please try again.'
+                : 'Unable to sign in. Check your credentials and connection.',
+          ),
+        ),
       );
     } catch (_) {
       if (!mounted) return;

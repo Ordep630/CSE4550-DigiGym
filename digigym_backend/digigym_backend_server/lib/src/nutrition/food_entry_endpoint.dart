@@ -18,7 +18,7 @@ class FoodEntryEndpoint extends Endpoint {
     FoodPortion? portion,
     String? mealCategory,
     String? requestId,
-    int? foodId,
+    int? fdcId,
     double? proteinGrams,
     double? carbohydrateGrams,
     double? fatGrams,
@@ -33,7 +33,7 @@ class FoodEntryEndpoint extends Endpoint {
         portion: portion,
         mealCategory: mealCategory,
         requestId: requestId,
-        foodId: foodId,
+        fdcId: fdcId,
         proteinGrams: proteinGrams,
         carbohydrateGrams: carbohydrateGrams,
         fatGrams: fatGrams,
@@ -86,7 +86,7 @@ class FoodEntryEndpoint extends Endpoint {
     DateTime consumedAt, {
     FoodPortion? portion,
     String? mealCategory,
-    int? foodId,
+    int? fdcId,
     double? proteinGrams,
     double? carbohydrateGrams,
     double? fatGrams,
@@ -132,7 +132,7 @@ class FoodEntryEndpoint extends Endpoint {
       consumedAt,
       portion: nextPortion,
       mealCategory: mealCategory ?? existingEntry.mealCategory,
-      foodId: foodId ?? existingEntry.foodId,
+      fdcId: fdcId ?? existingEntry.fdcId,
       // Null update arguments preserve known direct nutrients. With a portion,
       // supplied macros instead assert its already-scaled consumed totals.
       proteinGrams: nextPortion == null
@@ -156,7 +156,7 @@ class FoodEntryEndpoint extends Endpoint {
     return FoodEntry.db.updateRow(
       session,
       existingEntry.copyWith(
-        foodId: next.foodId,
+        fdcId: next.fdcId,
         name: next.name,
         calories: next.calories,
         consumedAt: next.consumedAt,
@@ -198,7 +198,7 @@ class FoodEntryEndpoint extends Endpoint {
   }
 
   /// Keep USDA identity explicit: custom, recipe and plan source IDs are never
-  /// converted into foodId or rewritten. If both USDA IDs are known, they agree.
+  /// converted into fdcId or rewritten. If both USDA IDs are known, they agree.
   /// Portion snapshots remain authoritative; direct macros describe consumed
   /// grams, not reference-serving grams, and are never scaled a second time.
   FoodEntry _entry(
@@ -209,7 +209,7 @@ class FoodEntryEndpoint extends Endpoint {
     FoodPortion? portion,
     String? mealCategory,
     String? requestId,
-    int? foodId,
+    int? fdcId,
     double? proteinGrams,
     double? carbohydrateGrams,
     double? fatGrams,
@@ -223,19 +223,30 @@ class FoodEntryEndpoint extends Endpoint {
       mealCategory: mealCategory,
       requestId: requestId,
     );
-    if (foodId != null) {
-      if (foodId <= 0) {
-        throw ArgumentError.value(foodId, 'foodId', 'Use a positive USDA ID.');
+    final source = portion?.sourceType?.trim().toUpperCase();
+    if (fdcId != null && source != null && source != 'USDA') {
+      throw ArgumentError('Only USDA portions may have an FDC identity.');
+    }
+    if (source == 'USDA') {
+      final sourceId = int.tryParse(portion?.sourceId?.trim() ?? '');
+      if (sourceId == null || sourceId <= 0) {
+        throw ArgumentError('Use a positive USDA portion source ID.');
+      }
+      fdcId ??= sourceId;
+    }
+    if (fdcId != null) {
+      if (fdcId <= 0) {
+        throw ArgumentError.value(fdcId, 'fdcId', 'Use a positive USDA ID.');
       }
       if (portion?.sourceType?.trim().toUpperCase() == 'USDA' &&
           portion?.sourceId != null) {
         final sourceId = int.tryParse(portion!.sourceId!.trim());
-        if (sourceId != foodId) {
-          throw ArgumentError('foodId must match the USDA portion source ID.');
+        if (sourceId != fdcId) {
+          throw ArgumentError('fdcId must match the USDA portion source ID.');
         }
       }
     }
-    row.foodId = foodId;
+    row.fdcId = fdcId;
     row.proteinGrams = _macro(
       'proteinGrams',
       proteinGrams,
@@ -277,7 +288,7 @@ class FoodEntryEndpoint extends Endpoint {
     // Reuse the atomic owner/request insertion and snapshot checks used by
     // Meal Plans, then cover the additional team-facing snapshot fields too.
     final saved = await NutritionRules.saveNew(session, row);
-    if (saved.foodId != row.foodId ||
+    if (saved.fdcId != row.fdcId ||
         saved.proteinGrams != row.proteinGrams ||
         saved.carbohydrateGrams != row.carbohydrateGrams ||
         saved.fatGrams != row.fatGrams) {

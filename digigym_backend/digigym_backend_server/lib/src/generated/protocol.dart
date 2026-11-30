@@ -29,6 +29,9 @@ import 'package:serverpod_auth_core_server/serverpod_auth_core_server.dart'
     as _iacs;
 import 'package:serverpod_auth_idp_server/serverpod_auth_idp_server.dart'
     as _iais;
+import 'account_data/account_document.dart' as _ieas39te;
+import 'account_data/account_mutation.dart' as _iium84bw;
+import 'account_data/account_write_result.dart' as _i6mf28vw;
 import 'fitness/fitness_data.dart' as _isdrmxyn;
 import 'greetings/greeting.dart' as _izw8z7ou;
 import 'meal/ingredient_unit.dart' as _ija8s0hd;
@@ -63,6 +66,9 @@ import 'workout/workout_set_record.dart' as _i06au71p;
 import 'workout/workout_set_type.dart' as _iluy1y96;
 import 'workout/workout_streak.dart' as _iext2gyt;
 import 'workout/workout_weight_unit.dart' as _ik746a0h;
+export 'account_data/account_document.dart';
+export 'account_data/account_mutation.dart';
+export 'account_data/account_write_result.dart';
 export 'fitness/fitness_data.dart';
 export 'greetings/greeting.dart';
 export 'meal/ingredient_unit.dart';
@@ -106,6 +112,166 @@ class Protocol extends _is.DatabaseSerializationManager {
   static final Protocol _instance = Protocol._().._registerHostProtocols();
 
   static List<_isp.TableDefinition> get targetTableDefinitions => [
+    _isp.TableDefinition(
+      name: 'account_document',
+      dartName: 'AccountDocument',
+      schema: 'public',
+      module: 'digigym_backend',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'authUserId',
+          columnType: _isp.ColumnType.uuid,
+          isNullable: false,
+          dartType: 'UuidValue',
+        ),
+        _isp.ColumnDefinition(
+          name: 'namespace',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'payload',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'revision',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'updatedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+      ],
+      foreignKeys: [
+        _isp.ForeignKeyDefinition(
+          constraintName: 'account_document_fk_0',
+          columns: ['authUserId'],
+          referenceTable: 'serverpod_auth_core_user',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.cascade,
+          matchType: null,
+        ),
+      ],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'account_document_owner_namespace_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'authUserId',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'namespace',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
+      name: 'account_mutation',
+      dartName: 'AccountMutation',
+      schema: 'public',
+      module: 'digigym_backend',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'authUserId',
+          columnType: _isp.ColumnType.uuid,
+          isNullable: false,
+          dartType: 'UuidValue',
+        ),
+        _isp.ColumnDefinition(
+          name: 'namespace',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'operationId',
+          columnType: _isp.ColumnType.uuid,
+          isNullable: false,
+          dartType: 'UuidValue',
+        ),
+        _isp.ColumnDefinition(
+          name: 'expectedRevision',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'digest',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'revision',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+      ],
+      foreignKeys: [
+        _isp.ForeignKeyDefinition(
+          constraintName: 'account_mutation_fk_0',
+          columns: ['authUserId'],
+          referenceTable: 'serverpod_auth_core_user',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.cascade,
+          matchType: null,
+        ),
+      ],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'account_mutation_owner_operation_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'authUserId',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'operationId',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
     _isp.TableDefinition(
       name: 'completed_workout',
       dartName: 'CompletedWorkout',
@@ -572,6 +738,12 @@ class Protocol extends _is.DatabaseSerializationManager {
           isNullable: false,
           dartType: 'DateTime',
         ),
+        _isp.ColumnDefinition(
+          name: 'requestId',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
       ],
       foreignKeys: [
         _isp.ForeignKeyDefinition(
@@ -597,6 +769,23 @@ class Protocol extends _is.DatabaseSerializationManager {
           ],
           type: 'btree',
           isUnique: false,
+          isPrimary: false,
+        ),
+        _isp.IndexDefinition(
+          indexName: 'meal_plan_owner_request_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'authUserId',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'requestId',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
           isPrimary: false,
         ),
       ],
@@ -645,6 +834,18 @@ class Protocol extends _is.DatabaseSerializationManager {
           isNullable: false,
           dartType: 'protocol:FoodPortion',
         ),
+        _isp.ColumnDefinition(
+          name: 'recipeSnapshot',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'requestId',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
       ],
       foreignKeys: [
         _isp.ForeignKeyDefinition(
@@ -674,6 +875,23 @@ class Protocol extends _is.DatabaseSerializationManager {
           ],
           type: 'btree',
           isUnique: false,
+          isPrimary: false,
+        ),
+        _isp.IndexDefinition(
+          indexName: 'meal_plan_item_request_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'planId',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'requestId',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
           isPrimary: false,
         ),
       ],
@@ -1221,6 +1439,15 @@ class Protocol extends _is.DatabaseSerializationManager {
       }
     }
 
+    if (t == _ieas39te.AccountDocument) {
+      return _ieas39te.AccountDocument.fromJson(data) as T;
+    }
+    if (t == _iium84bw.AccountMutation) {
+      return _iium84bw.AccountMutation.fromJson(data) as T;
+    }
+    if (t == _i6mf28vw.AccountWriteResult) {
+      return _i6mf28vw.AccountWriteResult.fromJson(data) as T;
+    }
     if (t == _isdrmxyn.FitnessData) {
       return _isdrmxyn.FitnessData.fromJson(data) as T;
     }
@@ -1322,6 +1549,18 @@ class Protocol extends _is.DatabaseSerializationManager {
     }
     if (t == _ik746a0h.WorkoutWeightUnit) {
       return _ik746a0h.WorkoutWeightUnit.fromJson(data) as T;
+    }
+    if (t == _is.getType<_ieas39te.AccountDocument?>()) {
+      return (data != null ? _ieas39te.AccountDocument.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_iium84bw.AccountMutation?>()) {
+      return (data != null ? _iium84bw.AccountMutation.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_i6mf28vw.AccountWriteResult?>()) {
+      return (data != null ? _i6mf28vw.AccountWriteResult.fromJson(data) : null)
+          as T;
     }
     if (t == _is.getType<_isdrmxyn.FitnessData?>()) {
       return (data != null ? _isdrmxyn.FitnessData.fromJson(data) : null) as T;
@@ -1576,6 +1815,9 @@ class Protocol extends _is.DatabaseSerializationManager {
 
   static String? getClassNameForType(Type type) {
     return switch (type) {
+      _ieas39te.AccountDocument => 'AccountDocument',
+      _iium84bw.AccountMutation => 'AccountMutation',
+      _i6mf28vw.AccountWriteResult => 'AccountWriteResult',
       _isdrmxyn.FitnessData => 'FitnessData',
       _izw8z7ou.Greeting => 'Greeting',
       _ija8s0hd.IngredientUnit => 'IngredientUnit',
@@ -1627,6 +1869,12 @@ class Protocol extends _is.DatabaseSerializationManager {
     }
 
     switch (data) {
+      case _ieas39te.AccountDocument():
+        return 'AccountDocument';
+      case _iium84bw.AccountMutation():
+        return 'AccountMutation';
+      case _i6mf28vw.AccountWriteResult():
+        return 'AccountWriteResult';
       case _isdrmxyn.FitnessData():
         return 'FitnessData';
       case _izw8z7ou.Greeting():
@@ -1720,6 +1968,15 @@ class Protocol extends _is.DatabaseSerializationManager {
     var dataClassName = data['className'];
     if (dataClassName is! String) {
       return super.deserializeByClassName(data);
+    }
+    if (dataClassName == 'AccountDocument') {
+      return deserialize<_ieas39te.AccountDocument>(data['data']);
+    }
+    if (dataClassName == 'AccountMutation') {
+      return deserialize<_iium84bw.AccountMutation>(data['data']);
+    }
+    if (dataClassName == 'AccountWriteResult') {
+      return deserialize<_i6mf28vw.AccountWriteResult>(data['data']);
     }
     if (dataClassName == 'FitnessData') {
       return deserialize<_isdrmxyn.FitnessData>(data['data']);
@@ -1864,6 +2121,10 @@ class Protocol extends _is.DatabaseSerializationManager {
       }
     }
     switch (t) {
+      case _ieas39te.AccountDocument:
+        return _ieas39te.AccountDocument.t;
+      case _iium84bw.AccountMutation:
+        return _iium84bw.AccountMutation.t;
       case _iyluxuq6.FoodEntry:
         return _iyluxuq6.FoodEntry.t;
       case _ikszzehe.MealPlan:

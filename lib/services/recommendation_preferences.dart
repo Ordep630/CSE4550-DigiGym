@@ -1,3 +1,5 @@
+import 'account_document_storage.dart';
+
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -63,10 +65,12 @@ class RecommendationPreferences extends ChangeNotifier {
       showMeals = value['meals'] as bool? ?? true;
       ready = true;
       error = null;
-    } catch (_) {
+    } catch (failure) {
       if (_closed) return;
       ready = false;
-      error = 'Could not load recommendation settings. Please retry.';
+      error = failure is AccountSyncConflict
+          ? failure.toString()
+          : 'Could not load recommendation settings. Please retry.';
     }
     _notify();
   }
@@ -96,8 +100,10 @@ class RecommendationPreferences extends ChangeNotifier {
         showMeals = nextMeals;
         error = null;
         return true;
-      } catch (_) {
-        if (!_closed) error = 'Could not save recommendation settings. Your previous settings remain.';
+      } catch (failure) {
+        if (!_closed) {
+          error = failure is AccountSyncConflict ? failure.toString() : 'Could not save recommendation settings. Your previous settings remain.';
+        }
         return false;
       } finally {
         busy = false;

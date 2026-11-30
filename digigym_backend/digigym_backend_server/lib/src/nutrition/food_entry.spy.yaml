@@ -3,7 +3,7 @@ table: food_entry
 fields:
   authUser: module:serverpod_auth_core:AuthUser?, relation(onDelete=Cascade)
   # Optional USDA identity; other source identifiers remain in FoodPortion.
-  foodId: int?
+  fdcId: int?, column=foodId
   name: String
   calories: int
   consumedAt: DateTime

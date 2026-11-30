@@ -545,7 +545,7 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
     final name = await promptMealPlanName(context);
     if (name == null || !mounted) return null;
     try {
-      return await data.mutate(() => data.source.createPlan(name));
+      return await data.mutate(() => data.createMealPlan(name));
     } catch (_) {
       _message('Could not create the plan. Please retry.');
       return null;
@@ -645,7 +645,7 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
     try {
       await data.mutate(
         () => action == 'copy'
-            ? data.source.duplicatePlan(plan.id!, name)
+            ? data.createMealPlan(name, copyPlanId: plan.id!)
             : data.source.renamePlan(plan.id!, name),
       );
     } catch (_) {

@@ -11,6 +11,10 @@
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'dart:async' as _ida;
+import 'package:digigym_backend_client/src/protocol/account_data/account_document.dart'
+    as _iy7zob1x;
+import 'package:digigym_backend_client/src/protocol/account_data/account_write_result.dart'
+    as _ihp0ai0s;
 import 'package:digigym_backend_client/src/protocol/fitness/fitness_data.dart'
     as _i7ssfes1;
 import 'package:digigym_backend_client/src/protocol/greetings/greeting.dart'
@@ -54,6 +58,45 @@ import 'package:serverpod_auth_idp_client/serverpod_auth_idp_client.dart'
     as _iaic;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import 'protocol.dart' as _il2as5qe;
+
+/// Existing controller snapshots with authenticated ownership and CAS writes.
+/// {@category Endpoint}
+class EndpointAccountData extends _isc.EndpointRef {
+  EndpointAccountData(_isc.EndpointCaller caller) : super(caller);
+
+  @override
+  String get name => 'accountData';
+
+  _ida.Future<_iy7zob1x.AccountDocument?> read(
+    String namespace,
+    _isc.UuidValue expectedOwner,
+  ) => caller.callServerEndpoint<_iy7zob1x.AccountDocument?>(
+    'accountData',
+    'read',
+    {
+      'namespace': namespace,
+      'expectedOwner': expectedOwner,
+    },
+  );
+
+  _ida.Future<_ihp0ai0s.AccountWriteResult> write(
+    String namespace,
+    String payload,
+    int expectedRevision,
+    _isc.UuidValue operationId,
+    _isc.UuidValue expectedOwner,
+  ) => caller.callServerEndpoint<_ihp0ai0s.AccountWriteResult>(
+    'accountData',
+    'write',
+    {
+      'namespace': namespace,
+      'payload': payload,
+      'expectedRevision': expectedRevision,
+      'operationId': operationId,
+      'expectedOwner': expectedOwner,
+    },
+  );
+}
 
 /// By extending [EmailIdpBaseEndpoint], the email identity provider endpoints
 /// are made available on the server and enable the corresponding sign-in widget
@@ -334,7 +377,7 @@ class EndpointFoodEntry extends _isc.EndpointRef {
     _iopqqnyr.FoodPortion? portion,
     String? mealCategory,
     String? requestId,
-    int? foodId,
+    int? fdcId,
     double? proteinGrams,
     double? carbohydrateGrams,
     double? fatGrams,
@@ -348,7 +391,7 @@ class EndpointFoodEntry extends _isc.EndpointRef {
       'portion': portion,
       'mealCategory': mealCategory,
       'requestId': requestId,
-      'foodId': foodId,
+      'fdcId': fdcId,
       'proteinGrams': proteinGrams,
       'carbohydrateGrams': carbohydrateGrams,
       'fatGrams': fatGrams,
@@ -377,7 +420,7 @@ class EndpointFoodEntry extends _isc.EndpointRef {
     DateTime consumedAt, {
     _iopqqnyr.FoodPortion? portion,
     String? mealCategory,
-    int? foodId,
+    int? fdcId,
     double? proteinGrams,
     double? carbohydrateGrams,
     double? fatGrams,
@@ -391,7 +434,7 @@ class EndpointFoodEntry extends _isc.EndpointRef {
       'consumedAt': consumedAt,
       'portion': portion,
       'mealCategory': mealCategory,
-      'foodId': foodId,
+      'fdcId': fdcId,
       'proteinGrams': proteinGrams,
       'carbohydrateGrams': carbohydrateGrams,
       'fatGrams': fatGrams,
@@ -442,12 +485,17 @@ class EndpointMealPlan extends _isc.EndpointRef {
         {},
       );
 
-  _ida.Future<_i6nmifq0.MealPlan> createPlan(String name) =>
-      caller.callServerEndpoint<_i6nmifq0.MealPlan>(
-        'mealPlan',
-        'createPlan',
-        {'name': name},
-      );
+  _ida.Future<_i6nmifq0.MealPlan> createPlan(
+    String name, {
+    String? requestId,
+  }) => caller.callServerEndpoint<_i6nmifq0.MealPlan>(
+    'mealPlan',
+    'createPlan',
+    {
+      'name': name,
+      'requestId': requestId,
+    },
+  );
 
   _ida.Future<_i6nmifq0.MealPlan> renamePlan(
     int planId,
@@ -476,13 +524,15 @@ class EndpointMealPlan extends _isc.EndpointRef {
 
   _ida.Future<_i6nmifq0.MealPlan> duplicatePlan(
     int planId,
-    String name,
-  ) => caller.callServerEndpoint<_i6nmifq0.MealPlan>(
+    String name, {
+    String? requestId,
+  }) => caller.callServerEndpoint<_i6nmifq0.MealPlan>(
     'mealPlan',
     'duplicatePlan',
     {
       'planId': planId,
       'name': name,
+      'requestId': requestId,
     },
   );
 
@@ -491,8 +541,10 @@ class EndpointMealPlan extends _isc.EndpointRef {
     int dayOfWeek,
     String mealCategory,
     String name,
-    _iopqqnyr.FoodPortion portion,
-  ) => caller.callServerEndpoint<_i7hb87o1.MealPlanItem>(
+    _iopqqnyr.FoodPortion portion, {
+    String? recipeSnapshot,
+    String? requestId,
+  }) => caller.callServerEndpoint<_i7hb87o1.MealPlanItem>(
     'mealPlan',
     'addItem',
     {
@@ -501,6 +553,8 @@ class EndpointMealPlan extends _isc.EndpointRef {
       'mealCategory': mealCategory,
       'name': name,
       'portion': portion,
+      'recipeSnapshot': recipeSnapshot,
+      'requestId': requestId,
     },
   );
 
@@ -509,8 +563,9 @@ class EndpointMealPlan extends _isc.EndpointRef {
     int dayOfWeek,
     String mealCategory,
     String name,
-    _iopqqnyr.FoodPortion portion,
-  ) => caller.callServerEndpoint<_i7hb87o1.MealPlanItem>(
+    _iopqqnyr.FoodPortion portion, {
+    String? recipeSnapshot,
+  }) => caller.callServerEndpoint<_i7hb87o1.MealPlanItem>(
     'mealPlan',
     'updateItem',
     {
@@ -519,6 +574,7 @@ class EndpointMealPlan extends _isc.EndpointRef {
       'mealCategory': mealCategory,
       'name': name,
       'portion': portion,
+      'recipeSnapshot': recipeSnapshot,
     },
   );
 
@@ -805,6 +861,7 @@ class Client extends _isc.ServerpodClientShared {
              disconnectStreamsOnLostInternetConnection,
          httpClientOverride: httpClientOverride,
        ) {
+    accountData = EndpointAccountData(this);
     emailIdp = EndpointEmailIdp(this);
     jwtRefresh = EndpointJwtRefresh(this);
     greeting = EndpointGreeting(this);
@@ -820,6 +877,8 @@ class Client extends _isc.ServerpodClientShared {
     workoutStreak = EndpointWorkoutStreak(this);
     modules = Modules(this);
   }
+
+  late final EndpointAccountData accountData;
 
   late final EndpointEmailIdp emailIdp;
 
@@ -851,6 +910,7 @@ class Client extends _isc.ServerpodClientShared {
 
   @override
   Map<String, _isc.EndpointRef> get endpointRefLookup => {
+    'accountData': accountData,
     'emailIdp': emailIdp,
     'jwtRefresh': jwtRefresh,
     'greeting': greeting,

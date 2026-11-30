@@ -57,6 +57,9 @@ abstract final class NutritionRules {
       portion: portion,
       mealCategory: mealCategory,
       requestId: requestId,
+      fdcId: portion?.sourceType?.trim().toUpperCase() == 'USDA'
+          ? int.tryParse(portion?.sourceId ?? '')
+          : null,
       proteinGrams: values?.protein,
       carbohydrateGrams: values?.carbs,
       fatGrams: values?.fat,

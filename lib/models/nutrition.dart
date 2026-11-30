@@ -51,7 +51,8 @@ class FoodTemplate {
           referenceCarbs: entry.carbohydrateGrams,
           referenceFat: entry.fatGrams,
           description: 'Previously logged portion; original serving size was not recorded.',
-          sourceType: 'custom',
+          sourceType: entry.fdcId == null ? 'custom' : 'USDA',
+          sourceId: entry.fdcId?.toString(),
         ),
   );
 }

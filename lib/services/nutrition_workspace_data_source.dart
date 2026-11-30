@@ -42,3 +42,19 @@ abstract interface class NutritionWorkspaceDataSource
   });
   Future<bool> deletePlanItem(int id);
 }
+
+/// Optional persisted ingredient snapshots; older/offline sources remain valid.
+abstract interface class MealPlanSnapshotDataSource {
+  Future<MealPlan> createPlanOnce(String name, String requestId);
+  Future<MealPlan> duplicatePlanOnce(int id, String name, String requestId);
+  Future<MealPlanItem> savePlanItemSnapshot({
+    int? id,
+    required int planId,
+    required int day,
+    required String category,
+    required String name,
+    required FoodPortion portion,
+    required String recipeSnapshot,
+    String? requestId,
+  });
+}

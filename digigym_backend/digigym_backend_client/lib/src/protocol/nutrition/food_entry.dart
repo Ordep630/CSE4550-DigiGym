@@ -22,7 +22,7 @@ abstract class FoodEntry
     this.id,
     required this.authUserId,
     this.authUser,
-    this.foodId,
+    this.fdcId,
     required this.name,
     required this.calories,
     required this.consumedAt,
@@ -38,7 +38,7 @@ abstract class FoodEntry
     int? id,
     required _isc.UuidValue authUserId,
     _iacc.AuthUser? authUser,
-    int? foodId,
+    int? fdcId,
     required String name,
     required int calories,
     required DateTime consumedAt,
@@ -61,7 +61,7 @@ abstract class FoodEntry
           : _ikjknwtv.Protocol().deserialize<_iacc.AuthUser>(
               jsonSerialization['authUser'],
             ),
-      foodId: jsonSerialization['foodId'] as int?,
+      fdcId: jsonSerialization['fdcId'] as int?,
       name: jsonSerialization['name'] as String,
       calories: jsonSerialization['calories'] as int,
       consumedAt: _isc.DateTimeJsonExtension.fromJson(
@@ -90,7 +90,7 @@ abstract class FoodEntry
 
   _iacc.AuthUser? authUser;
 
-  int? foodId;
+  int? fdcId;
 
   String name;
 
@@ -117,7 +117,7 @@ abstract class FoodEntry
     int? id,
     _isc.UuidValue? authUserId,
     _iacc.AuthUser? authUser,
-    int? foodId,
+    int? fdcId,
     String? name,
     int? calories,
     DateTime? consumedAt,
@@ -135,7 +135,7 @@ abstract class FoodEntry
       if (id != null) 'id': id,
       'authUserId': authUserId.toJson(),
       if (authUser != null) 'authUser': authUser?.toJson(),
-      if (foodId != null) 'foodId': foodId,
+      if (fdcId != null) 'fdcId': fdcId,
       'name': name,
       'calories': calories,
       'consumedAt': consumedAt.toJson(),
@@ -155,7 +155,7 @@ abstract class FoodEntry
       if (id != null) 'id': id,
       'authUserId': authUserId.toJson(),
       if (authUser != null) 'authUser': authUser?.toJson(),
-      if (foodId != null) 'foodId': foodId,
+      if (fdcId != null) 'fdcId': fdcId,
       'name': name,
       'calories': calories,
       'consumedAt': consumedAt.toJson(),
@@ -181,7 +181,7 @@ class _FoodEntryImpl extends FoodEntry {
     int? id,
     required _isc.UuidValue authUserId,
     _iacc.AuthUser? authUser,
-    int? foodId,
+    int? fdcId,
     required String name,
     required int calories,
     required DateTime consumedAt,
@@ -195,7 +195,7 @@ class _FoodEntryImpl extends FoodEntry {
          id: id,
          authUserId: authUserId,
          authUser: authUser,
-         foodId: foodId,
+         fdcId: fdcId,
          name: name,
          calories: calories,
          consumedAt: consumedAt,
@@ -215,7 +215,7 @@ class _FoodEntryImpl extends FoodEntry {
     Object? id = _Undefined,
     _isc.UuidValue? authUserId,
     Object? authUser = _Undefined,
-    Object? foodId = _Undefined,
+    Object? fdcId = _Undefined,
     String? name,
     int? calories,
     DateTime? consumedAt,
@@ -232,7 +232,7 @@ class _FoodEntryImpl extends FoodEntry {
       authUser: authUser is _iacc.AuthUser?
           ? authUser
           : this.authUser?.copyWith(),
-      foodId: foodId is int? ? foodId : this.foodId,
+      fdcId: fdcId is int? ? fdcId : this.fdcId,
       name: name ?? this.name,
       calories: calories ?? this.calories,
       consumedAt: consumedAt ?? this.consumedAt,

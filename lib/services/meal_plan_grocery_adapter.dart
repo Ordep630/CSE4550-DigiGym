@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:digigym_backend_client/digigym_backend_client.dart';
 
 import '../data/meal_data.dart';
@@ -64,14 +66,35 @@ class GroceryPlanSnapshot {
     var skipped = 0;
     for (final item in items) {
       final portion = item.portion;
-      final custom = customRecipes
+      final saved = customRecipes
           .where((r) => r.id == portion.sourceId)
           .firstOrNull;
-      if (portion.sourceType == 'custom-recipe' &&
+      CustomMealRecipe? snapshot;
+      if (item.recipeSnapshot != null) {
+        try {
+          final doc = jsonDecode(item.recipeSnapshot!) as Map;
+          if (doc['version'] == 1) {
+            snapshot = CustomMealRecipe(
+              id: portion.sourceId ?? 'plan-item:${item.id}',
+              name: item.name,
+              portion: portion,
+              ingredients: [
+                for (final row in doc['ingredients'] as List)
+                  RecipeIngredient.fromJson(
+                    Map<String, dynamic>.from(row as Map),
+                  ),
+              ],
+            );
+          }
+        } catch (_) {
+          /* Unsupported snapshots are never guessed. */
+        }
+      }
+      final custom = snapshot ?? saved;
+      if ((snapshot != null || portion.sourceType == 'custom-recipe') &&
           custom != null &&
           custom.ingredients.isNotEmpty &&
-          portion.unit == 'serving' &&
-          portion.referenceUnit == 'serving' &&
+          portion.unit == portion.referenceUnit &&
           portion.referenceQuantity > 0 &&
           portion.quantity > 0) {
         final scale = portion.quantity / portion.referenceQuantity;

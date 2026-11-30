@@ -1,3 +1,5 @@
+import 'account_document_storage.dart';
+
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -23,6 +25,8 @@ class LocalMealRecipes extends ChangeNotifier {
   String? error;
   Future<void>? _loading;
   Future<void> _writes = Future.value();
+  CustomMealRecipe? _pendingRecipe;
+  String? _pendingSignature;
   Future<void> initialize() => _loading ??= _load();
   Future<void> retry() {
     _loading = null;
@@ -46,11 +50,15 @@ class LocalMealRecipes extends ChangeNotifier {
         }
       }
       if (_closed) return;
-      _recipes.addAll(loaded);
+      _recipes
+        ..clear()
+        ..addAll(loaded);
       ready = true;
       error = null;
-    } catch (_) {
-      if (!_closed) error = 'Could not load saved custom recipes. Existing recipes were not overwritten.';
+    } catch (failure) {
+      if (!_closed) {
+        error = failure is AccountSyncConflict ? failure.toString() : 'Could not load saved custom recipes. Existing recipes were not overwritten.';
+      }
     }
     if (!_closed) notifyListeners();
   }
@@ -63,13 +71,41 @@ class LocalMealRecipes extends ChangeNotifier {
     await initialize();
     final pending = _writes.then((_) async {
       if (_closed || !ready) throw StateError('Saved recipes are unavailable.');
-      final id = const Uuid().v4();
-      final recipe = CustomMealRecipe(
-        id: id,
-        name: name,
-        portion: portion.copyWith(sourceType: 'custom-recipe', sourceId: id),
-        ingredients: ingredients,
-      );
+      String signature(
+        String title,
+        FoodPortion p,
+        List<RecipeIngredient> rows,
+      ) => jsonEncode({
+        'name': title,
+        'portion': p.copyWith(sourceType: null, sourceId: null).toJson(),
+        'ingredients': rows.map((i) => i.toJson()).toList(),
+      });
+      final content = signature(name, portion, ingredients);
+      for (final existing in _recipes.values) {
+        if (signature(existing.name, existing.portion, existing.ingredients) ==
+            content) {
+          return existing;
+        }
+      }
+      if (_pendingSignature != null && _pendingSignature != content) {
+        throw StateError(
+          'A recipe save is still unconfirmed. Retry it before saving another recipe.',
+        );
+      }
+      final id = _pendingRecipe?.id ?? const Uuid().v4();
+      final recipe =
+          _pendingRecipe ??
+          CustomMealRecipe(
+            id: id,
+            name: name,
+            portion: portion.copyWith(
+              sourceType: 'custom-recipe',
+              sourceId: id,
+            ),
+            ingredients: ingredients,
+          );
+      _pendingRecipe = recipe;
+      _pendingSignature = content;
       final next = {..._recipes, id: recipe};
       await storage.set(
         storageKey,
@@ -81,11 +117,36 @@ class LocalMealRecipes extends ChangeNotifier {
       );
       if (_closed) throw StateError('Recipe account changed.');
       _recipes[id] = recipe;
+      _pendingRecipe = null;
+      _pendingSignature = null;
       error = null;
       notifyListeners();
       return recipe;
     });
     _writes = pending.then<void>((_) {}, onError: (Object e) {});
+    return pending;
+  }
+
+  Future<void> delete(String id) async {
+    await initialize();
+    final pending = _writes.then((_) async {
+      if (_closed || !ready || _pendingRecipe != null) {
+        throw StateError('Saved recipes are unavailable.');
+      }
+      final next = {..._recipes}..remove(id);
+      await storage.set(
+        storageKey,
+        jsonEncode({
+          'version': 1,
+          'owner': accountId,
+          'recipes': next.values.map((r) => r.toJson()).toList(),
+        }),
+      );
+      if (_closed) return;
+      _recipes.remove(id);
+      notifyListeners();
+    });
+    _writes = pending.then<void>((_) {}, onError: (Object _) {});
     return pending;
   }
 

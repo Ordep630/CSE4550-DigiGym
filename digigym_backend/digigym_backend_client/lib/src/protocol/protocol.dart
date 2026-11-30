@@ -28,6 +28,8 @@ import 'package:serverpod_auth_core_client/serverpod_auth_core_client.dart'
 import 'package:serverpod_auth_idp_client/serverpod_auth_idp_client.dart'
     as _iaic;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
+import 'account_data/account_document.dart' as _ieas39te;
+import 'account_data/account_write_result.dart' as _i6mf28vw;
 import 'fitness/fitness_data.dart' as _isdrmxyn;
 import 'greetings/greeting.dart' as _izw8z7ou;
 import 'meal/ingredient_unit.dart' as _ija8s0hd;
@@ -61,6 +63,8 @@ import 'workout/workout_set_record.dart' as _i06au71p;
 import 'workout/workout_set_type.dart' as _iluy1y96;
 import 'workout/workout_streak.dart' as _iext2gyt;
 import 'workout/workout_weight_unit.dart' as _ik746a0h;
+export 'account_data/account_document.dart';
+export 'account_data/account_write_result.dart';
 export 'fitness/fitness_data.dart';
 export 'greetings/greeting.dart';
 export 'meal/ingredient_unit.dart';
@@ -130,6 +134,12 @@ class Protocol extends _isc.SerializationManager {
       }
     }
 
+    if (t == _ieas39te.AccountDocument) {
+      return _ieas39te.AccountDocument.fromJson(data) as T;
+    }
+    if (t == _i6mf28vw.AccountWriteResult) {
+      return _i6mf28vw.AccountWriteResult.fromJson(data) as T;
+    }
     if (t == _isdrmxyn.FitnessData) {
       return _isdrmxyn.FitnessData.fromJson(data) as T;
     }
@@ -228,6 +238,14 @@ class Protocol extends _isc.SerializationManager {
     }
     if (t == _ik746a0h.WorkoutWeightUnit) {
       return _ik746a0h.WorkoutWeightUnit.fromJson(data) as T;
+    }
+    if (t == _isc.getType<_ieas39te.AccountDocument?>()) {
+      return (data != null ? _ieas39te.AccountDocument.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_i6mf28vw.AccountWriteResult?>()) {
+      return (data != null ? _i6mf28vw.AccountWriteResult.fromJson(data) : null)
+          as T;
     }
     if (t == _isc.getType<_isdrmxyn.FitnessData?>()) {
       return (data != null ? _isdrmxyn.FitnessData.fromJson(data) : null) as T;
@@ -473,6 +491,8 @@ class Protocol extends _isc.SerializationManager {
 
   static String? getClassNameForType(Type type) {
     return switch (type) {
+      _ieas39te.AccountDocument => 'AccountDocument',
+      _i6mf28vw.AccountWriteResult => 'AccountWriteResult',
       _isdrmxyn.FitnessData => 'FitnessData',
       _izw8z7ou.Greeting => 'Greeting',
       _ija8s0hd.IngredientUnit => 'IngredientUnit',
@@ -523,6 +543,10 @@ class Protocol extends _isc.SerializationManager {
     }
 
     switch (data) {
+      case _ieas39te.AccountDocument():
+        return 'AccountDocument';
+      case _i6mf28vw.AccountWriteResult():
+        return 'AccountWriteResult';
       case _isdrmxyn.FitnessData():
         return 'FitnessData';
       case _izw8z7ou.Greeting():
@@ -610,6 +634,12 @@ class Protocol extends _isc.SerializationManager {
     var dataClassName = data['className'];
     if (dataClassName is! String) {
       return super.deserializeByClassName(data);
+    }
+    if (dataClassName == 'AccountDocument') {
+      return deserialize<_ieas39te.AccountDocument>(data['data']);
+    }
+    if (dataClassName == 'AccountWriteResult') {
+      return deserialize<_i6mf28vw.AccountWriteResult>(data['data']);
     }
     if (dataClassName == 'FitnessData') {
       return deserialize<_isdrmxyn.FitnessData>(data['data']);

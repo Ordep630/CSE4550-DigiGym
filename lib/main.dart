@@ -1,3 +1,7 @@
+import 'services/account_document_storage.dart';
+
+import 'package:serverpod_auth_idp_flutter/serverpod_auth_idp_flutter.dart'
+    show FlutterSecureKeyValueStorage;
 import 'package:flutter/material.dart';
 
 import 'client.dart';
@@ -57,6 +61,25 @@ class _DigiGymAppState extends State<DigiGymApp> with WidgetsBindingObserver {
   late final AppearanceController _appearance;
   late final ServerpodDigiGymDataSource _nutritionSource;
   String _motivationalMessage = DashboardPersonalization.defaultMessage;
+  AccountDocumentStorage? _accountStorage;
+  AccountDocumentStorage? _storageFor(UserProfile user) {
+    final owner = user.accountId;
+    if (user.isDemo ||
+        owner == null ||
+        widget.api.authenticatedAccountId != owner) {
+      return null;
+    }
+    if (_accountStorage?.accountId != owner) {
+      _accountStorage?.close();
+      _accountStorage = AccountDocumentStorage(
+        accountId: owner,
+        remote: widget.api,
+        cache: FlutterSecureKeyValueStorage(null),
+        clock: widget.clock,
+      );
+    }
+    return _accountStorage;
+  }
 
   @override
   void initState() {
@@ -141,6 +164,8 @@ class _DigiGymAppState extends State<DigiGymApp> with WidgetsBindingObserver {
 
   Future<void> _logout() async {
     await widget.api.signOut();
+    _accountStorage?.close();
+    _accountStorage = null;
 
     if (!mounted) return;
 
@@ -162,6 +187,7 @@ class _DigiGymAppState extends State<DigiGymApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _accountStorage?.close();
     if (widget.appearance == null) _appearance.dispose();
     super.dispose();
   }
@@ -217,8 +243,14 @@ class _DigiGymAppState extends State<DigiGymApp> with WidgetsBindingObserver {
     } else if (DigiGymSession.currentUser == null) {
       home = LoginScreen(onLogin: _login, api: widget.api);
     } else {
+      final accountStorage = _storageFor(DigiGymSession.currentUser!);
       home = HomeScreen(
         user: DigiGymSession.currentUser!,
+        customWorkoutStorage: accountStorage,
+        mealPlanPreferenceStorage: accountStorage,
+        groceryStorage: accountStorage,
+        nutritionGoalStorage: accountStorage,
+        recommendationPreferenceStorage: accountStorage,
         dataSource: _nutritionSource,
         nutritionDataSource: _nutritionSource,
         motivationalMessage: _motivationalMessage,

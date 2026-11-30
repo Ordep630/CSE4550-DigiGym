@@ -1,3 +1,5 @@
+import 'account_document_storage.dart';
+
 import 'package:serverpod_auth_idp_flutter/serverpod_auth_idp_flutter.dart'
     hide UserProfile;
 import 'package:serverpod_auth_idp_client/serverpod_auth_idp_client.dart'
@@ -8,6 +10,9 @@ import 'package:serverpod_auth_idp_client/serverpod_auth_idp_client.dart'
         EmailAccountPasswordResetExceptionReason;
 import 'package:digigym_backend_client/digigym_backend_client.dart'
     show
+        Client,
+        AccountDocument,
+        AccountWriteResult,
         CompletedWorkout,
         WorkoutFinalizationRequest,
         WorkoutFinalizationReceipt,
@@ -21,7 +26,7 @@ import 'package:digigym_backend_client/digigym_backend_client.dart'
         FoodSearchResult,
         NutritionResult;
 
-import '../client.dart';
+import '../client.dart' as connection;
 import '../data/meal_data.dart';
 import '../models/meal.dart';
 import '../models/meal_option_mapping.dart';
@@ -80,8 +85,52 @@ class PasswordChangeException implements Exception {
 ///
 /// Keeping the API boundary here makes the screens testable without a live
 /// backend while preserving the generated client as the source of truth.
-class DigiGymApi implements NutritionDataSource {
-  const DigiGymApi();
+class DigiGymApi implements NutritionDataSource, AccountDocumentRemote {
+  final Client? _injectedClient;
+  const DigiGymApi({Client? client}) : _injectedClient = client;
+  Client get client => _injectedClient ?? connection.client;
+
+  @override
+  String? get documentOwnerId => authenticatedAccountId;
+  void _documentAccount(String owner) {
+    if (!isAuthenticated || authenticatedAccountId != owner) {
+      throw StateError('The signed-in account changed.');
+    }
+  }
+
+  @override
+  Future<AccountDocument?> readAccountDocument(
+    String owner,
+    String namespace,
+  ) async {
+    _documentAccount(owner);
+    final result = await client.accountData.read(
+      namespace,
+      UuidValue.fromString(owner),
+    );
+    _documentAccount(owner);
+    return result;
+  }
+
+  @override
+  Future<AccountWriteResult> writeAccountDocument(
+    String owner,
+    String namespace,
+    String payload,
+    int revision,
+    String operation,
+  ) async {
+    _documentAccount(owner);
+    final result = await client.accountData.write(
+      namespace,
+      payload,
+      revision,
+      UuidValue.fromString(operation),
+      UuidValue.fromString(owner),
+    );
+    _documentAccount(owner);
+    return result;
+  }
 
   bool get isAuthenticated => client.auth.isAuthenticated;
 
@@ -195,9 +244,9 @@ class DigiGymApi implements NutritionDataSource {
     return client.mealPlan.listPlans();
   }
 
-  Future<MealPlan> createPlan(String name) {
+  Future<MealPlan> createPlan(String name, {String? requestId}) {
     _requireNutritionAccount();
-    return client.mealPlan.createPlan(name);
+    return client.mealPlan.createPlan(name, requestId: requestId);
   }
 
   Future<MealPlan> renamePlan(int id, String name) {
@@ -210,9 +259,9 @@ class DigiGymApi implements NutritionDataSource {
     return client.mealPlan.deletePlan(id);
   }
 
-  Future<MealPlan> duplicatePlan(int id, String name) {
+  Future<MealPlan> duplicatePlan(int id, String name, {String? requestId}) {
     _requireNutritionAccount();
-    return client.mealPlan.duplicatePlan(id, name);
+    return client.mealPlan.duplicatePlan(id, name, requestId: requestId);
   }
 
   Future<List<MealPlanItem>> planItems(int id) {
@@ -227,11 +276,28 @@ class DigiGymApi implements NutritionDataSource {
     required String category,
     required String name,
     required FoodPortion portion,
+    String? recipeSnapshot,
+    String? requestId,
   }) {
     _requireNutritionAccount();
     return id == null
-        ? client.mealPlan.addItem(planId, day, category, name, portion)
-        : client.mealPlan.updateItem(id, day, category, name, portion);
+        ? client.mealPlan.addItem(
+            planId,
+            day,
+            category,
+            name,
+            portion,
+            recipeSnapshot: recipeSnapshot,
+            requestId: requestId,
+          )
+        : client.mealPlan.updateItem(
+            id,
+            day,
+            category,
+            name,
+            portion,
+            recipeSnapshot: recipeSnapshot,
+          );
   }
 
   Future<FoodEntry> logPlanItem(

@@ -27,6 +27,8 @@ abstract class MealPlanItem
     required this.mealCategory,
     required this.name,
     required this.portion,
+    this.recipeSnapshot,
+    this.requestId,
   });
 
   factory MealPlanItem({
@@ -37,6 +39,8 @@ abstract class MealPlanItem
     required String mealCategory,
     required String name,
     required _ine0b2id.FoodPortion portion,
+    String? recipeSnapshot,
+    String? requestId,
   }) = _MealPlanItemImpl;
 
   factory MealPlanItem.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -54,6 +58,8 @@ abstract class MealPlanItem
       portion: _iy52kuyx.Protocol().deserialize<_ine0b2id.FoodPortion>(
         jsonSerialization['portion'],
       ),
+      recipeSnapshot: jsonSerialization['recipeSnapshot'] as String?,
+      requestId: jsonSerialization['requestId'] as String?,
     );
   }
 
@@ -76,6 +82,10 @@ abstract class MealPlanItem
 
   _ine0b2id.FoodPortion portion;
 
+  String? recipeSnapshot;
+
+  String? requestId;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -90,6 +100,8 @@ abstract class MealPlanItem
     String? mealCategory,
     String? name,
     _ine0b2id.FoodPortion? portion,
+    String? recipeSnapshot,
+    String? requestId,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -102,6 +114,8 @@ abstract class MealPlanItem
       'mealCategory': mealCategory,
       'name': name,
       'portion': portion.toJson(),
+      if (recipeSnapshot != null) 'recipeSnapshot': recipeSnapshot,
+      if (requestId != null) 'requestId': requestId,
     };
   }
 
@@ -116,6 +130,8 @@ abstract class MealPlanItem
       'mealCategory': mealCategory,
       'name': name,
       'portion': portion.toJsonForProtocol(),
+      if (recipeSnapshot != null) 'recipeSnapshot': recipeSnapshot,
+      if (requestId != null) 'requestId': requestId,
     };
   }
 
@@ -158,6 +174,8 @@ class _MealPlanItemImpl extends MealPlanItem {
     required String mealCategory,
     required String name,
     required _ine0b2id.FoodPortion portion,
+    String? recipeSnapshot,
+    String? requestId,
   }) : super._(
          id: id,
          planId: planId,
@@ -166,6 +184,8 @@ class _MealPlanItemImpl extends MealPlanItem {
          mealCategory: mealCategory,
          name: name,
          portion: portion,
+         recipeSnapshot: recipeSnapshot,
+         requestId: requestId,
        );
 
   /// Returns a shallow copy of this [MealPlanItem]
@@ -180,6 +200,8 @@ class _MealPlanItemImpl extends MealPlanItem {
     String? mealCategory,
     String? name,
     _ine0b2id.FoodPortion? portion,
+    Object? recipeSnapshot = _Undefined,
+    Object? requestId = _Undefined,
   }) {
     return MealPlanItem(
       id: id is int? ? id : this.id,
@@ -189,6 +211,10 @@ class _MealPlanItemImpl extends MealPlanItem {
       mealCategory: mealCategory ?? this.mealCategory,
       name: name ?? this.name,
       portion: portion ?? this.portion.copyWith(),
+      recipeSnapshot: recipeSnapshot is String?
+          ? recipeSnapshot
+          : this.recipeSnapshot,
+      requestId: requestId is String? ? requestId : this.requestId,
     );
   }
 }
@@ -222,6 +248,17 @@ class MealPlanItemUpdateTable extends _is.UpdateTable<MealPlanItemTable> {
     table.portion,
     value,
   );
+
+  _is.ColumnValue<String, String> recipeSnapshot(String? value) =>
+      _is.ColumnValue(
+        table.recipeSnapshot,
+        value,
+      );
+
+  _is.ColumnValue<String, String> requestId(String? value) => _is.ColumnValue(
+    table.requestId,
+    value,
+  );
 }
 
 class MealPlanItemTable extends _is.Table<int?> {
@@ -248,6 +285,14 @@ class MealPlanItemTable extends _is.Table<int?> {
       'portion',
       this,
     );
+    recipeSnapshot = _is.ColumnString(
+      'recipeSnapshot',
+      this,
+    );
+    requestId = _is.ColumnString(
+      'requestId',
+      this,
+    );
   }
 
   late final MealPlanItemUpdateTable updateTable;
@@ -263,6 +308,10 @@ class MealPlanItemTable extends _is.Table<int?> {
   late final _is.ColumnString name;
 
   late final _is.ColumnSerializable<_ine0b2id.FoodPortion> portion;
+
+  late final _is.ColumnString recipeSnapshot;
+
+  late final _is.ColumnString requestId;
 
   _i4om4avz.MealPlanTable get plan {
     if (_plan != null) return _plan!;
@@ -285,6 +334,8 @@ class MealPlanItemTable extends _is.Table<int?> {
     mealCategory,
     name,
     portion,
+    recipeSnapshot,
+    requestId,
   ];
 
   @override

@@ -1,3 +1,5 @@
+import 'account_document_storage.dart';
+
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -38,8 +40,8 @@ class GroceryUpdate {
   bool get changesList => added + changed + removed > 0;
 }
 
-/// One account-scoped shopping list, using the app's existing secure local store.
-/// No server writes. Failed/corrupt loads never silently overwrite saved data.
+/// One account-scoped shopping document with injected persistent storage.
+/// Failed/corrupt loads never silently overwrite saved data.
 class GroceryListController extends ChangeNotifier {
   final String accountKey;
   final KeyValueStorage? storage;
@@ -437,8 +439,8 @@ class GroceryListController extends ChangeNotifier {
         _save();
         await flush();
       }
-    } catch (_) {
-      error = 'Could not initialize saved groceries. Your shopping list is unchanged. Retry loading when storage is available.';
+    } catch (failure) {
+      error = failure is AccountSyncConflict ? failure.toString() : 'Could not initialize saved groceries. Your shopping list is unchanged. Retry loading when storage is available.';
     }
     _notify();
   }
@@ -517,7 +519,17 @@ class GroceryListController extends ChangeNotifier {
           throw const FormatException('Invalid catalog version');
         }
         if (nextCustom < 0) throw const FormatException('Invalid sequence');
-        // Decode everything before changing live state.
+        // Decode everything before changing live state. A confirmed newer
+        // server snapshot replaces the cache, including intentional deletions.
+        // The storage adapter rejects unresolved local edits before this point.
+        _generated.clear();
+        _custom.clear();
+        _recent.clear();
+        _removed.clear();
+        _contributions.clear();
+        _personal.clear();
+        _savedLists.clear();
+        _catalogPending = false;
         _generated.addEntries(generated.map((i) => MapEntry(i.id, i)));
         _custom.addEntries(custom.map((i) => MapEntry(i.id, i)));
         _recent.addAll(recent.take(6));
@@ -557,9 +569,9 @@ class GroceryListController extends ChangeNotifier {
         _save();
         await flush();
       }
-    } catch (_) {
+    } catch (failure) {
       ready = false;
-      error = 'Could not load this account’s shopping list. Retry to keep saved items safe.';
+      error = failure is AccountSyncConflict ? failure.toString() : 'Could not load this account’s shopping list. Retry to keep saved items safe.';
     }
     _notify();
   }
@@ -588,8 +600,14 @@ class GroceryListController extends ChangeNotifier {
         ? _currentCatalogVersion
         : _catalogVersion;
     final snapshot = _serialize(catalogVersion: catalogVersion);
+    final repository = storage;
+    final journal = repository is AccountDocumentStorage
+        ? repository.captureDraft(storageKey, snapshot)
+        : Future<void>.value();
+    journal.ignore(); // The queued save still observes and reports any failure.
     _writes = _writes.then((_) async {
       try {
+        await journal;
         await storage!.set(storageKey, snapshot);
         if (_disposed) return;
         // Commit the marker only after the same write saved its library rows.
@@ -597,9 +615,9 @@ class GroceryListController extends ChangeNotifier {
         _catalogVersion = catalogVersion;
         if (catalogVersion >= _currentCatalogVersion) _catalogPending = false;
         error = null;
-      } catch (_) {
+      } catch (failure) {
         if (_disposed) return;
-        error = 'Shopping changes could not be saved on this device. Retry saving before leaving.';
+        error = failure is AccountSyncConflict ? failure.toString() : 'Shopping changes could not be saved on this device. Retry saving before leaving.';
       }
       _notify();
     });

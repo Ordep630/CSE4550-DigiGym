@@ -1,3 +1,5 @@
+import 'account_document_storage.dart';
+
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -10,7 +12,7 @@ import '../models/exercise.dart';
 
 enum WorkoutPlanCopyResult { saved, destinationChanged, unavailable, failed }
 
-/// One serialized, account-scoped local document. No backend or session access.
+/// One serialized account document; the injected storage handles synchronization.
 class LocalWorkoutPlans extends ChangeNotifier {
   final String accountId;
   final KeyValueStorage _storage;
@@ -72,10 +74,10 @@ class LocalWorkoutPlans extends ChangeNotifier {
       _activePlanId = activeId;
       ready = true;
       error = null;
-    } catch (_) {
+    } catch (failure) {
       if (_closed) return;
       ready = false;
-      error = 'Could not read saved workouts on this device. Your saved data has been kept. Please retry.';
+      error = failure is AccountSyncConflict ? failure.toString() : 'Could not read saved workouts on this device. Your saved data has been kept. Please retry.';
     }
     _changed();
   }
@@ -117,8 +119,8 @@ class LocalWorkoutPlans extends ChangeNotifier {
         _activePlanId = nextActiveId;
         error = null;
         return true;
-      } catch (_) {
-        error = 'Could not save workouts on this device. Your previous saved plans remain unchanged.';
+      } catch (failure) {
+        error = failure is AccountSyncConflict ? failure.toString() : 'Could not save workouts on this device. Your previous saved plans remain unchanged.';
         return false;
       } finally {
         busy = false;

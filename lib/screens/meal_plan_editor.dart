@@ -278,7 +278,7 @@ class _MealPlanEditorState extends State<MealPlanEditor> {
       }
     });
     final totals = portionTotals(item.portion);
-    final ingredients = data.recipeIngredients(item.portion);
+    final ingredients = data.ingredientsForItem(item);
     final heading =
         item.portion.referenceQuantity == 1 &&
             item.portion.referenceUnit == 'serving'
@@ -1024,8 +1024,8 @@ class _MealPlanEditorState extends State<MealPlanEditor> {
                                         const Text(
                                           'Ingredients per reference serving',
                                         ),
-                                        for (final i in data.recipeIngredients(
-                                          item.portion,
+                                        for (final i in data.ingredientsForItem(
+                                          item,
                                         ))
                                           Text('${i.amount.label} · ${i.name}'),
                                         if (!_builtIn)

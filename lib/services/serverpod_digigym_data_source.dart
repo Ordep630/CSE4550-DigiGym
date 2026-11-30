@@ -25,6 +25,7 @@ class ServerpodDigiGymDataSource
         DigiGymDataSource,
         NutritionWorkspaceDataSource,
         MealPlanItemLoggingDataSource,
+        MealPlanSnapshotDataSource,
         DetailedWorkoutDataSource {
   final DigiGymApi api;
 
@@ -140,6 +141,33 @@ class ServerpodDigiGymDataSource
     name: name,
     portion: portion,
   );
+  @override
+  Future<MealPlan> createPlanOnce(String name, String requestId) =>
+      api.createPlan(name, requestId: requestId);
+  @override
+  Future<MealPlan> duplicatePlanOnce(int id, String name, String requestId) =>
+      api.duplicatePlan(id, name, requestId: requestId);
+  @override
+  Future<MealPlanItem> savePlanItemSnapshot({
+    int? id,
+    required int planId,
+    required int day,
+    required String category,
+    required String name,
+    required FoodPortion portion,
+    required String recipeSnapshot,
+    String? requestId,
+  }) => api.savePlanItem(
+    id: id,
+    planId: planId,
+    day: day,
+    category: category,
+    name: name,
+    portion: portion,
+    recipeSnapshot: recipeSnapshot,
+    requestId: requestId,
+  );
+
   @override
   Future<bool> deletePlanItem(int id) => api.deletePlanItem(id);
   @override
