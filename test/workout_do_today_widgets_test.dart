@@ -242,7 +242,7 @@ void main() {
   }
 
   testWidgets(
-    'unresolved save blocks Do Today and Android has no daily override UI',
+    'unresolved save blocks Do Today; Android assigns only today without changing active plans',
     (t) async {
       final f = integration.IntegrationFixture();
       await mount(t, f, native.rightRegions);
@@ -287,16 +287,61 @@ void main() {
       final androidScreen = t.widget<WorkoutsScreen>(
         find.byType(WorkoutsScreen),
       );
-      expect(androidScreen.schedule!.todayWorkout, isNull);
+      final schedule = androidScreen.schedule!;
+      final today = schedule.todayWorkout!;
+      expect(today.plan, isNull);
+      final plans = schedule.customPlans!;
+      final custom = sample();
+      await plans.save(custom);
+      await plans.usePlan(custom.id);
+      await t.pumpAndSettle();
+      final beforePlan = android.customWorkoutStore.values[plans.storageKey];
+      final beforeWeek = schedule.week(
+        user: androidScreen.user,
+        date: integration.today,
+      );
+      final weekdays = Set.of(schedule.workoutDays!);
       await t.tap(find.widgetWithText(Tab, 'Discover'));
       await t.pumpAndSettle();
-      expect(key('recommended-workout-do-today'), findsNothing);
-      expect(key('recommended-workout-add-to-plan'), findsNothing);
+      await revealAndTap(
+        t,
+        key('workout-library-exercises-4'),
+        verticalIn(find.byType(WorkoutsScreen)),
+      );
+      final details = find.byType(WorkoutExercisesScreen);
+      await revealAndTap(
+        t,
+        key('recommended-workout-do-today'),
+        verticalIn(details),
+      );
+      await t.tap(key('confirm-workout-today'));
+      await t.pumpAndSettle();
+      final androidSelected = recommendedWorkoutSelections(
+        androidScreen.user,
+      )[4];
       expect(
-        android.customWorkoutStore.values.keys.any(
-          (k) => k.startsWith('digigym.workout.today.'),
-        ),
-        isFalse,
+        workoutChecklistPlanId(today.plan!),
+        workoutChecklistPlanId(androidSelected),
+      );
+      expect(plans.activePlanId, custom.id);
+      expect(android.customWorkoutStore.values[plans.storageKey], beforePlan);
+      expect(schedule.workoutDays, weekdays);
+      final afterWeek = schedule.week(
+        user: androidScreen.user,
+        date: integration.today,
+      );
+      for (var i = 0; i < 7; i++) {
+        if (beforeWeek[i].date != today.today) {
+          expect(afterWeek[i].plan?.title, beforeWeek[i].plan?.title);
+          expect(afterWeek[i].workoutTitle, beforeWeek[i].workoutTitle);
+        }
+      }
+      expect(android.api.history, isEmpty);
+      expect(android.api.completionCalls, 0);
+      expect(androidScreen.session!.phase, isNull);
+      expect(
+        android.customWorkoutStore.values.containsKey(today.storageKey),
+        isTrue,
       );
       expect(t.takeException(), isNull);
       await t.pumpWidget(const SizedBox());

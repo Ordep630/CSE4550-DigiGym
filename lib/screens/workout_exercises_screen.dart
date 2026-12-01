@@ -1,3 +1,5 @@
+import '../config/platform_features.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 
@@ -63,10 +65,7 @@ class _WorkoutExercisesScreenState extends State<WorkoutExercisesScreen> {
       widget.allowRecoveryCompletion &&
       widget.plan.isRecovery &&
       widget.plan.customPlanId == null &&
-      !kIsWeb &&
-      Theme.of(context).platform == TargetPlatform.iOS &&
-      DuoLayout.poseOf(context) != null &&
-      DuoLayout.regionsOf(context) != null;
+      DigiGymFeatures.currentWorkflows(context);
   bool get _canSave =>
       _canRecord &&
       widget.session != null &&
@@ -79,11 +78,7 @@ class _WorkoutExercisesScreenState extends State<WorkoutExercisesScreen> {
       plan: widget.plan,
       allowRecoveryCompletion: _recoveryCompletion,
       session: widget.session!,
-      checklist:
-          widget.prescriptionChips &&
-              Theme.of(context).platform == TargetPlatform.iOS
-          ? widget.checklist
-          : null,
+      checklist: widget.prescriptionChips ? widget.checklist : null,
       date: widget.checklist?.today,
       canRecord: () => _canSave,
     ),
@@ -111,8 +106,7 @@ class _WorkoutExercisesScreenState extends State<WorkoutExercisesScreen> {
         !kIsWeb &&
         !widget.walkthrough &&
         theme.platform == TargetPlatform.iOS &&
-        DuoLayout.isOuterDisplay(context) &&
-        DuoLayout.regionsOf(context)?.display == DuoDisplay.outer;
+        DigiGymFeatures.compactDuo(context);
     return DuoSafeRoute(
       child: Theme(
         data: theme,
@@ -251,10 +245,7 @@ class _WorkoutExercisesScreenState extends State<WorkoutExercisesScreen> {
                           : null,
                     ),
                     if (widget.onAddToPlan != null &&
-                        !kIsWeb &&
-                        theme.platform == TargetPlatform.iOS &&
-                        DuoLayout.regionsOf(context) != null &&
-                        DuoLayout.poseOf(context) != null) ...[
+                        DigiGymFeatures.currentWorkflows(context)) ...[
                       const SizedBox(height: 16),
                       RecommendedWorkoutActions(
                         onAddToPlan: widget.onAddToPlan!,

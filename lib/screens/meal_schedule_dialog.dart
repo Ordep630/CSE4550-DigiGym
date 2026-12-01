@@ -1,9 +1,9 @@
+import '../config/platform_features.dart';
 import '../services/account_document_storage.dart';
 
 import 'package:digigym_backend_client/digigym_backend_client.dart';
 import 'package:digigym_nutrition/digigym_nutrition.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
 
 import '../models/meal.dart';
 import '../models/nutrition.dart';
@@ -29,7 +29,7 @@ Future<void> scheduleMeal(
   final initial = item == null
       ? template
       : FoodTemplate(item.name, item.portion);
-  final reusableOnly = !kIsWeb && MealsTheme.usesWorkoutCardTypography(context);
+  final reusableOnly = DigiGymFeatures.currentWorkflows(context);
   final List<FoodTemplate> choices;
   if (reusableOnly) {
     choices = reusablePlannedMealOptions(

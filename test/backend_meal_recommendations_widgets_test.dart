@@ -123,7 +123,16 @@ void main() {
           t.widget<MealDetailsContent>(detail).meal.sourceIngredients,
           hasLength(6),
         );
-        expect(find.text('10 ml · Lemon juice'), findsOneWidget);
+        expect(find.text('Lemon juice'), findsOneWidget);
+        expect(find.text('10 ml'), findsOneWidget);
+        expect(
+          t.getCenter(find.text('Lemon juice')).dy,
+          closeTo(t.getCenter(find.text('10 ml')).dy, .1),
+        );
+        expect(
+          t.getRect(find.text('10 ml')).left,
+          greaterThan(t.getRect(find.text('Lemon juice')).right),
+        );
         await tapIn(t, key('log-recommended-meal'), details);
         await t.tap(key('confirm-log-meal'));
         await t.pumpAndSettle();
@@ -172,7 +181,7 @@ void main() {
     );
   }
   testWidgets(
-    'Android makes no backend recommendation request; unavailable backend retains Duo locals',
+    'Android loads backend additions; unavailable backend retains local recommendations',
     (t) async {
       final android = RecipeFixture();
       await integration.mount(
@@ -184,8 +193,14 @@ void main() {
       await integration.destination(t, 2);
       await t.tap(find.widgetWithText(Tab, 'Discover'));
       await t.pumpAndSettle();
-      expect(android.nutrition.requests, 0);
-      expect(key('meal-tofu-edamame-rice'), findsNothing);
+      expect(android.nutrition.requests, 1);
+      final listing = vertical(find.byType(NutritionWorkspace));
+      await t.scrollUntilVisible(
+        key('meal-tofu-edamame-rice'),
+        180,
+        scrollable: listing,
+      );
+      expect(key('meal-tofu-edamame-rice'), findsOneWidget);
       await t.pumpWidget(const SizedBox());
       final duo = RecipeFixture()..nutrition.unavailable = true;
       await mount(t, duo, native.rightRegions);

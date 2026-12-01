@@ -1,7 +1,9 @@
+import '../config/platform_features.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show kIsWeb, listEquals;
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:digigym_backend_client/digigym_backend_client.dart'
     show CompletedWorkout;
 
@@ -12,7 +14,6 @@ import '../models/workout_plan.dart';
 import '../services/workout_session_controller.dart';
 import '../services/workout_checklist_controller.dart';
 import 'workout_glass_card.dart';
-import 'duo_layout.dart';
 import '../theme/digigym_dashboard_theme.dart';
 import 'workout_confirmation_dialog.dart';
 import 'workout_session_controls.dart';
@@ -50,10 +51,7 @@ class _WorkoutCompletionControlsState extends State<WorkoutCompletionControls> {
       widget.allowRecoveryCompletion &&
       widget.plan.isRecovery &&
       widget.plan.customPlanId == null &&
-      !kIsWeb &&
-      Theme.of(context).platform == TargetPlatform.iOS &&
-      DuoLayout.poseOf(context) != null &&
-      DuoLayout.regionsOf(context) != null;
+      DigiGymFeatures.currentWorkflows(context);
   Color get _recoveryColor => Theme.of(context).brightness == Brightness.light
       ? const Color(0xFF5C6873)
       : const Color(0xFF9CA8B3);

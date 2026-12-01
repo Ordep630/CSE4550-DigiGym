@@ -1,3 +1,4 @@
+import '../config/platform_features.dart';
 import '../services/recommendation_preferences.dart';
 import '../services/local_workout_plans.dart';
 import '../services/local_workout_today.dart';
@@ -156,9 +157,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   KeyValueStorage? _recommendationStorage;
   void _bindRecommendationPreferences() {
     final account =
-        !kIsWeb &&
-            Theme.of(context).platform == TargetPlatform.iOS &&
-            widget.deviceProfile == DeviceLayoutProfile.iPhoneDuo &&
+        DigiGymFeatures.currentWorkflows(
+              context,
+              deviceProfile: widget.deviceProfile,
+            ) &&
             !widget.user.isDemo &&
             _data.ownsProfile(widget.user) &&
             RecommendationPreferences.isAccountId(widget.user.accountId)
@@ -193,9 +195,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   KeyValueStorage? _todayWorkoutStorage;
   void _bindTodayWorkout() {
     final account =
-        !kIsWeb &&
-            Theme.of(context).platform == TargetPlatform.iOS &&
-            widget.deviceProfile == DeviceLayoutProfile.iPhoneDuo &&
+        DigiGymFeatures.currentWorkflows(
+              context,
+              deviceProfile: widget.deviceProfile,
+            ) &&
             !widget.user.isDemo &&
             _data.ownsProfile(widget.user)
         ? widget.user.accountId

@@ -1,3 +1,5 @@
+import '../config/platform_features.dart';
+
 import 'dart:math' as math;
 
 import 'package:digigym_backend_client/digigym_backend_client.dart';
@@ -130,8 +132,8 @@ class _MealPlanEditorState extends State<MealPlanEditor> {
       !kIsWeb &&
       !widget.embedded &&
       Theme.of(context).platform == TargetPlatform.iOS &&
-      DuoLayout.poseOf(context) == DuoPose.closedPortrait &&
-      DuoLayout.regionsOf(context)?.display == DuoDisplay.outer;
+      DuoLayout.usesCompactTitles(context) &&
+      MediaQuery.orientationOf(context) == Orientation.portrait;
   bool get _workoutPlanLayout =>
       widget.embedded &&
       Theme.of(context).platform == TargetPlatform.iOS &&
@@ -189,7 +191,7 @@ class _MealPlanEditorState extends State<MealPlanEditor> {
     () => scheduleMeal(
       context,
       widget.controller,
-      !kIsWeb && MealsTheme.usesWorkoutCardTypography(context)
+      DigiGymFeatures.currentWorkflows(context)
           ? widget.recommendationOptions?.call() ?? widget.recommendations
           : widget.recommendations,
       planId: widget.plan.id!,

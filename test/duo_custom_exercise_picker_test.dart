@@ -58,6 +58,8 @@ Future<({LocalWorkoutPlans store, MemoryScheduleStorage storage})> host(
   bool dark = false,
   double keyboard = 0,
   bool editSaved = false,
+  TargetPlatform platform = TargetPlatform.iOS,
+  DuoNavigationRegions? regionsOverride,
 }) async {
   final storage = MemoryScheduleStorage();
   final store = LocalWorkoutPlans(
@@ -68,7 +70,9 @@ Future<({LocalWorkoutPlans store, MemoryScheduleStorage storage})> host(
   final existing = sample();
   await store.save(existing);
   await store.usePlan(existing.id);
-  final regions = wide ? native.rightRegions : native.outerPortraitRegions;
+  final regions =
+      regionsOverride ??
+      (wide ? native.rightRegions : native.outerPortraitRegions);
   t.view.devicePixelRatio = 1;
   t.view.physicalSize = regions.size;
   addTearDown(t.view.resetPhysicalSize);
@@ -80,8 +84,8 @@ Future<({LocalWorkoutPlans store, MemoryScheduleStorage storage})> host(
   await t.pumpWidget(
     MaterialApp(
       theme: dark
-          ? ThemeData.dark().copyWith(platform: TargetPlatform.iOS)
-          : ThemeData(platform: TargetPlatform.iOS),
+          ? ThemeData.dark().copyWith(platform: platform)
+          : ThemeData(platform: platform),
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context).copyWith(
           padding: regions.safeArea,

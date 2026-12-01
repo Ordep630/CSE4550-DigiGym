@@ -1,3 +1,5 @@
+import '../services/recommendation_preferences.dart';
+
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -392,6 +394,7 @@ class _ProfilePageState extends State<ProfilePage> {
         WorkoutPreferencesScreen(
           key: contentKey,
           preference: widget.workoutStartPreference!,
+          recommendations: RecommendationPreferencesScope.maybeOf(context),
           personalization: _personalization,
           embedded: embedded,
         ),
@@ -673,7 +676,7 @@ class _ProfilePageState extends State<ProfilePage> {
     );
     final settings = [...account, ...app];
     final showSections =
-        embedded || (_isDuo && DuoLayout.isOuterDisplay(context));
+        embedded || (_isDuo && DuoLayout.usesCompactTitles(context));
     return DashboardGlassCard(
       key: const ValueKey('profile-settings-menu'),
       padding: EdgeInsets.zero,
@@ -802,7 +805,7 @@ class _ProfilePageState extends State<ProfilePage> {
     );
     if (!wide) {
       return ProfileDestinationViewport(
-        inheritBackground: DuoLayout.isOuterDisplay(context),
+        inheritBackground: DuoLayout.usesCompactTitles(context),
         // A retained offstage Edit form must not attach to the visible page's
         // primary controller. Keyboard scrolling targets just this destination.
         child: PrimaryScrollController(

@@ -1,9 +1,9 @@
+import '../config/platform_features.dart';
+
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
 
 import '../theme/digigym_dashboard_theme.dart';
 import '../widgets/dashboard_glass_card.dart';
-import '../widgets/duo_layout.dart';
 import '../widgets/profile_components.dart';
 
 class GettingStartedScreen extends StatelessWidget {
@@ -239,10 +239,7 @@ class GettingStartedScreen extends StatelessWidget {
   }
 
   List<Widget> _sections(BuildContext context) {
-    final nativeDuo =
-        !kIsWeb &&
-        Theme.of(context).platform == TargetPlatform.iOS &&
-        DuoLayout.regionsOf(context) != null;
+    final nativeDuo = DigiGymFeatures.currentWorkflows(context);
     final groups = [
       (
         'Getting Started',

@@ -19,6 +19,7 @@ class MealsTheme extends StatelessWidget {
       DuoLayout.regionsOf(context)?.display,
     )) {
       (DuoPose.closedPortrait, DuoDisplay.outer) ||
+      (DuoPose.expandedPortrait, DuoDisplay.inner) ||
       (DuoPose.expandedLandscape, DuoDisplay.inner) => true,
       _ => false,
     };

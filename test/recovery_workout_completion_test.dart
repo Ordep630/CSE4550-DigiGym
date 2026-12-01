@@ -351,7 +351,7 @@ void main() {
   );
 
   testWidgets(
-    'rest, custom recovery and Android remain non-recording; Do Today recovery uses the same explicit action',
+    'rest and custom recovery remain non-recording; Android and Do Today recovery require explicit completion',
     (t) async {
       final f = RecoveryFixture();
       f.api.workoutSchedules[f.api.restoredProfile!.accountId!] = [];
@@ -407,8 +407,42 @@ void main() {
       );
       await integration.destination(t, 1);
       expect(key('complete-workout-button'), findsNothing);
-      expect(find.byType(WorkoutCompletionControls), findsNothing);
       expect(android.api.completionCalls, 0);
+      expect(
+        t
+            .widget<LinearProgressIndicator>(key('workout-set-progress-bar'))
+            .value,
+        0,
+      );
+      await revealAndTap(
+        t,
+        key('workout-featured-exercises'),
+        verticalIn(find.byType(WorkoutsScreen)),
+      );
+      final details = find.byType(WorkoutExercisesScreen);
+      await t.scrollUntilVisible(
+        key('complete-workout-button'),
+        200,
+        scrollable: verticalIn(details),
+      );
+      await t.pumpAndSettle();
+      expect(
+        t
+            .widget<WorkoutCompletionControls>(
+              find.byType(WorkoutCompletionControls),
+            )
+            .allowRecoveryCompletion,
+        isTrue,
+      );
+      expect(android.api.completionCalls, 0);
+      await revealAndTap(
+        t,
+        key('complete-workout-button'),
+        verticalIn(details),
+      );
+      expect(android.api.completionCalls, 1);
+      expect(android.api.recordedDays, hasLength(1));
+      expect(find.text('Completed'), findsOneWidget);
       expect(t.takeException(), isNull);
       await t.pumpWidget(const SizedBox());
     },

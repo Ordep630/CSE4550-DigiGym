@@ -1,3 +1,5 @@
+import '../config/platform_features.dart';
+
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -240,11 +242,7 @@ class DashboardPage extends StatelessWidget {
     final workout = session;
     Widget calendar({List<WorkoutScheduleDay> days = const []}) => Builder(
       builder: (context) {
-        final native =
-            !kIsWeb &&
-            Theme.of(context).platform == TargetPlatform.iOS &&
-            DuoLayout.poseOf(context) != null &&
-            DuoLayout.regionsOf(context) != null;
+        final native = DigiGymFeatures.currentWorkflows(context);
         return MonthlyActivityCalendar(
           nutrition: native ? nutrition : null,
           calorieTarget: native ? _calorieTarget : null,

@@ -1,3 +1,4 @@
+import '../config/platform_features.dart';
 import 'account_document_storage.dart';
 
 import 'dart:convert';
@@ -139,7 +140,9 @@ class RecommendationPreferencesScope
       Theme.of(context).platform == TargetPlatform.iOS &&
       DuoLayout.regionsOf(context) != null;
   static bool workoutsVisible(BuildContext context) =>
-      !isNativeDuo(context) || maybeOf(context)?.showWorkouts != false;
+      !DigiGymFeatures.currentWorkflows(context) ||
+      maybeOf(context)?.showWorkouts != false;
   static bool mealsVisible(BuildContext context) =>
-      !isNativeDuo(context) || maybeOf(context)?.showMeals != false;
+      !DigiGymFeatures.currentWorkflows(context) ||
+      maybeOf(context)?.showMeals != false;
 }

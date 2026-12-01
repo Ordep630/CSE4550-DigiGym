@@ -1,3 +1,4 @@
+import '../config/platform_features.dart';
 import '../services/recommendation_preferences.dart';
 
 import 'dart:math' as math;
@@ -374,10 +375,7 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
   bool _canCompleteRecovery(WorkoutPlan plan) =>
       plan.isRecovery &&
       plan.customPlanId == null &&
-      !kIsWeb &&
-      Theme.of(context).platform == TargetPlatform.iOS &&
-      DuoLayout.poseOf(context) != null &&
-      DuoLayout.regionsOf(context) != null &&
+      DigiGymFeatures.currentWorkflows(context) &&
       widget.checklist != null &&
       _hasWorkoutAccount;
 
@@ -426,7 +424,7 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
   }) {
     if (header != null &&
         Theme.of(context).platform == TargetPlatform.iOS &&
-        DuoLayout.isOuterDisplay(context) &&
+        DuoLayout.usesCompactTitles(context) &&
         day.configured &&
         !day.isWorkout) {
       return RecommendedWorkoutGlassCard(
@@ -491,10 +489,7 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
 
   bool? _addingRecommendation;
   bool get _canAddRecommendation =>
-      !kIsWeb &&
-      Theme.of(context).platform == TargetPlatform.iOS &&
-      DuoLayout.regionsOf(context) != null &&
-      DuoLayout.poseOf(context) != null &&
+      DigiGymFeatures.currentWorkflows(context) &&
       _customPlans != null &&
       _hasWorkoutAccount;
 
@@ -571,9 +566,12 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
     int? recommendationIndex,
   }) {
     if (plan.exercises.isEmpty) return;
-    final duoRecommendation =
+    final recommendation =
         recommendationIndex != null &&
         _view == WorkoutView.moreWorkouts &&
+        DigiGymFeatures.currentWorkflows(context);
+    final duoRecommendation =
+        recommendation &&
         Theme.of(context).platform == TargetPlatform.iOS &&
         DuoLayout.poseOf(context) != null;
     final foldedAssignment =
@@ -581,10 +579,10 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
         day != null &&
         _view == WorkoutView.myPlan &&
         Theme.of(context).platform == TargetPlatform.iOS &&
-        DuoLayout.isOuterDisplay(context);
+        DuoLayout.usesCompactTitles(context);
     final foldedDetail =
         foldedAssignment ||
-        (duoRecommendation && DuoLayout.isOuterDisplay(context));
+        (duoRecommendation && DuoLayout.usesCompactTitles(context));
     if (foldedDetail && _foldedExercisesRoute?.isActive == true) return;
     if (duoRecommendation) {
       setState(() => _discovered = recommendationIndex);
@@ -602,11 +600,11 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
         plan: plan,
         offersWalkthrough: offersWalkthrough,
         allowRecoveryCompletion: day != null && _canCompleteRecovery(plan),
-        onAddToPlan: duoRecommendation && _canAddRecommendation
+        onAddToPlan: recommendation && _canAddRecommendation
             ? () => _addRecommendation(plan)
             : null,
         onDoToday:
-            duoRecommendation &&
+            recommendation &&
                 _canAddRecommendation &&
                 _schedule.todayWorkout != null &&
                 widget.session != null &&
@@ -720,9 +718,7 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
     // Discovery is separate from assignment: the scheduler/checklist retain
     // their original four routines. Android keeps its existing presentation.
     final catalogDiscovery =
-        _syncAssignment &&
-        Theme.of(context).platform == TargetPlatform.iOS &&
-        DuoLayout.poseOf(context) != null;
+        _syncAssignment && DigiGymFeatures.currentWorkflows(context);
     final alternatives = catalogDiscovery
         ? recommendedWorkoutSelections(widget.user)
         : WorkoutPlan.alternativesForUser(widget.user);
@@ -745,9 +741,7 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
     final inlineDatePreview =
         alignLandscape && assignment != null && assignment.date != _today;
     final alignFoldedPortrait =
-        nativeDuo &&
-        DuoLayout.poseOf(context) == DuoPose.closedPortrait &&
-        DuoLayout.regionsOf(context)?.display == DuoDisplay.outer;
+        nativeDuo && DigiGymFeatures.compactDuo(context);
     final recommendedTitleStyle = theme.textTheme.titleLarge?.copyWith(
       fontFamily: DigiGymDashboardTheme.textFont,
       fontWeight: FontWeight.w600,
@@ -933,7 +927,8 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
             ],
           )
         : null;
-    final recoveryReceipt = nativeDuo && plan.isRecovery
+    final recoveryReceipt =
+        DigiGymFeatures.currentWorkflows(context) && plan.isRecovery
         ? DailyOverviewData.recoveryReceipt(
             accountId:
                 widget.session?.accountAvailable == true &&
@@ -948,7 +943,8 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
     final recommended = !hasPrescription
         ? _assignmentMessage(context, assignment!, header: cardHeader)
         : WorkoutOverview(
-            displayTitle: nativeDuo && _syncAssignment
+            displayTitle:
+                DigiGymFeatures.currentWorkflows(context) && _syncAssignment
                 ? (assignment?.workoutTitle ??
                       (plan.customPlanId == null
                           ? plan.title
@@ -958,7 +954,9 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
             progress: _syncAssignment
                 ? WorkoutSetProgress(
                     plan: plan,
-                    recoveryCompleted: nativeDuo && plan.isRecovery
+                    recoveryCompleted:
+                        DigiGymFeatures.currentWorkflows(context) &&
+                            plan.isRecovery
                         ? recoveryReceipt != null
                         : null,
                     checklist: assignment?.date == _today
@@ -1158,7 +1156,7 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
             week,
             if (theme.platform == TargetPlatform.iOS &&
                 !expandedDuo &&
-                !DuoLayout.isOuterDisplay(context) &&
+                !DuoLayout.usesCompactTitles(context) &&
                 assignment?.configured == true &&
                 assignment?.isWorkout == false) ...[
               const SizedBox(height: 24),
@@ -1250,10 +1248,7 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
                       plan: plan,
                       allowRecoveryCompletion: _canCompleteRecovery(plan),
                       session: widget.session!,
-                      checklist:
-                          Theme.of(context).platform == TargetPlatform.iOS
-                          ? widget.checklist
-                          : null,
+                      checklist: widget.checklist,
                       date: assignment!.date,
                       canRecord: () =>
                           mounted && _canExecuteDay(assignment.date, plan),

@@ -435,7 +435,7 @@ void main() {
 
   for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
     testWidgets(
-      'USDA affordance excludes Android and non-Duo iOS platform=$platform',
+      'native Android gains USDA while non-Duo iOS keeps manual entry platform=$platform',
       (t) async {
         final source = _CatalogSource();
         await _host(
@@ -444,7 +444,10 @@ void main() {
           platform: platform,
           geometry: platform == TargetPlatform.android,
         );
-        expect(k('quick-log-usda-open'), findsNothing);
+        expect(
+          k('quick-log-usda-open'),
+          platform == TargetPlatform.android ? findsOneWidget : findsNothing,
+        );
         await t.enterText(k('quick-log-name'), 'Manual food');
         await t.enterText(k('quick-log-calories'), '90');
         await tap(t, k('save-quick-log'));
@@ -456,4 +459,28 @@ void main() {
       },
     );
   }
+  testWidgets(
+    'Android selects USDA grams and preserves unknown macros through the existing save',
+    (t) async {
+      final source = _CatalogSource()
+        ..response = FoodSearchResult(
+          foods: [food('Apples, raw, with skin', id: 987)],
+          status: 'ready',
+        );
+      await _host(t, source, platform: TargetPlatform.android, geometry: false);
+      await tap(t, k('quick-log-usda-open'));
+      await search(t, 'Apple');
+      await t.pumpAndSettle();
+      await tap(t, k('quick-log-usda-result-0'));
+      expect(value(t, 'name'), 'Apples, raw, with skin');
+      expect(value(t, 'carbs'), isEmpty);
+      await tap(t, k('save-quick-log'));
+      expect(source.rows.single.portion!.sourceId, '987');
+      expect(source.rows.single.portion!.referenceQuantity, 100);
+      expect(source.rows.single.portion!.referenceUnit, 'g');
+      expect(source.rows.single.carbohydrateGrams, isNull);
+      expect(source.writes, 1);
+      expect(t.takeException(), isNull);
+    },
+  );
 }

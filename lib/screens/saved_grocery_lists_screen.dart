@@ -1,3 +1,5 @@
+import '../config/platform_features.dart';
+
 import 'package:flutter/material.dart';
 
 import '../models/saved_grocery_list.dart';
@@ -6,7 +8,6 @@ import '../theme/groceries_theme.dart';
 import '../widgets/grocery_empty_state.dart';
 import '../services/grocery_list_controller.dart';
 import '../widgets/dashboard_glass_card.dart';
-import '../widgets/duo_layout.dart';
 import '../widgets/grocery_dialog.dart';
 import '../widgets/workout_app_bar.dart';
 import 'saved_grocery_list_detail_screen.dart';
@@ -255,9 +256,7 @@ class SavedGroceryListsScreen extends StatelessWidget {
 
   Widget _buildPage(BuildContext context) {
     final native = GroceriesTheme.isNativeDuo(context);
-    final foldedDuo =
-        Theme.of(context).platform == TargetPlatform.iOS &&
-        DuoLayout.isOuterDisplay(context);
+    final foldedDuo = DigiGymFeatures.compactDuo(context);
     final content = AnimatedBuilder(
       animation: controller,
       builder: (context, _) {

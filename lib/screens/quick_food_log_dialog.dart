@@ -1,3 +1,5 @@
+import '../config/platform_features.dart';
+
 import 'package:digigym_backend_client/digigym_backend_client.dart';
 import 'package:digigym_nutrition/digigym_nutrition.dart';
 import 'package:flutter/material.dart';
@@ -420,7 +422,7 @@ class _QuickFoodLogDialogState extends State<QuickFoodLogDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final duo = MealsTheme.usesWorkoutCardTypography(context);
+    final duo = DigiGymFeatures.currentWorkflows(context);
     final searching = duo && _inSearch;
     return PopScope(
       canPop: !_saving && !searching,

@@ -236,28 +236,30 @@ void main() {
     },
   );
 
-  testWidgets('Android retains its original recent-food picker behavior', (
-    t,
-  ) async {
-    final f = RecipeFixture();
-    final plan = await f.nutrition.createPlan('Android');
-    await f.nutrition.addFoodEntry('Snack', 150, integration.today);
-    await integration.mount(
-      t,
-      f,
-      const Size(466, 800),
-      platform: TargetPlatform.android,
-    );
-    await integration.destination(t, 2);
-    await openPlan(t, plan.id!);
-    await openPicker(t);
-    expect(optionNames(t), contains('Snack'));
-    expect(f.nutrition.requests, 0);
-    await tap(t, find.widgetWithText(TextButton, 'Cancel'));
-    expect(await f.nutrition.planItems(plan.id!), isEmpty);
-    expect(t.takeException(), isNull);
-    await t.pumpWidget(const SizedBox());
-  });
+  testWidgets(
+    'Android uses reusable recommendations and excludes recent Food History',
+    (t) async {
+      final f = RecipeFixture();
+      final plan = await f.nutrition.createPlan('Android');
+      await f.nutrition.addFoodEntry('Snack', 150, integration.today);
+      await integration.mount(
+        t,
+        f,
+        const Size(466, 800),
+        platform: TargetPlatform.android,
+      );
+      await integration.destination(t, 2);
+      await openPlan(t, plan.id!);
+      await openPicker(t);
+      expect(optionNames(t), isNot(contains('Snack')));
+      expect(optionNames(t), hasLength(9));
+      expect(f.nutrition.requests, 1);
+      await tap(t, find.widgetWithText(TextButton, 'Cancel'));
+      expect(await f.nutrition.planItems(plan.id!), isEmpty);
+      expect(t.takeException(), isNull);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
 
   testWidgets(
     'editing unavailable sources preserves their exact snapshot and rejects changed accounts',

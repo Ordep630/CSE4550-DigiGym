@@ -1,3 +1,5 @@
+import '../config/platform_features.dart';
+
 import 'package:serverpod_auth_idp_flutter/serverpod_auth_idp_flutter.dart'
     show FlutterSecureKeyValueStorage;
 
@@ -58,7 +60,7 @@ class _GroceryScreenState extends State<GroceryScreen> {
       DuoLayout.poseOf(context) != null &&
       (widget.user ?? DigiGymSession.currentUser)?.isDemo != true;
   bool get _inlineCatalog => _duo && DuoLayout.hasExpandedLandscape(context);
-  bool get _savedListsTab => _duo && DuoLayout.isOuterDisplay(context);
+  bool get _savedListsTab => _duo && DigiGymFeatures.compactDuo(context);
 
   @override
   void initState() {
@@ -715,7 +717,7 @@ class _CurrentShoppingWorkspaceState extends State<_CurrentShoppingWorkspace>
   GroceryCategory? _personalCategory;
   _PurchaseFilter _filter = _PurchaseFilter.all;
   List<_GrocerySection> get _compactSections =>
-      widget.duo && DuoLayout.isOuterDisplay(context)
+      widget.duo && DigiGymFeatures.compactDuo(context)
       ? _GrocerySection.values
       : const [_GrocerySection.list, _GrocerySection.library];
   bool _syncingTabs = false;
@@ -987,7 +989,7 @@ class _CurrentShoppingWorkspaceState extends State<_CurrentShoppingWorkspace>
       duoAdd: widget.duo,
       showAdd: widget.duo
           ? !browsing &&
-                !DuoLayout.isOuterDisplay(context) &&
+                !DigiGymFeatures.compactDuo(context) &&
                 !DuoLayout.hasExpandedLandscape(context)
           : !DuoLayout.isOuterDisplay(context),
       compactAdd: DuoLayout.hasExpandedLandscape(context),
@@ -1118,7 +1120,7 @@ class _CurrentShoppingWorkspaceState extends State<_CurrentShoppingWorkspace>
           allowLargeText: widget.duo,
         );
         if (columns == null) {
-          final Widget list = widget.duo && DuoLayout.isOuterDisplay(context)
+          final Widget list = widget.duo && DigiGymFeatures.compactDuo(context)
               ? _FoldedShoppingScroll(
                   child: NestedScrollView(
                     key: const PageStorageKey('android-shopping-list'),

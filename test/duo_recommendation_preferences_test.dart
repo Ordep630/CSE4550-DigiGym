@@ -273,41 +273,44 @@ void main() {
     );
   }
 
-  testWidgets('Android ignores Duo recommendation visibility settings', (
-    t,
-  ) async {
-    final f = integration.IntegrationFixture();
-    final storage = MemoryScheduleStorage();
-    final preference = RecommendationPreferences(
-      accountId: f.api.restoredProfile!.accountId!,
-      storage: storage,
-    );
-    await preference.setShowWorkouts(false);
-    await preference.setShowMeals(false);
-    preference.dispose();
-    final reads = storage.reads;
-    await host(
-      t,
-      f,
-      storage,
-      native.outerPortraitRegions,
-      platform: TargetPlatform.android,
-    );
-    await integration.destination(t, 1);
-    expect(find.widgetWithText(Tab, 'Discover'), findsOneWidget);
-    await integration.destination(t, 2);
-    expect(find.widgetWithText(Tab, 'Discover'), findsOneWidget);
-    await integration.destination(t, 4);
-    await revealAndTap(
-      t,
-      key('profile-menu-preferences'),
-      verticalIn(find.byType(ProfilePage)),
-    );
-    expect(key('show-workout-recommendations'), findsNothing);
-    expect(key('show-meal-recommendations'), findsNothing);
-    expect(key('confirm-before-starting-workouts'), findsOneWidget);
-    expect(storage.reads, reads);
-    expect(t.takeException(), isNull);
-    await t.pumpWidget(const SizedBox());
-  });
+  testWidgets(
+    'Android honors account recommendation visibility without hiding My Plans',
+    (t) async {
+      final f = integration.IntegrationFixture();
+      final storage = MemoryScheduleStorage();
+      final preference = RecommendationPreferences(
+        accountId: f.api.restoredProfile!.accountId!,
+        storage: storage,
+      );
+      await preference.setShowWorkouts(false);
+      await preference.setShowMeals(false);
+      preference.dispose();
+      final reads = storage.reads;
+      await host(
+        t,
+        f,
+        storage,
+        native.outerPortraitRegions,
+        platform: TargetPlatform.android,
+      );
+      await integration.destination(t, 1);
+      expect(find.widgetWithText(Tab, 'Discover'), findsNothing);
+      expect(find.widgetWithText(Tab, 'My Plans'), findsOneWidget);
+      await integration.destination(t, 2);
+      expect(find.widgetWithText(Tab, 'Discover'), findsNothing);
+      expect(find.widgetWithText(Tab, 'My Plans'), findsOneWidget);
+      await integration.destination(t, 4);
+      await revealAndTap(
+        t,
+        key('profile-menu-preferences'),
+        verticalIn(find.byType(ProfilePage)),
+      );
+      expect(key('show-workout-recommendations'), findsOneWidget);
+      expect(key('show-meal-recommendations'), findsOneWidget);
+      expect(key('confirm-before-starting-workouts'), findsOneWidget);
+      expect(storage.reads, greaterThan(reads));
+      expect(t.takeException(), isNull);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
 }

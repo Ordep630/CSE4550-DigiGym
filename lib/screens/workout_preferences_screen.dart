@@ -12,12 +12,14 @@ class WorkoutPreferencesScreen extends StatefulWidget {
   final WorkoutStartPreference preference;
   final bool embedded;
   final LocalProfilePersonalization? personalization;
+  final RecommendationPreferences? recommendations;
 
   const WorkoutPreferencesScreen({
     super.key,
     required this.preference,
     this.embedded = false,
     this.personalization,
+    this.recommendations,
   });
 
   @override
@@ -57,6 +59,9 @@ class _WorkoutPreferencesScreenState extends State<WorkoutPreferencesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final recommendations =
+        widget.recommendations ??
+        RecommendationPreferencesScope.maybeOf(context);
     Widget settings(BuildContext context) {
       final surfaces = DigiGymSurfaces.of(context);
       final confirmation = DashboardGlassCard(
@@ -71,10 +76,6 @@ class _WorkoutPreferencesScreenState extends State<WorkoutPreferencesScreen> {
         ),
       );
       final local = widget.personalization;
-      final recommendations =
-          RecommendationPreferencesScope.isNativeDuo(context)
-          ? RecommendationPreferencesScope.maybeOf(context)
-          : null;
       if (local == null && recommendations == null) return confirmation;
       Widget recommendationToggle({
         required String id,
@@ -162,12 +163,10 @@ class _WorkoutPreferencesScreenState extends State<WorkoutPreferencesScreen> {
     }
 
     final local = widget.personalization;
-    final controls = local == null
-        ? Builder(builder: settings)
-        : ListenableBuilder(
-            listenable: local,
-            builder: (context, _) => settings(context),
-          );
+    final controls = ListenableBuilder(
+      listenable: Listenable.merge([?local, ?recommendations]),
+      builder: (context, _) => settings(context),
+    );
     return widget.embedded
         ? controls
         : ProfileDestinationScaffold(

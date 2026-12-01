@@ -1,3 +1,4 @@
+import '../config/platform_features.dart';
 import '../services/recommendation_preferences.dart';
 
 import 'dart:math' as math;
@@ -77,9 +78,7 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
   Route<void>? _foodHistory;
   FoodEntryEditor? _diaryEditor;
   Map<int, Future<void>>? _emptyPlanChecks;
-  bool get _foldedDuo =>
-      Theme.of(context).platform == TargetPlatform.iOS &&
-      DuoLayout.isOuterDisplay(context);
+  bool get _foldedDuo => DigiGymFeatures.compactDuo(context);
   NutritionController get data => widget.controller;
   List<Meal>? _backendMeals;
   Object? _backendMealsKey;
@@ -92,7 +91,7 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
       DuoLayout.regionsOf(context) != null;
   bool get _recommendationsPending =>
       _manualMealSelection &&
-      (!_backendDuo ||
+      (!_backendRecommendationsEnabled ||
           _backendMealsKey != _currentBackendKey ||
           _backendRecommendationsLoading ||
           data.libraryLoading);
@@ -109,17 +108,17 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
     return true;
   }
 
-  bool get _backendDuo =>
-      !kIsWeb && MealsTheme.usesWorkoutCardTypography(context);
+  bool get _backendRecommendationsEnabled =>
+      DigiGymFeatures.currentWorkflows(context);
   Object get _currentBackendKey => (
     data,
     widget.user.accountId,
     widget.user.fitnessGoal,
     widget.user.dietaryPreference,
-    _backendDuo,
+    _backendRecommendationsEnabled,
   );
   List<Meal> get _visibleRecommendations =>
-      _backendDuo && _backendMealsKey == _currentBackendKey
+      _backendRecommendationsEnabled && _backendMealsKey == _currentBackendKey
       ? [...widget.recommendations, ...?_backendMeals]
       : widget.recommendations;
   void _queueBackendRecommendations() {
@@ -139,7 +138,7 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
       user.accountId,
       user.fitnessGoal,
       user.dietaryPreference,
-      _backendDuo,
+      _backendRecommendationsEnabled,
     );
     if (_backendMealsKey == key) {
       if (_pruneMealSelection()) setState(() {});
@@ -147,7 +146,7 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
     }
     _backendMealsKey = key;
     final eligible =
-        _backendDuo &&
+        _backendRecommendationsEnabled &&
         !user.isDemo &&
         controller.current &&
         user.accountId == controller.accountId &&
@@ -362,7 +361,8 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
     String? category,
     int? planId,
   }) async {
-    final duoDiary = entry != null && planId == null && _backendDuo;
+    final duoDiary =
+        entry != null && planId == null && _backendRecommendationsEnabled;
     if (duoDiary && _inlineDetail(_MealsDetail.diary)) {
       if (_diaryEditor != null) return;
       final controller = data;
@@ -564,7 +564,9 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
       await scheduleMeal(
         context,
         data,
-        _backendDuo ? _visibleRecommendations : widget.recommendations,
+        _backendRecommendationsEnabled
+            ? _visibleRecommendations
+            : widget.recommendations,
         planId: id,
         template: template,
       );
@@ -660,9 +662,8 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
         builder: (routeContext) {
           final media = MediaQuery.of(routeContext);
           final foldedDuo =
-              Theme.of(routeContext).platform == TargetPlatform.iOS &&
-              DuoLayout.poseOf(routeContext) == DuoPose.closedPortrait &&
-              DuoLayout.regionsOf(routeContext)?.display == DuoDisplay.outer;
+              DigiGymFeatures.compactDuo(routeContext) &&
+              media.orientation == Orientation.portrait;
           // Match folded Profile details: keep the viewport at the display
           // edge and reserve actual safe/gesture clearance in scroll content.
           final bottomClearance = foldedDuo
@@ -801,7 +802,7 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
       bool contentOnly = false,
       bool compactSpacing = false,
     }) {
-      final menu = compactDiary
+      final menu = DigiGymFeatures.currentWorkflows(context)
           ? _loggedFoodMenu(
               entry,
               key: ValueKey('diary-entry-options-${entry.id}'),
@@ -1143,12 +1144,8 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
     final planFill = dark ? const Color(0xFF38494F) : const Color(0xFFD2DCE0);
     final planBorder = dark ? const Color(0xFF53686C) : const Color(0xFFA3B2BA);
     final planInk = dark ? const Color(0xFFD0DEE0) : const Color(0xFF395662);
-    final quickLog =
-        theme.platform == TargetPlatform.iOS &&
-        DuoLayout.poseOf(context) != null;
-    final folded =
-        theme.platform == TargetPlatform.iOS &&
-        DuoLayout.isOuterDisplay(context);
+    final quickLog = DigiGymFeatures.currentWorkflows(context);
+    final folded = DigiGymFeatures.compactDuo(context);
     final date = data.date;
     final summary = <Widget>[
       Row(
@@ -1368,6 +1365,7 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
     final compactLog =
         Theme.of(context).platform == TargetPlatform.iOS &&
         ((pose == DuoPose.closedPortrait && display == DuoDisplay.outer) ||
+            (pose == DuoPose.expandedPortrait && display == DuoDisplay.inner) ||
             (pose == DuoPose.expandedLandscape && display == DuoDisplay.inner));
     final refinedDiary = compactLog && !kIsWeb;
     void logMeal() {
@@ -1417,7 +1415,7 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
           );
     final loggedMenu = logged == null
         ? null
-        : refinedDiary
+        : DigiGymFeatures.currentWorkflows(context)
         ? _loggedFoodMenu(
             logged,
             key: ValueKey('logged-scheduled-options-${item.id}'),
@@ -1732,7 +1730,7 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
       DuoLayout.regionsOf(context)?.display == DuoDisplay.inner;
 
   Widget _plans() {
-    if (_backendDuo) _queueBackendRecommendations();
+    if (_backendRecommendationsEnabled) _queueBackendRecommendations();
     final workoutLayout = _workoutPlanLayout;
     final scrollTopInset = workoutLayout && !kIsWeb ? 12.0 : 0.0;
     final wide = DuoLayout.poseOf(context) == DuoPose.expandedLandscape;

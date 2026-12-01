@@ -1,3 +1,4 @@
+import '../config/platform_features.dart';
 import '../widgets/digigym_plan_wordmark.dart';
 import '../widgets/workout_confirmation_dialog.dart';
 import '../services/workout_scheduling.dart';
@@ -103,7 +104,7 @@ class CustomWorkoutsWorkspaceState extends State<CustomWorkoutsWorkspace>
 
   void _pushPlanRoute(MaterialPageRoute<void> route) {
     if (Theme.of(context).platform == TargetPlatform.iOS &&
-        DuoLayout.isOuterDisplay(context)) {
+        DuoLayout.usesCompactTitles(context)) {
       if (_foldedPlanRoute?.isActive == true) return;
       _foldedPlanRoute = route;
     }
@@ -431,9 +432,7 @@ class CustomWorkoutsWorkspaceState extends State<CustomWorkoutsWorkspace>
               DuoLayout.poseOf(context) != null &&
               DuoLayout.regionsOf(context) != null;
           final foldedPortrait =
-              nativeDuo &&
-              DuoLayout.poseOf(context) == DuoPose.closedPortrait &&
-              DuoLayout.regionsOf(context)?.display == DuoDisplay.outer;
+              nativeDuo && DigiGymFeatures.compactDuo(context);
           final nativeWide =
               nativeDuo &&
               wide &&
@@ -590,7 +589,8 @@ class CustomWorkoutsWorkspaceState extends State<CustomWorkoutsWorkspace>
           final id = recommended ? null : selected.id;
           final active = store.activePlanId == id;
           final available = widget.detailPlanId == null || selected != null;
-          final foldedDetail = detailRoute && DuoLayout.isOuterDisplay(context);
+          final foldedDetail =
+              detailRoute && DuoLayout.usesCompactTitles(context);
           Future<void> deleteSelected() async {
             if (selected == null) return;
             await _delete(selected);
@@ -1201,21 +1201,8 @@ class CustomWorkoutPlanEditorState extends State<CustomWorkoutPlanEditor> {
   String? _error;
   Set<String>? _expandedRows;
   Set<String> get _expandedExerciseIds => _expandedRows ??= <String>{};
-  bool get _duoDayTitleUI =>
-      !kIsWeb &&
-      Theme.of(context).platform == TargetPlatform.iOS &&
-      DuoLayout.poseOf(context) != null &&
-      DuoLayout.regionsOf(context) != null;
-  bool get _duoExerciseUI =>
-      Theme.of(context).platform == TargetPlatform.iOS &&
-      switch ((
-        DuoLayout.poseOf(context),
-        DuoLayout.regionsOf(context)?.display,
-      )) {
-        (DuoPose.closedPortrait, DuoDisplay.outer) ||
-        (DuoPose.expandedLandscape, DuoDisplay.inner) => true,
-        _ => false,
-      };
+  bool get _duoDayTitleUI => DigiGymFeatures.currentWorkflows(context);
+  bool get _duoExerciseUI => DigiGymFeatures.currentWorkflows(context);
 
   int _openDialogs = 0;
   bool get hasOpenDialog => _openDialogs > 0;

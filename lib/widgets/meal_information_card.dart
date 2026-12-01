@@ -63,7 +63,7 @@ class MealInformationCard extends StatelessWidget {
   static bool _foldedDiary(BuildContext context) =>
       !kIsWeb &&
       MealsTheme.usesWorkoutCardTypography(context) &&
-      DuoLayout.poseOf(context) == DuoPose.closedPortrait;
+      DuoLayout.usesCompactTitles(context);
 
   /// Shared with the diary header's existing title/divider measurement.
   static double diaryActionWidth(BuildContext context) {
