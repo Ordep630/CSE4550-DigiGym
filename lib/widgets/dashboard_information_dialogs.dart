@@ -159,3 +159,42 @@ class _BmiInformation extends StatelessWidget {
     );
   }
 }
+
+/// Educational content is exposed only by Profile Details' target summary.
+enum ProfileNutritionTopic {
+  calories(
+    'Calories',
+    'Energy supplied by food and used by the body throughout the day.',
+  ),
+  protein('Protein', 'Supports muscle repair, growth, and maintenance.'),
+  carbohydrates(
+    'Carbohydrates',
+    'A major source of energy, especially during physical activity.',
+  ),
+  fat(
+    'Fat',
+    'Supports cell function, hormone production, and absorption of certain vitamins.',
+  );
+
+  const ProfileNutritionTopic(this.title, this.explanation);
+  final String title;
+  final String explanation;
+}
+
+Future<void> showProfileNutritionInformationDialog(
+  BuildContext context,
+  ProfileNutritionTopic topic,
+) => showDialog<void>(
+  context: context,
+  builder: (dialogContext) => DigiGymDialog(
+    title: topic.title,
+    translucentSurface: true,
+    content: Text(topic.explanation),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(dialogContext),
+        child: const Text('Got It'),
+      ),
+    ],
+  ),
+);

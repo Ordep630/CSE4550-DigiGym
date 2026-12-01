@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
+import '../config/platform_features.dart';
 import '../theme/digigym_dashboard_theme.dart';
 import '../theme/home_activity_colors.dart';
 import '../theme/meals_theme.dart';
@@ -63,7 +64,7 @@ class MealInformationCard extends StatelessWidget {
   static bool _foldedDiary(BuildContext context) =>
       !kIsWeb &&
       MealsTheme.usesWorkoutCardTypography(context) &&
-      DuoLayout.usesCompactTitles(context);
+      DigiGymFeatures.compactPresentation(context);
 
   /// Shared with the diary header's existing title/divider measurement.
   static double diaryActionWidth(BuildContext context) {

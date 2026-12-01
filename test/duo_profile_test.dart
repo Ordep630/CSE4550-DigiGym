@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:digigym/models/user_profile.dart';
 import 'package:digigym/screens/change_password_screen.dart';
-import 'package:digigym/screens/coming_soon_screen.dart';
+import 'package:digigym/screens/getting_started_screen.dart';
+import 'package:digigym/screens/profile_details_screen.dart';
+import 'package:digigym/widgets/profile_fitness_dashboard.dart';
 import 'package:digigym/screens/edit_profile_screen.dart';
 import 'package:digigym/screens/home_screen.dart';
 import 'package:digigym/screens/nutrition_goals_screen.dart';
@@ -27,7 +29,12 @@ final detailHeading = named('duo-profile-detail-heading');
 final identity = named('profile-user-card');
 final menu = named('profile-settings-menu');
 final leftScroll = find
-    .ancestor(of: identity, matching: verticalScrollables)
+    .descendant(
+      of: find.byKey(
+        const PageStorageKey(('duo-profile-navigation', accountId)),
+      ),
+      matching: verticalScrollables,
+    )
     .first;
 final rightScroll = find.descendant(of: detail, matching: verticalScrollables);
 Finder setting(String name) => named('profile-menu-$name');
@@ -92,7 +99,11 @@ FitApi profileApi() => home.homeApi()
   );
 
 void expectDetail(WidgetTester tester, String title) {
-  expect(tester.widget<Text>(detailHeading).data, title);
+  if (title == 'Profile Details') {
+    expect(find.byType(ProfileDetailsScreen), findsOneWidget);
+  } else {
+    expect(tester.widget<Text>(detailHeading).data, title);
+  }
   expect(Navigator.of(tester.element(detail)).canPop(), isFalse);
   expect(sidePill, findsOneWidget);
 }
@@ -119,6 +130,8 @@ void main() {
         preferences: preferences,
       );
 
+      expectDetail(tester, 'Profile Details');
+      await visibleTap(tester, setting('edit'));
       expectDetail(tester, 'Edit Profile');
       expect(find.text('ACCOUNT'), findsOneWidget);
       expect(find.text('APP & SECURITY'), findsOneWidget);
@@ -142,9 +155,10 @@ void main() {
       expect(find.byType(NutritionGoalsScreen), findsOneWidget);
       await visibleTap(tester, setting('support'));
       expectDetail(tester, 'Help & Support');
+      expect(find.byType(GettingStartedScreen), findsOneWidget);
       expect(
-        tester.widget<ComingSoonScreen>(find.byType(ComingSoonScreen)).feature,
-        'Help & Support',
+        find.byKey(const ValueKey('help-welcome-heading')),
+        findsOneWidget,
       );
 
       await visibleTap(tester, setting('appearance'));
@@ -192,7 +206,7 @@ void main() {
 
       await visibleTap(tester, identity);
       expectDetail(tester, 'Profile Details');
-      expect(named('profile-details-panel'), findsOneWidget);
+      expect(find.byType(ProfileFitnessDashboard), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -286,6 +300,7 @@ void main() {
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       addTearDown(tester.view.resetViewInsets);
       await profile(tester, profileApi());
+      await visibleTap(tester, setting('edit'));
       final title = find.descendant(
         of: find.byType(AppBar),
         matching: find.text('Profile'),
@@ -396,12 +411,23 @@ void main() {
         navigationRegions: regions,
       );
       await visibleTap(tester, destinationButton(4));
-      expect(detail, findsNothing);
+      expect(find.byType(EditProfileScreen), findsNothing);
       await visibleTap(tester, setting('edit'));
       final editor = find.byType(EditProfileScreen);
       expect(editor, findsOneWidget);
       expect(Navigator.of(tester.element(editor)).canPop(), isTrue);
-      expect(tester.widget<EditProfileScreen>(editor).onSaved, isNull);
+      expect(
+        tester.widget<EditProfileScreen>(editor).onSaved,
+        regions != null || platform == TargetPlatform.android
+            ? isNotNull
+            : isNull,
+      );
+      expect(
+        tester.widget<EditProfileScreen>(editor).embedded,
+        regions != null || platform == TargetPlatform.android
+            ? isFalse
+            : isNull,
+      );
       expect(tester.takeException(), isNull);
     });
   }

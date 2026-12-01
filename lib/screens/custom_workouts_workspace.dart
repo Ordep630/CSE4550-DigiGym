@@ -431,8 +431,7 @@ class CustomWorkoutsWorkspaceState extends State<CustomWorkoutsWorkspace>
               Theme.of(context).platform == TargetPlatform.iOS &&
               DuoLayout.poseOf(context) != null &&
               DuoLayout.regionsOf(context) != null;
-          final foldedPortrait =
-              nativeDuo && DigiGymFeatures.compactDuo(context);
+          final foldedPortrait = DigiGymFeatures.compactPresentation(context);
           final nativeWide =
               nativeDuo &&
               wide &&
@@ -590,7 +589,7 @@ class CustomWorkoutsWorkspaceState extends State<CustomWorkoutsWorkspace>
           final active = store.activePlanId == id;
           final available = widget.detailPlanId == null || selected != null;
           final foldedDetail =
-              detailRoute && DuoLayout.usesCompactTitles(context);
+              detailRoute && DigiGymFeatures.compactPresentation(context);
           Future<void> deleteSelected() async {
             if (selected == null) return;
             await _delete(selected);
@@ -863,7 +862,8 @@ class CustomWorkoutsWorkspaceState extends State<CustomWorkoutsWorkspace>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    return Theme.of(context).platform == TargetPlatform.iOS
+    return (Theme.of(context).platform == TargetPlatform.iOS ||
+            DigiGymFeatures.androidPresentation(context))
         ? _modernBuild(context)
         : _legacyBuild(context);
   }
@@ -1221,7 +1221,7 @@ class CustomWorkoutPlanEditorState extends State<CustomWorkoutPlanEditor> {
     if (_saving) return;
     // The name field can be outside the lazy viewport when Save is reached.
     // Validate its controller as well as mounted FormFields.
-    if (Theme.of(context).platform == TargetPlatform.iOS &&
+    if (DigiGymFeatures.currentWorkflows(context) &&
         _name.text.trim().isEmpty) {
       setState(() => _error = 'Enter a plan name.');
       return;

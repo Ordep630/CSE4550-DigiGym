@@ -292,16 +292,10 @@ void main() {
       expect(find.text('Profile Details'), findsOneWidget);
       expect(find.text(user.email), findsNothing);
       expect(find.text('Hidden in Preferences'), findsOneWidget);
-      expect(key('edit-profile-picture'), findsOneWidget);
-      expect(find.text('Edit Photo'), findsNothing);
-      expect(find.byTooltip('Edit Photo'), findsOneWidget);
-      await tester.tap(key('edit-profile-picture'));
-      await tester.pumpAndSettle();
-      expect(find.text('Profile Picture'), findsOneWidget);
-      expect(find.text('Choose from Photos'), findsOneWidget);
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-      expect(key('profile-photo-camera'), findsOneWidget);
+      expect(key('edit-profile-picture'), findsNothing);
+      expect(find.byTooltip('Edit Photo'), findsNothing);
+      expect(key('profile-photo-camera'), findsNothing);
+      expect(key('profile-details-avatar'), findsNothing);
       expect(find.text(user.email), findsNothing);
       final scroll = tester.state<ScrollableState>(
         find.byType(Scrollable).first,
@@ -473,12 +467,18 @@ void main() {
     });
   }
 
-  testWidgets('Getting Started opens all five accurate, revisitable sections', (
+  testWidgets('Help opens all eight current, revisitable sections', (
     tester,
   ) async {
     await screen(tester, const GettingStartedScreen());
-    expect(find.text('Recommend. Log. Visualize.'), findsOneWidget);
-    for (final (title, _, text) in GettingStartedScreen.sections) {
+    expect(find.text('Recommend. Log. Visualize.'), findsNothing);
+    expect(key('help-digigym-wordmark'), findsOneWidget);
+    final topics = [
+      ...GettingStartedScreen.duoGettingStartedTopics,
+      ...GettingStartedScreen.duoBasicsTopics,
+    ];
+    expect(topics, hasLength(8));
+    for (final (title, _, items) in topics) {
       final tile = find.byKey(PageStorageKey('getting-started-$title'));
       await tester.scrollUntilVisible(
         tile,
@@ -492,7 +492,14 @@ void main() {
       );
       await tester.tap(find.descendant(of: tile, matching: find.text(title)));
       await tester.pumpAndSettle();
-      expect(find.text(text), findsOneWidget);
+      for (final (label, text) in items) {
+        expect(find.text(label), findsOneWidget);
+        expect(find.text(text), findsOneWidget);
+      }
+      await tester.ensureVisible(
+        find.descendant(of: tile, matching: find.text(title)),
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.descendant(of: tile, matching: find.text(title)));
       await tester.pumpAndSettle();
     }

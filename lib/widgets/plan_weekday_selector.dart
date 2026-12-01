@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../config/platform_features.dart';
 import '../theme/digigym_dashboard_theme.dart';
 
 /// Shared Monday-first planning controls. Seven equal cells fit a normal
@@ -52,7 +53,8 @@ class PlanWeekdaySelector extends StatelessWidget {
                   showCheckmark: false,
                   selected: selected == i,
                   backgroundColor:
-                      Theme.of(context).platform == TargetPlatform.iOS &&
+                      (Theme.of(context).platform == TargetPlatform.iOS ||
+                              DigiGymFeatures.androidPresentation(context)) &&
                           Theme.of(context).brightness == Brightness.dark
                       ? Color.lerp(
                           DigiGymDarkColors.charcoal,
@@ -61,7 +63,8 @@ class PlanWeekdaySelector extends StatelessWidget {
                         )
                       : null,
                   side:
-                      Theme.of(context).platform == TargetPlatform.iOS &&
+                      (Theme.of(context).platform == TargetPlatform.iOS ||
+                              DigiGymFeatures.androidPresentation(context)) &&
                           Theme.of(context).brightness == Brightness.dark
                       ? BorderSide(
                           color: selected == i
@@ -82,7 +85,10 @@ class PlanWeekdaySelector extends StatelessWidget {
                     fontWeight: FontWeight.w500,
                     color: selected == i
                         ? Theme.of(context).colorScheme.primary
-                        : Theme.of(context).platform == TargetPlatform.iOS &&
+                        : (Theme.of(context).platform == TargetPlatform.iOS ||
+                                  DigiGymFeatures.androidPresentation(
+                                    context,
+                                  )) &&
                               Theme.of(context).brightness == Brightness.dark
                         ? DigiGymDarkColors.primaryText.withValues(alpha: .86)
                         : Theme.of(context).colorScheme.onSurfaceVariant,

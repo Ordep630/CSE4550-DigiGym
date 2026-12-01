@@ -136,7 +136,7 @@ Future<void> host(
   await t.pumpAndSettle();
   await f.data.useMealPlan(f.plan.id!);
   await t.pumpAndSettle();
-  if (!wide && platform == TargetPlatform.iOS) {
+  if (!wide) {
     await revealAndTap(
       t,
       key('view-daily-meal-plan'),
@@ -309,7 +309,11 @@ void main() {
             t.widget<FoodEntryEditor>(find.byType(FoodEntryEditor)).entry!.id,
             f.data.loggedMeal(first)!.id,
           );
-          await t.pageBack();
+          if (wide) {
+            await t.tap(find.widgetWithText(TextButton, 'Cancel'));
+          } else {
+            await t.pageBack();
+          }
           await t.pumpAndSettle();
           await revealAndTap(t, menu, diaryScroll(t, card(first)));
           await t.tap(find.text('Log Another Serving'));
@@ -657,25 +661,30 @@ void main() {
     },
   );
 
-  testWidgets('Android retains its original log button and logged footer', (
-    t,
-  ) async {
-    final f = DiaryFixture();
-    await f.initialize();
-    addTearDown(f.data.dispose);
-    await host(t, f, wide: false, platform: TargetPlatform.android);
-    final item = f.items.first;
-    expect(find.widgetWithText(TextButton, 'Log Meal'), findsWidgets);
-    expect(t.widget<MealInformationCard>(card(item)).trailing, isNull);
-    await f.data.logScheduledMeal(item, f.data.date, 1);
-    await t.pumpAndSettle();
-    final legacy = t.widget<MealInformationCard>(card(item));
-    expect(legacy.footer, isA<ConstrainedBox>());
-    expect(legacy.trailing, isNull);
-    expect(legacy.loggedStatus, isNull);
-    expect(legacy.centerTrailing, isFalse);
-    expect(status(card(item)), findsNothing);
-    expect(t.takeException(), isNull);
-    await t.pumpWidget(const SizedBox());
-  });
+  testWidgets(
+    'Android reuses compact per-item actions and inline Logged without extra height',
+    (t) async {
+      final f = DiaryFixture();
+      await f.initialize();
+      addTearDown(f.data.dispose);
+      await host(t, f, wide: false, platform: TargetPlatform.android);
+      final item = f.items.first;
+      final unlogged = t.widget<MealInformationCard>(card(item));
+      expect(unlogged.trailing, isNotNull);
+      expect(unlogged.loggedStatus, isFalse);
+      final size = t.getSize(card(item));
+      await f.data.logScheduledMeal(item, f.data.date, 1);
+      await t.pumpAndSettle();
+      final legacy = t.widget<MealInformationCard>(card(item));
+      expect(legacy.footer, isNull);
+      expect(legacy.trailing, isNotNull);
+      expect(legacy.loggedStatus, isTrue);
+      expect(t.getSize(card(item)), size);
+      alignedAction(t, card(item), key('logged-scheduled-options-${item.id}'));
+      foldedLoggedLine(t, card(item));
+      expect(status(card(item)), findsOneWidget);
+      expect(t.takeException(), isNull);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
 }

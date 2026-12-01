@@ -131,8 +131,7 @@ class _MealPlanEditorState extends State<MealPlanEditor> {
   bool get _foldedRightSafeArea =>
       !kIsWeb &&
       !widget.embedded &&
-      Theme.of(context).platform == TargetPlatform.iOS &&
-      DuoLayout.usesCompactTitles(context) &&
+      DigiGymFeatures.compactPresentation(context) &&
       MediaQuery.orientationOf(context) == Orientation.portrait;
   bool get _workoutPlanLayout =>
       widget.embedded &&

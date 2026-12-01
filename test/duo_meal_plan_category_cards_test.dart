@@ -376,7 +376,7 @@ void main() {
   }
 
   testWidgets(
-    'Android retains individual plan cards and its existing expanded actions',
+    'Android uses unified plan categories and independent edit and ingredient controls',
     (t) async {
       final f = diary.DiaryFixture();
       await f.initialize();
@@ -388,13 +388,13 @@ void main() {
         wide: false,
         platform: TargetPlatform.android,
       );
-      expect(category('Breakfast'), findsNothing);
+      expect(category('Breakfast'), findsOneWidget);
       final item = f.data.itemsFor(f.plan.id!).first;
       await summaries.show(t, meal(item));
       final widget = t.widget<MealInformationCard>(meal(item));
-      expect(widget.contentOnly, isNull);
-      expect(widget.compactSpacing, isFalse);
-      expect(key('edit-planned-meal-${item.id}'), findsNothing);
+      expect(widget.contentOnly, isTrue);
+      expect(widget.compactSpacing, isTrue);
+      expect(key('edit-planned-meal-${item.id}'), findsOneWidget);
       await tap(
         t,
         find.descendant(
@@ -405,13 +405,13 @@ void main() {
       expect(
         find.descendant(
           of: meal(item),
-          matching: find.text('Ingredients per reference serving'),
+          matching: find.text('Ingredients · per serving'),
         ),
         findsOneWidget,
       );
       expect(
         find.descendant(of: meal(item), matching: find.text('Edit / Replace')),
-        findsOneWidget,
+        findsNothing,
       );
       expect(t.takeException(), isNull);
       await t.pumpWidget(const SizedBox());

@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
 
-import 'duo_layout.dart';
-
+import '../config/platform_features.dart';
 import '../models/workout_plan.dart';
 import '../models/workout_checklist.dart';
 import '../services/workout_checklist_controller.dart';
@@ -54,11 +52,7 @@ class WorkoutSetProgress extends StatelessWidget {
               ).fold<int>(0, (n, count) => n + count));
     final checked = progress?.checked ?? 0;
     final nativeCard =
-        plan != null &&
-        !kIsWeb &&
-        theme.platform == TargetPlatform.iOS &&
-        DuoLayout.poseOf(context) != null &&
-        DuoLayout.regionsOf(context) != null;
+        plan != null && DigiGymFeatures.currentWorkflows(context);
     // Keep the progress block's height while retaining the thicker Today track.
     final labelGap = nativeCard ? 8.0 - (12 - 9) : 8.0;
     return Column(

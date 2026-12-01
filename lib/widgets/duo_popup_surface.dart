@@ -1,11 +1,12 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
+import '../config/platform_features.dart';
 import '../theme/digigym_dashboard_theme.dart';
 import 'dashboard_glass_card.dart';
 import 'duo_layout.dart';
 
-/// Matches Quick Log's glass only on native Duo popup surfaces. The original
+/// Matches Quick Log's glass on current native popup surfaces. The original
 /// child theme is restored so controls and nested cards keep their own styling.
 class DuoPopupSurface extends StatelessWidget {
   final DashboardGlassCard surface;
@@ -20,10 +21,11 @@ class DuoPopupSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    if (kIsWeb ||
-        theme.platform != TargetPlatform.iOS ||
-        DuoLayout.regionsOf(context) == null ||
-        DuoLayout.poseOf(context) == null) {
+    if (!DigiGymFeatures.androidPresentation(context) &&
+        (kIsWeb ||
+            theme.platform != TargetPlatform.iOS ||
+            DuoLayout.regionsOf(context) == null ||
+            DuoLayout.poseOf(context) == null)) {
       return surface;
     }
     final reference = DigiGymDashboardTheme.bmiDialog(

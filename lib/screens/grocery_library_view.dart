@@ -1,3 +1,4 @@
+import '../config/platform_features.dart';
 import '../theme/groceries_theme.dart';
 
 import 'package:flutter/material.dart';
@@ -30,9 +31,7 @@ class GroceryLibraryView extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final accent = DigiGymSurfaces.of(context).accent;
-    final foldedDuo =
-        theme.platform == TargetPlatform.iOS &&
-        DuoLayout.isOuterDisplay(context);
+    final foldedDuo = DigiGymFeatures.compactPresentation(context);
     final headerAdd =
         embedded &&
         theme.platform == TargetPlatform.iOS &&

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
+import '../config/platform_features.dart';
 import '../widgets/duo_layout.dart';
 import 'digigym_dashboard_theme.dart';
 import 'meals_theme.dart';
@@ -17,8 +18,12 @@ class GroceriesTheme extends StatelessWidget {
       DuoLayout.poseOf(context) != null &&
       DuoLayout.regionsOf(context) != null;
 
+  static bool usesCurrentPresentation(BuildContext context) =>
+      DigiGymFeatures.androidPresentation(context) || isNativeDuo(context);
+
   static Color? sageAccentOf(BuildContext context) =>
-      isNativeDuo(context) && Theme.of(context).brightness == Brightness.dark
+      usesCurrentPresentation(context) &&
+          Theme.of(context).brightness == Brightness.dark
       ? MealsTheme.diaryAccent(Brightness.dark)
       : null;
 

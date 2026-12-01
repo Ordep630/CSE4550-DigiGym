@@ -255,8 +255,8 @@ class SavedGroceryListsScreen extends StatelessWidget {
       GroceriesTheme(child: Builder(builder: _buildPage));
 
   Widget _buildPage(BuildContext context) {
-    final native = GroceriesTheme.isNativeDuo(context);
-    final foldedDuo = DigiGymFeatures.compactDuo(context);
+    final native = GroceriesTheme.usesCurrentPresentation(context);
+    final foldedDuo = DigiGymFeatures.compactPresentation(context);
     final content = AnimatedBuilder(
       animation: controller,
       builder: (context, _) {

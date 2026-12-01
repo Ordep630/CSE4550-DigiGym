@@ -50,7 +50,7 @@ Future<void> openPlan(
     scale: 1.3,
     platform: platform,
   );
-  if (!wide && platform == TargetPlatform.iOS) {
+  if (!wide) {
     await t.pageBack();
     await t.pumpAndSettle();
   }
@@ -221,15 +221,15 @@ void main() {
   );
 
   testWidgets(
-    'Android keeps its original plan and edit-food summary presentation',
+    'Android uses approved planned and edit-food calorie and macro summaries',
     (t) async {
       final f = diary.DiaryFixture();
       await f.initialize();
       addTearDown(f.data.dispose);
       await openPlan(t, f, wide: false, platform: TargetPlatform.android);
-      expect(values, findsNothing);
-      expect(find.text('Planned Nutrition'), findsNothing);
-      expect(find.text('1,260 planned Cal'), findsOneWidget);
+      expect(values, findsOneWidget);
+      expect(find.text('Planned Nutrition'), findsOneWidget);
+      expect(find.text('1,260 planned Cal'), findsNothing);
       final row = await f.source.saveFood(
         name: 'Android food',
         portion: f.items.first.portion,
@@ -245,10 +245,13 @@ void main() {
         ),
       );
       await t.pumpAndSettle();
-      expect(find.byType(MealNutritionValues), findsNothing);
+      expect(find.byType(MealNutritionValues), findsOneWidget);
+      expect(find.text('Nutrition for this portion'), findsOneWidget);
       expect(
-        t.widget<Text>(key('portion-preview')).data,
-        contains('420 Cal · Protein 24 g'),
+        t
+            .widget<MealNutritionValues>(find.byType(MealNutritionValues))
+            .calories,
+        420,
       );
       expect(t.takeException(), isNull);
       await t.pumpWidget(const SizedBox());

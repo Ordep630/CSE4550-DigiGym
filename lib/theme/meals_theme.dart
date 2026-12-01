@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
+import '../config/platform_features.dart';
 import '../widgets/duo_layout.dart';
 import 'digigym_dashboard_theme.dart';
 
@@ -10,9 +11,9 @@ class MealsTheme extends StatelessWidget {
   final Widget child;
   const MealsTheme({super.key, required this.child});
 
-  /// Match exercise-card typography only on the verified iPhone Duo displays.
-  /// Requiring native geometry keeps Android and ordinary iOS windows unchanged.
+  /// Reuse the approved meal presentation on Android and verified Duo displays.
   static bool usesWorkoutCardTypography(BuildContext context) {
+    if (DigiGymFeatures.androidPresentation(context)) return true;
     if (Theme.of(context).platform != TargetPlatform.iOS) return false;
     return switch ((
       DuoLayout.poseOf(context),
@@ -31,7 +32,7 @@ class MealsTheme extends StatelessWidget {
       ? const Color(0xFF83B7A5)
       : const Color(0xFF287A60);
 
-  /// Present only inside native Duo Meals in dark mode; success green remains
+  /// Present only inside current native Meals in dark mode; success green remains
   /// independent through DigiGymActionColors.
   static Color? sageAccentOf(BuildContext context) =>
       Theme.of(context).brightness == Brightness.dark &&
@@ -61,7 +62,7 @@ class MealsTheme extends StatelessWidget {
       sageAccentOf(context) == null ? theme : apply(theme, sage: true);
 
   /// Carry the local accent through a pushed Meals route. Other callers retain
-  /// their original theme, including Android and light-mode routes.
+  /// their original theme, including light-mode routes.
   static Widget inheritAccent(BuildContext context, Widget child) =>
       sageAccentOf(context) == null ? child : MealsTheme(child: child);
 

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../config/platform_features.dart';
 import '../services/workout_session_controller.dart';
 import '../theme/digigym_dashboard_theme.dart';
 import 'digigym_dialog.dart';
@@ -60,7 +61,10 @@ class WorkoutSessionControls extends StatelessWidget {
     final saved = phase == WorkoutSessionPhase.saved;
     final canFinish = running || paused;
     final hasTimerControls = showTimingControls && canFinish && session.timed;
-    final outerActions = hasTimerControls && DuoLayout.isOuterDisplay(context);
+    final outerActions =
+        hasTimerControls &&
+        (DuoLayout.isOuterDisplay(context) ||
+            DigiGymFeatures.compactPresentation(context));
     final label = switch (phase) {
       WorkoutSessionPhase.running => 'Workout in progress',
       WorkoutSessionPhase.paused => 'Workout paused',

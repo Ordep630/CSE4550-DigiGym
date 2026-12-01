@@ -309,29 +309,32 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
-  testWidgets('standard Android Home keeps the prior presentation defaults', (
-    tester,
-  ) async {
-    final f = integration.IntegrationFixture();
-    await integration.mount(tester, f, const Size(426, 952));
-    expect(tester.widget<Text>(find.text('Your Week')).style!.fontSize, 15);
-    expect(
-      tester.widget<Text>(find.text('Your Week')).style!.fontWeight,
-      FontWeight.w600,
-    );
-    expect(
-      tester
-          .widget<MonthlyActivityCalendar>(find.byType(MonthlyActivityCalendar))
-          .dateRowScale,
-      1,
-    );
-    expect(
-      tester
-          .widget<DailyOverviewCard>(find.byType(DailyOverviewCard))
-          .alignLegendToBottom,
-      isFalse,
-    );
-    expect(tester.takeException(), isNull);
-    await tester.pumpWidget(const SizedBox());
-  });
+  testWidgets(
+    'standard Android Home reuses compact styling without landscape geometry',
+    (tester) async {
+      final f = integration.IntegrationFixture();
+      await integration.mount(tester, f, const Size(426, 952));
+      expect(tester.widget<Text>(find.text('Your Week')).style!.fontSize, 14);
+      expect(
+        tester.widget<Text>(find.text('Your Week')).style!.fontWeight,
+        FontWeight.w500,
+      );
+      expect(
+        tester
+            .widget<MonthlyActivityCalendar>(
+              find.byType(MonthlyActivityCalendar),
+            )
+            .dateRowScale,
+        1,
+      );
+      expect(
+        tester
+            .widget<DailyOverviewCard>(find.byType(DailyOverviewCard))
+            .alignLegendToBottom,
+        isFalse,
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 }

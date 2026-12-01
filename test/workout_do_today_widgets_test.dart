@@ -301,7 +301,7 @@ void main() {
         date: integration.today,
       );
       final weekdays = Set.of(schedule.workoutDays!);
-      await t.tap(find.widgetWithText(Tab, 'Discover'));
+      await t.tap(find.widgetWithText(Tab, 'Recommended'));
       await t.pumpAndSettle();
       await revealAndTap(
         t,

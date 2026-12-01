@@ -449,7 +449,8 @@ class _LocalCompletionState extends State<LocalWorkoutCompletionControls> {
   @override
   Widget build(BuildContext context) {
     final c = widget.checklist;
-    if (Theme.of(context).platform != TargetPlatform.iOS) {
+    if (Theme.of(context).platform != TargetPlatform.iOS &&
+        !DigiGymFeatures.androidPresentation(context)) {
       return _LegacyLocalCompletionControls(
         plan: widget.plan,
         checklist: c,

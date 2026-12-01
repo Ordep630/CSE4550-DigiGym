@@ -213,13 +213,8 @@ class DashboardPage extends StatelessWidget {
               ? checklist?.progress
               : checklist?.progressFor(assignment!.plan!),
           assignment: assignment,
-          preferLocalSetProgress:
-              Theme.of(context).platform == TargetPlatform.iOS,
-          allowRecoveryCompletion:
-              !kIsWeb &&
-              Theme.of(context).platform == TargetPlatform.iOS &&
-              DuoLayout.poseOf(context) != null &&
-              DuoLayout.regionsOf(context) != null,
+          preferLocalSetProgress: DigiGymFeatures.currentWorkflows(context),
+          allowRecoveryCompletion: DigiGymFeatures.currentWorkflows(context),
         ),
         onWorkout: onSelectTab == null ? null : () => onSelectTab!(1),
         onCalories: onSelectTab == null ? null : () => onSelectTab!(2),
@@ -371,8 +366,9 @@ class DashboardPage extends StatelessWidget {
     final theme = DigiGymDashboardTheme.content(Theme.of(context));
     final surfaces = DigiGymSurfaces.of(context);
     final nativeDuo =
-        theme.platform == TargetPlatform.iOS &&
-        DuoLayout.poseOf(context) != null;
+        DigiGymFeatures.androidPresentation(context) ||
+        (theme.platform == TargetPlatform.iOS &&
+            DuoLayout.poseOf(context) != null);
     // Reuse the current content inside the approved Duo section arrangement.
     final useDailyOverview =
         !user.isDemo &&

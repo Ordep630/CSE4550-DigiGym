@@ -142,7 +142,7 @@ void main() {
         await mount(t, f, native.rightRegions, mode: mode);
         await integration.destination(t, 4);
         expect(find.text('Profile Details'), findsNothing);
-        expect(find.byType(ProfileGroupedList), findsNWidgets(2));
+        expect(find.byType(ProfileGroupedList), findsNWidgets(3));
         expect(key('profile-details-name'), findsNothing);
         expect(key('profile-details-avatar'), findsNothing);
         expect(key('profile-photo-camera'), findsNothing);
@@ -166,7 +166,7 @@ void main() {
         await visibleTap(t, find.byType(BackButton).first);
         await visibleTap(t, key('profile-user-card'));
         expect(find.byType(ProfileDetailsScreen), findsOneWidget);
-        expect(find.byType(ProfileGroupedList), findsNWidgets(2));
+        expect(find.byType(ProfileGroupedList), findsNWidgets(3));
         expect(key('profile-details-avatar'), findsNothing);
         expect(key('edit-profile-picture'), findsNothing);
         await visibleTap(t, key('profile-stat-bmi'));
@@ -224,7 +224,7 @@ void main() {
         final bar = t.widget<LinearProgressIndicator>(
           key('workout-set-progress-bar'),
         );
-        expect(bar.minHeight, 9);
+        expect(bar.minHeight, 12);
         expect(bar.value, 0);
         await visibleTap(t, key('workout-featured-exercises'));
         await visibleTap(t, key('checklist-set-0-0'));

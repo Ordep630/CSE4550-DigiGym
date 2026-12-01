@@ -1,8 +1,9 @@
 import 'package:digigym_backend_client/digigym_backend_client.dart'
     show CompletedWorkout;
-import 'package:flutter/foundation.dart' show ValueListenable, kIsWeb;
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
+import '../config/platform_features.dart';
 import '../models/workout_record_details.dart';
 import '../models/workout_streak_activity.dart';
 import '../services/workout_scheduling.dart';
@@ -286,11 +287,7 @@ class _WorkoutStreakDialogState extends State<WorkoutStreakDialog> {
     final dialogTheme = DigiGymWorkoutTheme.confirmation(theme);
     final surfaces = DigiGymSurfaces.of(context);
     final accent = surfaces.streakAccent;
-    final native =
-        !kIsWeb &&
-        theme.platform == TargetPlatform.iOS &&
-        DuoLayout.poseOf(context) != null &&
-        DuoLayout.regionsOf(context) != null;
+    final native = DigiGymFeatures.currentWorkflows(context);
     final adaptive =
         widget.refinedAndroid && theme.platform == TargetPlatform.iOS;
     Widget historyHeading() => Row(

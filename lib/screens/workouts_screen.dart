@@ -7,7 +7,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:serverpod_auth_idp_flutter/serverpod_auth_idp_flutter.dart'
     show KeyValueStorage;
-import 'package:flutter/foundation.dart' show kIsWeb, listEquals;
+import 'package:flutter/foundation.dart' show listEquals;
 
 import '../models/user_profile.dart';
 import '../data/recommended_workout_routines.dart';
@@ -290,11 +290,7 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
 
   bool get _showRecommendations =>
       RecommendationPreferencesScope.workoutsVisible(context);
-  bool get _nativeDuoTabs =>
-      !kIsWeb &&
-      Theme.of(context).platform == TargetPlatform.iOS &&
-      DuoLayout.poseOf(context) != null &&
-      DuoLayout.regionsOf(context) != null;
+  bool get _nativeDuoTabs => DigiGymFeatures.currentWorkflows(context);
   List<WorkoutView> get _views => [
     WorkoutView.myPlan,
     if (!_syncAssignment) WorkoutView.exercises,
@@ -423,8 +419,7 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
     Widget? header,
   }) {
     if (header != null &&
-        Theme.of(context).platform == TargetPlatform.iOS &&
-        DuoLayout.usesCompactTitles(context) &&
+        DigiGymFeatures.compactPresentation(context) &&
         day.configured &&
         !day.isWorkout) {
       return RecommendedWorkoutGlassCard(
@@ -578,11 +573,10 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
         _syncAssignment &&
         day != null &&
         _view == WorkoutView.myPlan &&
-        Theme.of(context).platform == TargetPlatform.iOS &&
-        DuoLayout.usesCompactTitles(context);
+        DigiGymFeatures.compactPresentation(context);
     final foldedDetail =
         foldedAssignment ||
-        (duoRecommendation && DuoLayout.usesCompactTitles(context));
+        (recommendation && DigiGymFeatures.compactPresentation(context));
     if (foldedDetail && _foldedExercisesRoute?.isActive == true) return;
     if (duoRecommendation) {
       setState(() => _discovered = recommendationIndex);
@@ -724,11 +718,7 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
         : WorkoutPlan.alternativesForUser(widget.user);
     final base = Theme.of(context);
     final theme = DigiGymWorkoutTheme.apply(base);
-    final nativeDuo =
-        !kIsWeb &&
-        theme.platform == TargetPlatform.iOS &&
-        DuoLayout.poseOf(context) != null &&
-        DuoLayout.regionsOf(context) != null;
+    final nativeDuo = DigiGymFeatures.currentWorkflows(context);
     // Keep the approved initial spacing inside each scroll viewport, as the
     // Food Diary does, instead of leaving a stationary gap beneath the tabs.
     final scrollTopInset = nativeDuo && (modernDuo || _syncAssignment)
@@ -741,7 +731,7 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
     final inlineDatePreview =
         alignLandscape && assignment != null && assignment.date != _today;
     final alignFoldedPortrait =
-        nativeDuo && DigiGymFeatures.compactDuo(context);
+        nativeDuo && DigiGymFeatures.compactPresentation(context);
     final recommendedTitleStyle = theme.textTheme.titleLarge?.copyWith(
       fontFamily: DigiGymDashboardTheme.textFont,
       fontWeight: FontWeight.w600,
@@ -1234,7 +1224,8 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
                         : () => _canTrackDay(assignment.date, plan),
                     history: widget.session?.history,
                     expandedExercises:
-                        _syncAssignment && theme.platform == TargetPlatform.iOS
+                        _syncAssignment &&
+                            DigiGymFeatures.currentWorkflows(context)
                         ? _expansionFor(plan, assignment!.date)
                         : null,
                   ),
@@ -1277,7 +1268,7 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
           else ...[
             heading(
               _syncAssignment
-                  ? (theme.platform == TargetPlatform.iOS
+                  ? (DigiGymFeatures.currentWorkflows(context)
                         ? 'Recommended'
                         : 'Discover')
                   : 'More workouts for you',
@@ -1873,7 +1864,7 @@ class _DuoWorkoutTabsState extends State<_DuoWorkoutTabs>
         for (final label in [
           'Workout',
           if (widget.showRecommendations)
-            Theme.of(context).platform == TargetPlatform.iOS
+            DigiGymFeatures.currentWorkflows(context)
                 ? 'Recommended'
                 : 'Discover',
           'My Plans',

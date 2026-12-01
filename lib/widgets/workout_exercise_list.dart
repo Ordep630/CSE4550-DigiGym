@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:digigym_backend_client/digigym_backend_client.dart'
     show CompletedWorkout;
 
+import '../config/platform_features.dart';
 import '../models/workout_checklist.dart';
 import '../models/workout_record_details.dart';
 import '../models/daily_overview.dart';
@@ -139,7 +140,8 @@ class _WorkoutExerciseListState extends State<WorkoutExerciseList> {
   Widget build(BuildContext context) {
     final checklist = widget.checklist;
     if ((!widget.prescriptionChips ||
-            Theme.of(context).platform != TargetPlatform.iOS) &&
+            !(Theme.of(context).platform == TargetPlatform.iOS ||
+                DigiGymFeatures.androidPresentation(context))) &&
         (checklist == null || widget.plan.isRecovery)) {
       return _ReadOnlyExerciseList(
         plan: widget.plan,
@@ -193,12 +195,14 @@ class _WorkoutExerciseListState extends State<WorkoutExerciseList> {
                 !checklist.saving &&
                 !_reopening &&
                 (widget.canRecord?.call() ?? true) &&
-                !(Theme.of(context).platform == TargetPlatform.iOS &&
+                !((Theme.of(context).platform == TargetPlatform.iOS ||
+                        DigiGymFeatures.androidPresentation(context)) &&
                     checklist.isLocallyCompleted(plan) &&
                     progress!.fraction < 1),
             onTap: () async {
               if (!(widget.canRecord?.call() ?? true)) return;
-              if (Theme.of(context).platform == TargetPlatform.iOS &&
+              if ((Theme.of(context).platform == TargetPlatform.iOS ||
+                      DigiGymFeatures.androidPresentation(context)) &&
                   checklist.isLocallyCompleted(plan) &&
                   checklist.isChecked(plan, exercise, set)) {
                 setState(() => _reopening = true);

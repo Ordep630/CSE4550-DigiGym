@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../models/user_profile.dart';
+import '../services/nutrition_goal_preferences.dart';
+import '../utils/calorie_format.dart';
 import '../theme/digigym_dashboard_theme.dart';
 import '../utils/measurement_units.dart';
 import 'dashboard_glass_card.dart';
@@ -21,6 +23,7 @@ class ProfileFitnessDashboard extends StatelessWidget {
   final bool groupedLists;
   final bool showIdentity;
   final bool showAvatar;
+  final NutritionGoalPreferences? nutritionGoals;
 
   const ProfileFitnessDashboard({
     super.key,
@@ -34,6 +37,7 @@ class ProfileFitnessDashboard extends StatelessWidget {
     this.groupedLists = false,
     this.showIdentity = true,
     this.showAvatar = true,
+    this.nutritionGoals,
   });
 
   String _text(String value) => value.trim().isEmpty ? 'Not set' : value;
@@ -320,6 +324,17 @@ class ProfileFitnessDashboard extends StatelessWidget {
                 const SizedBox(height: 24),
                 fitness,
               ],
+              if (groupedLists) ...[
+                const SizedBox(height: 24),
+                section(
+                  'Nutrition Goals',
+                  ProfileNutritionGoalsCard(
+                    accountId: user.accountId,
+                    controller: nutritionGoals,
+                    suggestedCalories: user.estimatedCalories,
+                  ),
+                ),
+              ],
             ],
           );
         },
@@ -399,11 +414,19 @@ class ProfileDashboardTile extends StatelessWidget {
   }
 }
 
-/// Two readable groups use the same existing profile values and icon palette.
+/// Readable groups share profile row spacing, glass, and information controls.
 class ProfileGroupedList extends StatelessWidget {
   final List<ProfileDashboardTile> tiles;
   final double bmi;
-  const ProfileGroupedList({super.key, required this.tiles, required this.bmi});
+  final Map<String, VoidCallback> informationActions;
+  final Map<String, String> valueHints;
+  const ProfileGroupedList({
+    super.key,
+    required this.tiles,
+    required this.bmi,
+    this.informationActions = const {},
+    this.valueHints = const {},
+  });
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -426,9 +449,11 @@ class ProfileGroupedList extends StatelessWidget {
                 type: MaterialType.transparency,
                 child: InkWell(
                   key: ValueKey('profile-stat-${tiles[i].id}'),
-                  onTap: tiles[i].id == 'bmi'
-                      ? () => showDashboardBmiDialog(context, bmi: bmi)
-                      : null,
+                  onTap:
+                      informationActions[tiles[i].id] ??
+                      (tiles[i].id == 'bmi'
+                          ? () => showDashboardBmiDialog(context, bmi: bmi)
+                          : null),
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(minHeight: 48),
                     child: Padding(
@@ -458,15 +483,31 @@ class ProfileGroupedList extends StatelessWidget {
                           const SizedBox(width: 8),
                           Expanded(
                             flex: 55,
-                            child: Text(
-                              tiles[i].value,
-                              textAlign: TextAlign.right,
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                fontWeight: FontWeight.w600,
-                              ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  tiles[i].value,
+                                  textAlign: TextAlign.right,
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                if (valueHints[tiles[i].id]
+                                    case final String hint)
+                                  Text(
+                                    hint,
+                                    textAlign: TextAlign.right,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: theme.colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                              ],
                             ),
                           ),
-                          if (tiles[i].id == 'bmi') ...[
+                          if (tiles[i].id == 'bmi' ||
+                              informationActions.containsKey(tiles[i].id)) ...[
                             const SizedBox(width: 6),
                             Icon(
                               Icons.info_outline,
@@ -483,6 +524,92 @@ class ProfileGroupedList extends StatelessWidget {
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// A read-only view of the same account's saved overrides and calorie suggestion.
+/// It never reads food intake or invents suggested macro targets.
+class ProfileNutritionGoalsCard extends StatelessWidget {
+  const ProfileNutritionGoalsCard({
+    super.key,
+    required this.accountId,
+    required this.controller,
+    required this.suggestedCalories,
+  });
+
+  final String? accountId;
+  final NutritionGoalPreferences? controller;
+  final int suggestedCalories;
+
+  @override
+  Widget build(BuildContext context) {
+    final owned = accountId != null && controller?.accountId == accountId
+        ? controller
+        : null;
+    return owned == null
+        ? _content(context, null)
+        : ListenableBuilder(
+            listenable: owned,
+            builder: (context, _) => _content(context, owned),
+          );
+  }
+
+  Widget _content(BuildContext context, NutritionGoalPreferences? goals) {
+    final ready = goals?.ready == true;
+    final values = goals?.values;
+    final unavailable = goals == null || goals.error != null
+        ? 'Unavailable'
+        : 'Loading…';
+    String grams(double? value) => value == null
+        ? 'Not set'
+        : '${value == value.truncateToDouble() ? value.toStringAsFixed(0) : value} g';
+    final rows = [
+      ProfileDashboardTile(
+        id: 'nutrition-calories',
+        label: 'Calories',
+        icon: Icons.local_fire_department_outlined,
+        value: ready
+            ? CalorieFormat.format(
+                values!.effectiveCalories(suggestedCalories),
+                grouped: true,
+              )
+            : unavailable,
+      ),
+      ProfileDashboardTile(
+        id: 'nutrition-protein',
+        label: 'Protein',
+        icon: Icons.fitness_center_outlined,
+        value: ready ? grams(values!.proteinGrams) : unavailable,
+      ),
+      ProfileDashboardTile(
+        id: 'nutrition-carbohydrates',
+        label: 'Carbohydrates',
+        icon: Icons.grain_outlined,
+        value: ready ? grams(values!.carbohydrateGrams) : unavailable,
+      ),
+      ProfileDashboardTile(
+        id: 'nutrition-fat',
+        label: 'Fat',
+        icon: Icons.water_drop_outlined,
+        value: ready ? grams(values!.fatGrams) : unavailable,
+      ),
+    ];
+    return KeyedSubtree(
+      key: const ValueKey('profile-nutrition-goals'),
+      child: ProfileGroupedList(
+        tiles: rows,
+        bmi: double.nan,
+        valueHints: {
+          if (ready && values!.calories == null)
+            'nutrition-calories': 'Suggested',
+        },
+        informationActions: {
+          for (final topic in ProfileNutritionTopic.values)
+            'nutrition-${topic.name}': () =>
+                showProfileNutritionInformationDialog(context, topic),
+        },
       ),
     );
   }

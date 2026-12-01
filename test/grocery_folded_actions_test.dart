@@ -5,6 +5,7 @@ import 'package:digigym/models/meal.dart';
 import 'package:digigym/screens/grocery_library_view.dart';
 import 'package:digigym/services/grocery_list_controller.dart';
 import 'package:digigym/theme/digigym_dashboard_theme.dart';
+import 'package:digigym/theme/groceries_theme.dart';
 import 'package:digigym/widgets/duo_layout.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -17,6 +18,12 @@ import 'grocery_stationary_summary_test.dart' show paintedRegion;
 import 'workout_theme_visual_test.dart' show loadWorkoutVisualFonts;
 
 Finder k(String value) => find.byKey(ValueKey(value));
+
+Future<void> tap(WidgetTester t, Finder target) async {
+  if (target.hitTestable().evaluate().isEmpty) await t.ensureVisible(target);
+  await t.tap(target);
+  await t.pumpAndSettle();
+}
 
 Future<void> libraryTop(WidgetTester t) async {
   final scroll = find.descendant(
@@ -44,7 +51,13 @@ void main() {
         final saved = c.saveCurrentList('Keep weekly');
         await c.flush();
         final before = store.values[c.storageKey];
-        await prior.host(t, c, pose: DuoPose.closedPortrait, dark: dark);
+        await prior.host(
+          t,
+          c,
+          pose: DuoPose.closedPortrait,
+          dark: dark,
+          nativeGeometry: true,
+        );
         expect(k('grocery-add'), findsNothing);
         expect(find.text('Add Item'), findsNothing);
         expect(k('grocery-summary'), findsOneWidget);
@@ -98,9 +111,13 @@ void main() {
         expect(button.tooltip, 'Add Grocery');
         expect(
           button.style!.backgroundColor!.resolve({}),
-          DigiGymSurfaces.light.accent,
+          GroceriesTheme.sageAccentOf(t.element(add)) ??
+              DigiGymSurfaces.light.accent,
         );
-        expect(button.style!.foregroundColor!.resolve({}), Colors.white);
+        expect(
+          button.style!.foregroundColor!.resolve({}),
+          dark ? Theme.of(t.element(add)).colorScheme.onPrimary : Colors.white,
+        );
         final face = find.descendant(of: add, matching: find.byType(Material));
         expect(t.getSize(face), const Size(36, 36));
         expect(t.getRect(face).center, bounds.center);
@@ -187,45 +204,49 @@ void main() {
         await t.pumpAndSettle();
         expect(find.text('Add Custom Item'), findsOneWidget);
         expect(find.text('Save grocery'), findsOneWidget);
-        await prior.tap(t, find.text('Cancel'));
+        await tap(t, find.text('Cancel'));
         expect(store.values[c.storageKey], before);
-        await prior.tap(t, add);
+        final libraryCount = c.personalLibrary.length;
+        await t.tap(add);
+        await t.pumpAndSettle();
         await t.enterText(k('grocery-custom-name'), 'A library grocery');
         await t.enterText(k('grocery-custom-quantity'), '3');
-        await prior.tap(t, k('grocery-save-item'));
+        await tap(t, k('grocery-save-item'));
         await c.flush();
         await t.pumpAndSettle();
         expect(find.text('Add Custom Item'), findsNothing);
         expect(c.items, hasLength(1));
-        expect(c.personalLibrary, hasLength(102));
+        expect(c.personalLibrary, hasLength(libraryCount + 1));
         final custom = c.personalLibrary.singleWhere(
           (i) => i.name == 'A library grocery',
         );
+        expect(t.widget<TabBar>(k('groceries-tabs')).controller!.index, 1);
+        expect(find.byType(GroceryLibraryView), findsOneWidget);
         await libraryTop(t);
-        await prior.tap(t, k('personal-category-menu'));
-        await prior.tap(t, k('personal-category-pantry'));
-        await prior.tap(t, k('personal-shopping-${custom.id}'));
+        await tap(t, k('personal-category-menu'));
+        await tap(t, k('personal-category-pantry'));
+        await tap(t, k('personal-shopping-${custom.id}'));
         expect(
           c.personalMember(custom)!.amount!.toJson(),
           custom.preferredAmount.toJson(),
         );
         expect(c.items, hasLength(2));
         await libraryTop(t);
-        await prior.tap(t, k('personal-category-menu'));
-        await prior.tap(t, k('personal-category-produce'));
+        await tap(t, k('personal-category-menu'));
+        await tap(t, k('personal-category-produce'));
         final apple = c.personalLibrary.singleWhere(
           (i) => i.catalogId == 'apples',
         );
-        await prior.tap(t, k('personal-shopping-${apple.id}'));
-        await prior.tap(t, k('personal-shopping-${apple.id}'));
+        await tap(t, k('personal-shopping-${apple.id}'));
+        await tap(t, k('personal-shopping-${apple.id}'));
         expect(find.text('Remove from Shopping List?'), findsOneWidget);
-        await prior.tap(t, find.text('Cancel'));
+        await tap(t, find.text('Cancel'));
         expect(c.items, hasLength(3));
         expect(c.savedLists.single.toJson(), saved.toJson());
         await c.flush();
         expect(
           jsonDecode(store.values[c.storageKey]!)['catalogLibraryVersion'],
-          2,
+          3,
         );
         expect(t.takeException(), isNull);
       },
@@ -241,7 +262,7 @@ void main() {
       (t) async {
         final c = GroceryListController(accountKey: 'landscape');
         addTearDown(c.dispose);
-        await prior.host(t, c, pose: pose);
+        await prior.host(t, c, pose: pose, nativeGeometry: true);
         expect(k('grocery-add'), findsNothing);
         await section(t, false, 'library');
         final add = k('personal-add-grocery');
@@ -263,39 +284,17 @@ void main() {
         (t) async {
           final c = GroceryListController(accountKey: 'unfolded');
           addTearDown(c.dispose);
-          await prior.host(t, c, pose: pose, dark: dark);
+          await prior.host(t, c, pose: pose, dark: dark, nativeGeometry: true);
           final wide = pose == DuoPose.expandedLandscape;
           final add = k('grocery-add');
-          if (wide) {
-            expect(add, findsNothing);
-          } else {
-            final bounds = t.getRect(add);
-            final summary = t.getRect(k('grocery-summary'));
-            expect(bounds.width, closeTo(summary.width - 36, .01));
-            expect(bounds.height, 48);
-            final button = t.widget<FilledButton>(add);
-            final surfaces = DigiGymSurfaces.of(t.element(add));
-            expect(button.style!.backgroundColor!.resolve({}), surfaces.accent);
-            expect(
-              button.style!.foregroundColor!.resolve({}),
-              surfaces.onAccent,
-            );
-            await prior.tap(t, add);
-            expect(find.text('Add Custom Item'), findsOneWidget);
-            expect(find.text('Add item'), findsOneWidget);
-            await prior.tap(t, find.text('Cancel'));
-          }
+          expect(add, findsNothing);
           await section(t, wide, 'library');
           expect(
             k('duo-shopping-workspace'),
             wide ? findsOneWidget : findsNothing,
           );
           expect(k('personal-add-grocery'), findsOneWidget);
-          if (!wide) {
-            expect(t.widget(k('personal-add-grocery')), isA<TextButton>());
-          } else {
-            expect(t.widget(k('personal-add-grocery')), isA<IconButton>());
-          }
+          expect(t.widget(k('personal-add-grocery')), isA<IconButton>());
           expect(find.text('My List'), findsNothing);
           expect(c.items, isEmpty);
           expect(t.takeException(), isNull);

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../config/platform_features.dart';
 import '../models/user_profile.dart';
 import '../models/workout_plan.dart';
 import '../services/nutrition_controller.dart';
@@ -102,9 +103,7 @@ class HomeLiveMetric extends StatelessWidget {
       final landscape =
           Theme.of(context).platform == TargetPlatform.iOS &&
           DuoLayout.poseOf(context) == DuoPose.expandedLandscape;
-      final folded =
-          Theme.of(context).platform == TargetPlatform.iOS &&
-          DuoLayout.isOuterDisplay(context);
+      final folded = DigiGymFeatures.compactPresentation(context);
       final card = StatCard(
         title: title,
         value: value,

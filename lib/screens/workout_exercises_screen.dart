@@ -105,8 +105,7 @@ class _WorkoutExercisesScreenState extends State<WorkoutExercisesScreen> {
     final foldedDetails =
         !kIsWeb &&
         !widget.walkthrough &&
-        theme.platform == TargetPlatform.iOS &&
-        DigiGymFeatures.compactDuo(context);
+        DigiGymFeatures.compactPresentation(context);
     return DuoSafeRoute(
       child: Theme(
         data: theme,

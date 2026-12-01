@@ -1,5 +1,7 @@
 import '../config/platform_features.dart';
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../theme/digigym_dashboard_theme.dart';
@@ -253,29 +255,31 @@ class GettingStartedScreen extends StatelessWidget {
       if (nativeDuo) ('Fitness & Nutrition Basics', duoBasicsTopics),
     ];
     return [
-      DashboardGlassCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
+      Column(
+        key: const ValueKey('help-welcome'),
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (nativeDuo)
+            const _WelcomeHeading()
+          else
             Text(
               'Welcome to DigiGym',
               style: Theme.of(context).textTheme.titleLarge,
             ),
-            const SizedBox(height: 8),
-            if (!nativeDuo) ...[
-              Text(
-                'Recommend. Log. Visualize.',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const SizedBox(height: 8),
-            ],
+          const SizedBox(height: 8),
+          if (!nativeDuo) ...[
             Text(
-              nativeDuo
-                  ? 'Everything you need to know about workouts, meals, groceries, and tracking your progress.'
-                  : 'Discover recommended workouts and meals, record your activity, and follow your fitness goals. Start with the sections below.',
+              'Recommend. Log. Visualize.',
+              style: Theme.of(context).textTheme.titleMedium,
             ),
+            const SizedBox(height: 8),
           ],
-        ),
+          Text(
+            nativeDuo
+                ? 'Everything you need to know about workouts, meals, groceries, and tracking your progress.'
+                : 'Discover recommended workouts and meals, record your activity, and follow your fitness goals. Start with the sections below.',
+          ),
+        ],
       ),
       for (final (heading, topics) in groups) ...[
         const SizedBox(height: 16),
@@ -301,5 +305,46 @@ class GettingStartedScreen extends StatelessWidget {
         ],
       ],
     ];
+  }
+}
+
+class _WelcomeHeading extends StatelessWidget {
+  const _WelcomeHeading();
+
+  @override
+  Widget build(BuildContext context) {
+    final style = Theme.of(context).textTheme.titleLarge
+        ?.copyWith(fontWeight: FontWeight.w600);
+    final height = MediaQuery.textScalerOf(context)
+        .scale(style?.fontSize ?? 22);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = math.min(constraints.maxWidth, height * 862 / 189);
+        return Semantics(
+          header: true,
+          label: 'Welcome to DigiGym',
+          excludeSemantics: true,
+          child: Text.rich(
+            TextSpan(
+              children: [
+                const TextSpan(text: 'Welcome to '),
+                WidgetSpan(
+                  alignment: PlaceholderAlignment.middle,
+                  child: Image.asset(
+                    'assets/branding/digigym_wordmark_${Theme.of(context).brightness.name}.png',
+                    key: const ValueKey('help-digigym-wordmark'),
+                    width: width,
+                    height: width * 189 / 862,
+                    filterQuality: FilterQuality.low,
+                  ),
+                ),
+              ],
+            ),
+            key: const ValueKey('help-welcome-heading'),
+            style: style,
+          ),
+        );
+      },
+    );
   }
 }

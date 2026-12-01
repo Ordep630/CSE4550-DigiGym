@@ -13,7 +13,7 @@ abstract final class DigiGymDarkColors {
   // Existing Profile Log Out red, shared with destructive dialog actions.
   static const destructive = Color(0xFFFF5F68);
   static const primaryText = Color(0xFFF4F7F5);
-  // Approved iPhone dark text; surface ink remains independent of typography.
+  // Approved native dark text; surface ink remains independent of typography.
   static const softPrimaryText = Color(0xFFE8EEEC);
   static const secondaryText = Color(0xFFABB5AF);
 }
@@ -52,7 +52,8 @@ abstract final class DigiGymDashboardTheme {
   static Color primaryTextOf(BuildContext context, {Color? fallback}) {
     final theme = Theme.of(context);
     return theme.brightness == Brightness.dark &&
-            theme.platform == TargetPlatform.iOS
+            (theme.platform == TargetPlatform.iOS ||
+                theme.platform == TargetPlatform.android)
         ? DigiGymDarkColors.softPrimaryText
         : fallback ?? theme.colorScheme.onSurface;
   }
@@ -69,7 +70,8 @@ abstract final class DigiGymDashboardTheme {
     final themed = controls(base)
         .copyWith(textTheme: base.textTheme.apply(fontFamily: textFont));
     if (themed.brightness != Brightness.dark ||
-        themed.platform != TargetPlatform.iOS) {
+        (themed.platform != TargetPlatform.iOS &&
+            themed.platform != TargetPlatform.android)) {
       return themed;
     }
     // Resolve the default title after applying the content font, preserving
@@ -162,7 +164,9 @@ abstract final class DigiGymDashboardTheme {
           onSurfaceVariant: DigiGymDarkColors.secondaryText,
           outlineVariant: DigiGymDarkColors.primaryText.withValues(alpha: 0.08),
         );
-    final primaryInk = base.platform == TargetPlatform.iOS
+    final primaryInk =
+        (base.platform == TargetPlatform.iOS ||
+            base.platform == TargetPlatform.android)
         ? DigiGymDarkColors.softPrimaryText
         : colors.onSurface;
     final text = base.textTheme.apply(

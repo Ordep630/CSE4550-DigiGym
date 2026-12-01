@@ -75,6 +75,7 @@ void main() {
           pose: DuoPose.closedPortrait,
           dark: dark,
           scale: 1.25,
+          nativeGeometry: true,
         );
         await prior.tap(t, k('grocery-list-options'));
         await prior.tap(t, k('grocery-saved-lists'));

@@ -1,3 +1,4 @@
+import '../config/platform_features.dart';
 import '../theme/groceries_theme.dart';
 import '../theme/digigym_dashboard_theme.dart';
 
@@ -45,9 +46,7 @@ class SavedGroceryListDetailScreen extends StatelessWidget {
                     ),
                     body: SafeArea(
                       top: false,
-                      bottom:
-                          !(Theme.of(context).platform == TargetPlatform.iOS &&
-                              DuoLayout.isOuterDisplay(context)),
+                      bottom: !DigiGymFeatures.compactPresentation(context),
                       child: _content(context),
                     ),
                   );

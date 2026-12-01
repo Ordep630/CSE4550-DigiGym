@@ -3,8 +3,10 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 
+import '../config/platform_features.dart';
 import '../models/user_profile.dart';
 import '../services/local_profile_personalization.dart';
+import '../services/nutrition_goal_preferences.dart';
 import 'profile_picture_screen.dart';
 import '../theme/digigym_dashboard_theme.dart';
 import '../utils/measurement_units.dart';
@@ -12,7 +14,6 @@ import '../widgets/dashboard_glass_card.dart';
 import '../widgets/profile_components.dart';
 import '../widgets/profile_information.dart';
 import '../widgets/profile_fitness_dashboard.dart';
-import '../widgets/duo_layout.dart';
 
 /// Reads the same profile supplied by HomeScreen, without copying or persisting it.
 class ProfileDetailsScreen extends StatelessWidget {
@@ -21,6 +22,7 @@ class ProfileDetailsScreen extends StatelessWidget {
   final String? avatarInitials;
   final ImageProvider? avatarImage;
   final LocalProfilePersonalization? personalization;
+  final NutritionGoalPreferences? nutritionGoals;
 
   const ProfileDetailsScreen({
     super.key,
@@ -29,6 +31,7 @@ class ProfileDetailsScreen extends StatelessWidget {
     this.avatarInitials,
     this.avatarImage,
     this.personalization,
+    this.nutritionGoals,
   });
 
   @override
@@ -40,9 +43,7 @@ class ProfileDetailsScreen extends StatelessWidget {
             Theme.of(context).platform == TargetPlatform.iOS);
     if (dashboard) {
       final media = MediaQuery.of(context);
-      final foldedDuo =
-          Theme.of(context).platform == TargetPlatform.iOS &&
-          DuoLayout.isOuterDisplay(context);
+      final foldedDuo = DigiGymFeatures.compactDuo(context);
       // Folded Duo reserves its safe inset inside the scroll content so the
       // viewport reaches the display edge. Other destinations keep their
       // existing outer SafeArea and only add uncovered gesture clearance.
@@ -74,12 +75,18 @@ class ProfileDetailsScreen extends StatelessWidget {
         showEmail: local?.showEmail ?? true,
         emailPreferenceReady: local?.ready ?? true,
         preferHorizontalHeader: embedded,
-        groupedLists: Theme.of(context).platform == TargetPlatform.iOS,
+        groupedLists:
+            (Theme.of(context).platform == TargetPlatform.iOS ||
+            DigiGymFeatures.androidPresentation(context)),
         showIdentity:
-            !embedded || Theme.of(context).platform != TargetPlatform.iOS,
-        showAvatar: !foldedDuo,
-        onEditPhoto:
-            local == null || Theme.of(context).platform == TargetPlatform.iOS
+            !embedded ||
+            !(Theme.of(context).platform == TargetPlatform.iOS ||
+                DigiGymFeatures.androidPresentation(context)),
+        showAvatar: !foldedDuo && !DigiGymFeatures.androidPresentation(context),
+        nutritionGoals: nutritionGoals?.accountId == user.accountId
+            ? nutritionGoals
+            : null,
+        onEditPhoto: local == null || DigiGymFeatures.currentWorkflows(context)
             ? null
             : () => Navigator.of(context).push<void>(
                 MaterialPageRoute(

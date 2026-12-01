@@ -56,11 +56,13 @@ class _GroceryScreenState extends State<GroceryScreen> {
   bool? _savedWasInline;
   _GrocerySection _section = _GrocerySection.list;
   bool get _duo =>
-      Theme.of(context).platform == TargetPlatform.iOS &&
-      DuoLayout.poseOf(context) != null &&
+      (DigiGymFeatures.androidPresentation(context) ||
+          (Theme.of(context).platform == TargetPlatform.iOS &&
+              DuoLayout.poseOf(context) != null)) &&
       (widget.user ?? DigiGymSession.currentUser)?.isDemo != true;
   bool get _inlineCatalog => _duo && DuoLayout.hasExpandedLandscape(context);
-  bool get _savedListsTab => _duo && DigiGymFeatures.compactDuo(context);
+  bool get _savedListsTab =>
+      _duo && DigiGymFeatures.compactPresentation(context);
 
   @override
   void initState() {
@@ -717,7 +719,7 @@ class _CurrentShoppingWorkspaceState extends State<_CurrentShoppingWorkspace>
   GroceryCategory? _personalCategory;
   _PurchaseFilter _filter = _PurchaseFilter.all;
   List<_GrocerySection> get _compactSections =>
-      widget.duo && DigiGymFeatures.compactDuo(context)
+      widget.duo && DigiGymFeatures.compactPresentation(context)
       ? _GrocerySection.values
       : const [_GrocerySection.list, _GrocerySection.library];
   bool _syncingTabs = false;
@@ -989,14 +991,14 @@ class _CurrentShoppingWorkspaceState extends State<_CurrentShoppingWorkspace>
       duoAdd: widget.duo,
       showAdd: widget.duo
           ? !browsing &&
-                !DigiGymFeatures.compactDuo(context) &&
+                !DigiGymFeatures.compactPresentation(context) &&
                 !DuoLayout.hasExpandedLandscape(context)
           : !DuoLayout.isOuterDisplay(context),
       compactAdd: DuoLayout.hasExpandedLandscape(context),
     );
     final trulyEmpty =
         widget.duo &&
-        GroceriesTheme.isNativeDuo(context) &&
+        GroceriesTheme.usesCurrentPresentation(context) &&
         widget.controller.ready &&
         widget.items.isEmpty;
     List<Widget> itemCards() => <Widget>[
@@ -1120,7 +1122,8 @@ class _CurrentShoppingWorkspaceState extends State<_CurrentShoppingWorkspace>
           allowLargeText: widget.duo,
         );
         if (columns == null) {
-          final Widget list = widget.duo && DigiGymFeatures.compactDuo(context)
+          final Widget list =
+              widget.duo && DigiGymFeatures.compactPresentation(context)
               ? _FoldedShoppingScroll(
                   child: NestedScrollView(
                     key: const PageStorageKey('android-shopping-list'),
@@ -1558,7 +1561,7 @@ class _CurrentShoppingWorkspaceState extends State<_CurrentShoppingWorkspace>
                       ),
                     )
                   else
-                    GroceriesTheme.isNativeDuo(context)
+                    GroceriesTheme.usesCurrentPresentation(context)
                         ? const GroceryEmptyState.saved(
                             key: ValueKey('saved-lists-empty'),
                           )

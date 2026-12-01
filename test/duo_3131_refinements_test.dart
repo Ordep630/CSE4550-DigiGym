@@ -51,6 +51,7 @@ Future<ValueNotifier<DuoPose>> host(
   bool dark = false,
   double scale = 1,
   double keyboard = 0,
+  bool nativeGeometry = false,
   UserProfile? user,
   NutritionController? nutrition,
   Widget? child,
@@ -89,6 +90,21 @@ Future<ValueNotifier<DuoPose>> host(
             ),
             child: DuoLayout(
               pose: pose,
+              navigationRegions: nativeGeometry
+                  ? DuoNavigationRegions(
+                      size: MediaQuery.sizeOf(context),
+                      safeArea: const EdgeInsets.only(right: 84, bottom: 20),
+                      edge: pose == DuoPose.closedLandscapeUpperLeft
+                          ? DuoNavigationEdge.left
+                          : DuoNavigationEdge.right,
+                      display:
+                          pose == DuoPose.expandedLandscape ||
+                              pose == DuoPose.expandedPortrait
+                          ? DuoDisplay.inner
+                          : DuoDisplay.outer,
+                      occlusions: const [],
+                    )
+                  : null,
               sideNavigation: pose == DuoPose.expandedLandscape,
               expandedLandscape: pose == DuoPose.expandedLandscape,
               child: child!,

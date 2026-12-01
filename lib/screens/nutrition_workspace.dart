@@ -78,17 +78,14 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
   Route<void>? _foodHistory;
   FoodEntryEditor? _diaryEditor;
   Map<int, Future<void>>? _emptyPlanChecks;
-  bool get _foldedDuo => DigiGymFeatures.compactDuo(context);
+  bool get _foldedDuo => DigiGymFeatures.compactPresentation(context);
   NutritionController get data => widget.controller;
   List<Meal>? _backendMeals;
   Object? _backendMealsKey;
   bool? _recommendationSyncQueued;
   bool _backendRecommendationsLoading = false;
   bool _backendRecommendationsFailed = false;
-  bool get _manualMealSelection =>
-      !kIsWeb &&
-      Theme.of(context).platform == TargetPlatform.iOS &&
-      DuoLayout.regionsOf(context) != null;
+  bool get _manualMealSelection => DigiGymFeatures.currentWorkflows(context);
   bool get _recommendationsPending =>
       _manualMealSelection &&
       (!_backendRecommendationsEnabled ||
@@ -662,7 +659,7 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
         builder: (routeContext) {
           final media = MediaQuery.of(routeContext);
           final foldedDuo =
-              DigiGymFeatures.compactDuo(routeContext) &&
+              DigiGymFeatures.compactPresentation(routeContext) &&
               media.orientation == Orientation.portrait;
           // Match folded Profile details: keep the viewport at the display
           // edge and reserve actual safe/gesture clearance in scroll content.
@@ -1145,7 +1142,7 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
     final planBorder = dark ? const Color(0xFF53686C) : const Color(0xFFA3B2BA);
     final planInk = dark ? const Color(0xFFD0DEE0) : const Color(0xFF395662);
     final quickLog = DigiGymFeatures.currentWorkflows(context);
-    final folded = DigiGymFeatures.compactDuo(context);
+    final folded = DigiGymFeatures.compactPresentation(context);
     final date = data.date;
     final summary = <Widget>[
       Row(
@@ -1167,8 +1164,7 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
               onPressed: data.busy
                   ? null
                   : () async {
-                      if (Theme.of(context).platform == TargetPlatform.iOS &&
-                          DuoLayout.poseOf(context) != null) {
+                      if (DigiGymFeatures.currentWorkflows(context)) {
                         _openFoodHistory();
                         return;
                       }
@@ -1210,8 +1206,7 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
         consumed: data.totals?.calories,
       ),
       const SizedBox(height: 14),
-      if (theme.platform == TargetPlatform.iOS &&
-          DuoLayout.poseOf(context) != null)
+      if (DigiGymFeatures.currentWorkflows(context))
         DiaryMacroGoalCards(totals: data.totals, goals: widget.nutritionGoals)
       else
         DailyMacroSummary(totals: data.totals, colorLabels: true),
@@ -1360,13 +1355,7 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
   Widget _scheduledCard(MealPlanItem item, {bool contentOnly = false}) {
     final logged = data.loggedMeal(item);
     final totals = portionTotals(item.portion);
-    final pose = DuoLayout.poseOf(context);
-    final display = DuoLayout.regionsOf(context)?.display;
-    final compactLog =
-        Theme.of(context).platform == TargetPlatform.iOS &&
-        ((pose == DuoPose.closedPortrait && display == DuoDisplay.outer) ||
-            (pose == DuoPose.expandedPortrait && display == DuoDisplay.inner) ||
-            (pose == DuoPose.expandedLandscape && display == DuoDisplay.inner));
+    final compactLog = MealsTheme.usesWorkoutCardTypography(context);
     final refinedDiary = compactLog && !kIsWeb;
     void logMeal() {
       if (!hasKnownMealCalories(item.portion)) {
@@ -1997,7 +1986,7 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
                 for (final label in [
                   'Food Diary',
                   if (_sections.contains(1))
-                    Theme.of(context).platform == TargetPlatform.iOS
+                    DigiGymFeatures.currentWorkflows(context)
                         ? 'Recommended'
                         : 'Discover',
                   'My Plans',

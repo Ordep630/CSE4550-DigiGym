@@ -1,3 +1,4 @@
+import '../config/platform_features.dart';
 import '../services/recommendation_preferences.dart';
 
 import 'dart:async';
@@ -81,7 +82,8 @@ class _ProfilePageState extends State<ProfilePage> {
   var _selected = _ProfileDestination.edit;
   bool _destinationInitialized = false;
   _ProfileDestination get _defaultDestination =>
-      Theme.of(context).platform == TargetPlatform.iOS
+      (Theme.of(context).platform == TargetPlatform.iOS ||
+          DigiGymFeatures.androidPresentation(context))
       ? _ProfileDestination.details
       : _ProfileDestination.edit;
   var _passwordSubmitting = false;
@@ -106,10 +108,7 @@ class _ProfilePageState extends State<ProfilePage> {
   bool _duoCompactPresentation = false;
   bool? _reportedCompactPresentation;
 
-  bool get _isDuo =>
-      !kIsWeb &&
-      Theme.of(context).platform == TargetPlatform.iOS &&
-      DuoLayout.regionsOf(context) != null;
+  bool get _isDuo => DigiGymFeatures.currentWorkflows(context);
 
   // Posture changes update presentation, not the route stack or destination.
   // One local back entry gives the compact page normal Back behavior. It is
@@ -192,6 +191,7 @@ class _ProfilePageState extends State<ProfilePage> {
     _releaseNutritionGoals();
     _nutritionGoals = injected ?? NutritionGoalPreferences(accountId: id!);
     _ownsNutritionGoals = injected == null;
+    unawaited(_nutritionGoals!.initialize());
   }
 
   void _bindPersonalization() {
@@ -380,6 +380,7 @@ class _ProfilePageState extends State<ProfilePage> {
         user: widget.user,
         avatarInitials: widget.avatarInitials,
         personalization: _personalization,
+        nutritionGoals: _nutritionGoals,
         embedded: embedded,
       ),
       _ProfileDestination.edit => EditProfileScreen(
@@ -481,8 +482,9 @@ class _ProfilePageState extends State<ProfilePage> {
     // The tab shell already supplies Workout's shared page backdrop. This
     // broad card shadow was tinting the surrounding Duo page green.
     enabled:
-        DuoLayout.poseOf(context) == null ||
-        DigiGymScreenTheme.isLight(context),
+        !DigiGymFeatures.androidPresentation(context) &&
+        (DuoLayout.poseOf(context) == null ||
+            DigiGymScreenTheme.isLight(context)),
     child: DashboardGlassCard(
       key: const ValueKey('profile-user-card'),
       padding: EdgeInsets.zero,
@@ -676,7 +678,7 @@ class _ProfilePageState extends State<ProfilePage> {
     );
     final settings = [...account, ...app];
     final showSections =
-        embedded || (_isDuo && DuoLayout.usesCompactTitles(context));
+        embedded || (_isDuo && DigiGymFeatures.compactPresentation(context));
     return DashboardGlassCard(
       key: const ValueKey('profile-settings-menu'),
       padding: EdgeInsets.zero,
@@ -805,7 +807,7 @@ class _ProfilePageState extends State<ProfilePage> {
     );
     if (!wide) {
       return ProfileDestinationViewport(
-        inheritBackground: DuoLayout.usesCompactTitles(context),
+        inheritBackground: DigiGymFeatures.compactPresentation(context),
         // A retained offstage Edit form must not attach to the visible page's
         // primary controller. Keyboard scrolling targets just this destination.
         child: PrimaryScrollController(

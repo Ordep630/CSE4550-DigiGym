@@ -191,7 +191,7 @@ void main() {
         platform: TargetPlatform.android,
       );
       await integration.destination(t, 2);
-      await t.tap(find.widgetWithText(Tab, 'Discover'));
+      await t.tap(find.widgetWithText(Tab, 'Recommended'));
       await t.pumpAndSettle();
       expect(android.nutrition.requests, 1);
       final listing = vertical(find.byType(NutritionWorkspace));

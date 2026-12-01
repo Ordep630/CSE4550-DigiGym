@@ -110,9 +110,7 @@ void main() {
         await t.pumpAndSettle();
         final before = jsonEncode(store.plans.map((p) => p.toJson()).toList());
         final weekdays = Set.of(screen.schedule!.workoutDays!);
-        await t.tap(
-          find.widgetWithText(Tab, android ? 'Discover' : 'Recommended'),
-        );
+        await t.tap(find.widgetWithText(Tab, 'Recommended'));
         await t.pumpAndSettle();
         for (var i = 0; i < 11; i++) {
           expect(key('workout-library-plan-$i'), findsOneWidget);
@@ -192,9 +190,7 @@ void main() {
           ),
           const [],
         );
-        await t.tap(
-          find.widgetWithText(Tab, android ? 'Discover' : 'Recommended'),
-        );
+        await t.tap(find.widgetWithText(Tab, 'Recommended'));
         await t.pumpAndSettle();
         final list = verticalIn(workspace);
         final ids = [
@@ -301,10 +297,7 @@ void main() {
         final weekdays = Set.of(screen.schedule!.workoutDays!);
         await prefs.setShowWorkouts(false);
         await t.pumpAndSettle();
-        expect(
-          find.widgetWithText(Tab, android ? 'Discover' : 'Recommended'),
-          findsNothing,
-        );
+        expect(find.widgetWithText(Tab, 'Recommended'), findsNothing);
         expect(find.widgetWithText(Tab, 'My Plans'), findsOneWidget);
         expect(screen.schedule!.workoutDays, weekdays);
         await integration.destination(t, 2);
@@ -314,10 +307,7 @@ void main() {
         final active = data.activeMealPlanId;
         await prefs.setShowMeals(false);
         await t.pumpAndSettle();
-        expect(
-          find.widgetWithText(Tab, android ? 'Discover' : 'Recommended'),
-          findsNothing,
-        );
+        expect(find.widgetWithText(Tab, 'Recommended'), findsNothing);
         expect(find.widgetWithText(Tab, 'My Plans'), findsOneWidget);
         expect(data.activeMealPlanId, active);
         expect(
@@ -330,7 +320,7 @@ void main() {
           MealsTheme.usesWorkoutCardTypography(
             t.element(find.byType(NutritionWorkspace)),
           ),
-          !android,
+          isTrue,
         );
         expect(t.takeException(), isNull);
         await t.pumpWidget(const SizedBox());

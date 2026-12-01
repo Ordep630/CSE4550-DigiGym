@@ -58,7 +58,10 @@ void main() {
           final guide = find.byType(GettingStartedScreen);
           expect(guide, findsOneWidget);
           expect(t.widget<GettingStartedScreen>(guide).embedded, wide);
-          expect(find.text('Welcome to DigiGym'), findsOneWidget);
+          expect(
+            find.byKey(const ValueKey('help-welcome-heading')),
+            findsOneWidget,
+          );
           expect(
             find.text(
               'Everything you need to know about workouts, meals, groceries, and tracking your progress.',

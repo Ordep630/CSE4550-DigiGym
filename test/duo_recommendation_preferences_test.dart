@@ -294,10 +294,10 @@ void main() {
         platform: TargetPlatform.android,
       );
       await integration.destination(t, 1);
-      expect(find.widgetWithText(Tab, 'Discover'), findsNothing);
+      expect(find.widgetWithText(Tab, 'Recommended'), findsNothing);
       expect(find.widgetWithText(Tab, 'My Plans'), findsOneWidget);
       await integration.destination(t, 2);
-      expect(find.widgetWithText(Tab, 'Discover'), findsNothing);
+      expect(find.widgetWithText(Tab, 'Recommended'), findsNothing);
       expect(find.widgetWithText(Tab, 'My Plans'), findsOneWidget);
       await integration.destination(t, 4);
       await revealAndTap(

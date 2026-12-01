@@ -433,12 +433,7 @@ void main() {
           await mount(
             SavedGroceryListsScreen(controller: groceries, onLoaded: () {}),
           );
-          await tap(
-            t,
-            android
-                ? find.widgetWithText(TextButton, 'Save Current List')
-                : key('save-current-grocery-list'),
-          );
+          await tap(t, key('save-current-grocery-list'));
           await t.enterText(key('saved-list-name'), 'Synthetic saved list');
           await tap(t, key('saved-list-save-name'));
           await network(
