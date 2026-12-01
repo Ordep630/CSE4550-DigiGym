@@ -58,7 +58,7 @@ void main() {
     for (final mode in [ThemeMode.light, ThemeMode.dark]) {
       for (final scale in [1.0, 2.0]) {
         testWidgets(
-          'Profile targets, information and branded Help $name $mode scale=$scale',
+          'Profile targets, information and plain-text Help $name $mode scale=$scale',
           (t) async {
             final f = integration.IntegrationFixture();
             await integration.mount(
@@ -148,10 +148,16 @@ void main() {
             expect(k('help-welcome-heading'), findsOneWidget);
             final title = t.widget<Text>(k('help-welcome-heading'));
             expect(title.style!.fontWeight, FontWeight.w600);
-            final logo = t.widget<Image>(k('help-digigym-wordmark'));
+            expect(title.data, 'Welcome to DigiGym');
+            expect(title.textSpan, isNull);
+            expect(k('help-digigym-wordmark'), findsNothing);
+            final introduction = find.text(
+              'Everything you need to know about workouts, meals, groceries, and tracking your progress.',
+            );
             expect(
-              (logo.image as AssetImage).assetName,
-              'assets/branding/digigym_wordmark_${mode == ThemeMode.dark ? 'dark' : 'light'}.png',
+              t.getTopLeft(find.text('Getting Started')).dy -
+                  t.getBottomRight(introduction).dy,
+              closeTo(24, .01),
             );
             final localCards = find.descendant(
               of: guide,

@@ -84,7 +84,12 @@ void main() {
         find.byKey(const ValueKey('activity-date')),
       );
       expect(largeDate.text, '25');
-      expect(largeDate.color, DigiGymDarkColors.electricGreen);
+      expect(
+        largeDate.color,
+        Theme.of(tester.element(find.byType(MonthlyActivityCalendar)))
+            .colorScheme
+            .primary,
+      );
       expect(
         [
           for (var i = 0; i < 7; i++)
@@ -230,7 +235,9 @@ void main() {
       tester
           .widget<Icon>(find.byKey(const ValueKey('activity-state-10')))
           .color,
-      DigiGymDarkColors.electricGreen,
+      Theme.of(tester.element(find.byType(MonthlyActivityCalendar)))
+          .colorScheme
+          .primary,
     );
     expect(find.byKey(const ValueKey('activity-state-9')), findsNothing);
     expect(find.byIcon(Icons.circle), findsOneWidget);

@@ -288,6 +288,12 @@ class _MonthlyActivityCalendarState extends State<MonthlyActivityCalendar>
             letterSpacing: -0.3,
           ),
     );
+    // Match the existing History action so month navigation adds no height.
+    final monthNavigationStyle = IconButton.styleFrom(
+      minimumSize: const Size(28, 28),
+      padding: EdgeInsets.zero,
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    );
     final header = canNavigate || widget.onViewHistory != null
         ? Row(
             children: [
@@ -295,6 +301,7 @@ class _MonthlyActivityCalendarState extends State<MonthlyActivityCalendar>
               if (canNavigate) ...[
                 IconButton(
                   tooltip: 'Previous activity month',
+                  style: monthNavigationStyle,
                   onPressed: canGoBack
                       ? () => setState(
                           () => _visibleMonth = DateTime(
@@ -307,6 +314,7 @@ class _MonthlyActivityCalendarState extends State<MonthlyActivityCalendar>
                 ),
                 IconButton(
                   tooltip: 'Next activity month',
+                  style: monthNavigationStyle,
                   onPressed: showingToday
                       ? null
                       : () {

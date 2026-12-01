@@ -1,7 +1,5 @@
 import '../config/platform_features.dart';
 
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 
 import '../theme/digigym_dashboard_theme.dart';
@@ -281,8 +279,8 @@ class GettingStartedScreen extends StatelessWidget {
           ),
         ],
       ),
-      for (final (heading, topics) in groups) ...[
-        const SizedBox(height: 16),
+      for (final (index, (heading, topics)) in groups.indexed) ...[
+        SizedBox(height: nativeDuo && index == 0 ? 24 : 16),
         Text(heading, style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 10),
         for (final (title, icon, items) in topics) ...[
@@ -315,36 +313,13 @@ class _WelcomeHeading extends StatelessWidget {
   Widget build(BuildContext context) {
     final style = Theme.of(context).textTheme.titleLarge
         ?.copyWith(fontWeight: FontWeight.w600);
-    final height = MediaQuery.textScalerOf(context)
-        .scale(style?.fontSize ?? 22);
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final width = math.min(constraints.maxWidth, height * 862 / 189);
-        return Semantics(
-          header: true,
-          label: 'Welcome to DigiGym',
-          excludeSemantics: true,
-          child: Text.rich(
-            TextSpan(
-              children: [
-                const TextSpan(text: 'Welcome to '),
-                WidgetSpan(
-                  alignment: PlaceholderAlignment.middle,
-                  child: Image.asset(
-                    'assets/branding/digigym_wordmark_${Theme.of(context).brightness.name}.png',
-                    key: const ValueKey('help-digigym-wordmark'),
-                    width: width,
-                    height: width * 189 / 862,
-                    filterQuality: FilterQuality.low,
-                  ),
-                ),
-              ],
-            ),
-            key: const ValueKey('help-welcome-heading'),
-            style: style,
-          ),
-        );
-      },
+    return Semantics(
+      header: true,
+      child: Text(
+        'Welcome to DigiGym',
+        key: const ValueKey('help-welcome-heading'),
+        style: style,
+      ),
     );
   }
 }
