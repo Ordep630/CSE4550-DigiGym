@@ -1,6 +1,5 @@
 import 'package:digigym/data/recommended_workout_routines.dart';
 import 'package:digigym/models/workout_checklist.dart';
-import 'package:digigym/models/workout_plan.dart';
 import 'package:digigym/screens/workout_exercises_screen.dart';
 import 'package:digigym/screens/workouts_screen.dart';
 import 'package:digigym/widgets/workout_exercise_list.dart';
@@ -153,29 +152,33 @@ void main() {
     },
   );
 
-  testWidgets('Android keeps its original three Discover alternatives', (
-    t,
-  ) async {
-    final f = integration.IntegrationFixture();
-    await integration.mount(
-      t,
-      f,
-      const Size(430, 900),
-      platform: TargetPlatform.android,
-    );
-    await integration.destination(t, 1);
-    await t.tap(find.widgetWithText(Tab, 'Discover'));
-    await t.pumpAndSettle();
-    final screen = t.widget<WorkoutsScreen>(find.byType(WorkoutsScreen));
-    final existing = WorkoutPlan.alternativesForUser(screen.user);
-    expect(existing, hasLength(3));
-    for (var i = 0; i < 3; i++) {
-      expect(key('workout-library-plan-$i'), findsOneWidget);
-    }
-    expect(key('workout-library-plan-3'), findsNothing);
-    expect(find.text('Push Day'), findsNothing);
-    expect(f.api.completionCalls, 0);
-    expect(t.takeException(), isNull);
-    await t.pumpWidget(const SizedBox());
-  });
+  testWidgets(
+    'Android exposes all eleven Recommended routines without assignment',
+    (t) async {
+      final f = integration.IntegrationFixture();
+      await integration.mount(
+        t,
+        f,
+        const Size(430, 900),
+        platform: TargetPlatform.android,
+      );
+      await integration.destination(t, 1);
+      await t.tap(find.widgetWithText(Tab, 'Recommended'));
+      await t.pumpAndSettle();
+      final screen = t.widget<WorkoutsScreen>(find.byType(WorkoutsScreen));
+      final selections = recommendedWorkoutSelections(screen.user);
+      expect(selections, hasLength(11));
+      for (var i = 0; i < selections.length; i++) {
+        expect(key('workout-library-plan-$i'), findsOneWidget);
+      }
+      expect(key('workout-library-plan-11'), findsNothing);
+      expect(find.text('Push Day'), findsOneWidget);
+      expect(screen.session!.phase, isNull);
+      expect(f.api.recordedDays, isEmpty);
+      expect(f.api.history, isEmpty);
+      expect(f.api.completionCalls, 0);
+      expect(t.takeException(), isNull);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
 }

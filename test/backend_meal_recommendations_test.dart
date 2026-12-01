@@ -145,7 +145,7 @@ void main() {
     addTearDown(groceries.dispose);
     await groceries.initialize();
     final before = groceries.personalLibrary.map((i) => i.toJson()).toList();
-    expect(before, hasLength(101));
+    expect(before, hasLength(113));
     final meals = additionalBackendMeals(genesisMealOptions, profile());
     for (final meal in meals) {
       final snapshot = GroceryPlanSnapshot.recipes(
@@ -207,12 +207,15 @@ void main() {
     addTearDown(reopen.dispose);
     await reopen.initialize();
     expect(reopen.items.map((i) => i.toJson()), json);
+    // Genesis ingredients are already reusable defaults; shopping must not
+    // duplicate them or alter their saved library identities.
+    expect(reopen.personalLibrary, hasLength(before.length));
     expect(
-      reopen.personalLibrary,
-      hasLength(117),
-    ); // Only the 16 distinct unmatched references added on explicit action.
+      reopen.personalLibrary.map((i) => i.id).toSet(),
+      before.map((i) => i['id']).toSet(),
+    );
     await reopen.initialize();
-    expect(reopen.personalLibrary, hasLength(117));
+    expect(reopen.personalLibrary, hasLength(before.length));
     final old = GroceryItem.fromJson(
       {...groceries.items.first.toJson()}..remove('preciseRecipeAmount'),
     );
