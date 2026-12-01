@@ -1,3 +1,4 @@
+import '../services/activity_key_value_storage.dart';
 import '../config/platform_features.dart';
 import '../services/recommendation_preferences.dart';
 import '../services/local_workout_plans.dart';
@@ -61,6 +62,7 @@ class HomeScreen extends StatefulWidget {
   final DateTime Function()? clock;
   final WorkoutScheduleController? workoutSchedule;
   final KeyValueStorage? workoutSessionStorage;
+  final ActivityKeyValueStorage? workoutScheduleStorage;
   final KeyValueStorage? workoutPreferenceStorage;
   final KeyValueStorage? workoutChecklistStorage;
   final KeyValueStorage? customWorkoutStorage;
@@ -88,6 +90,7 @@ class HomeScreen extends StatefulWidget {
     this.clock,
     this.workoutSchedule,
     this.workoutSessionStorage,
+    this.workoutScheduleStorage,
     this.workoutPreferenceStorage,
     this.workoutChecklistStorage,
     this.customWorkoutStorage,
@@ -488,9 +491,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final foreground = state == AppLifecycleState.resumed;
     _workoutSession?.foregroundChanged(foreground: foreground);
+    if (foreground) unawaited(_schedule.reload());
     if (foreground) unawaited(_loadStreak());
     if (foreground) _refreshOverviewHistory();
-    if (foreground) unawaited(_checklist?.refreshDate());
+    if (foreground) unawaited(_checklist?.refreshDate(retry: true));
+    // Do not replace a form's reviewed base while its modal route is open.
+    if (foreground && ModalRoute.of(context)?.isCurrent != false) {
+      unawaited(_workoutSession?.refreshRemote());
+      unawaited(_groceries?.refresh());
+    }
     if (foreground) unawaited(_todayWorkout?.refreshDate());
     if (foreground && _nutrition != null) unawaited(_nutrition!.refreshToday());
   }
@@ -660,6 +669,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         WorkoutScheduleController(
           accountId: widget.user.accountId,
           dataSource: _data,
+          storage: widget.workoutScheduleStorage,
         );
     unawaited(_schedule.initialize());
     _schedule.addListener(_scheduleChanged);
@@ -713,6 +723,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         oldWidget.api != widget.api ||
         oldWidget.dataSource != widget.dataSource ||
         oldWidget.workoutSchedule != widget.workoutSchedule ||
+        oldWidget.workoutScheduleStorage != widget.workoutScheduleStorage ||
         (widget.user.accountId == null &&
             oldWidget.user.email != widget.user.email)) {
       _schedule.removeListener(_scheduleChanged);
@@ -722,10 +733,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
-  void _openSchedule() => setState(() {
-    selectedIndex = 1;
-    _focusSchedule = true;
-  });
+  void _openSchedule() {
+    unawaited(_schedule.reload());
+    _refreshOverviewHistory();
+    setState(() {
+      selectedIndex = 1;
+      _focusSchedule = true;
+    });
+  }
 
   void _openDay(WorkoutScheduleDay day) {
     final assigned = _schedule
@@ -768,6 +783,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     unawaited(_checklist?.refreshDate());
     unawaited(_todayWorkout?.refreshDate());
     setState(() => selectedIndex = index);
+    if (index == 0 || index == 1) {
+      unawaited(_schedule.reload());
+      unawaited(_checklist?.refreshDate(retry: true));
+      unawaited(_workoutSession?.refreshRemote());
+      _refreshOverviewHistory();
+      unawaited(_loadStreak());
+    }
+    if (index == 2) unawaited(_nutrition?.refreshToday());
+    if (index == 3) unawaited(_groceries?.refresh());
     if (index == 0) {
       unawaited(_loadStreak());
       _refreshOverview();

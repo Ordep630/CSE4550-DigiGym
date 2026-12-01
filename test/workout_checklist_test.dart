@@ -17,6 +17,7 @@ import 'package:digigym/services/workout_checklist_controller.dart';
 import 'package:digigym/theme/digigym_workout_theme.dart';
 import 'package:digigym/widgets/floating_bottom_navigation_bar.dart';
 import 'package:digigym/widgets/meal_nutrition_summary.dart';
+import 'package:digigym/widgets/daily_overview_card.dart';
 import 'package:digigym/widgets/workout_exercise_list.dart';
 import 'package:digigym_backend_client/digigym_backend_client.dart';
 import 'package:flutter/material.dart';
@@ -586,7 +587,14 @@ void main() {
       expect(nutrition.writes, 0);
       await c.toggle(plan, 0, 0);
       await tester.pumpAndSettle();
-      expect(find.text('No workout logged'), findsOneWidget);
+      expect(page.session!.history.value, isEmpty);
+      expect(
+        tester
+            .widget<DailyOverviewCard>(find.byType(DailyOverviewCard))
+            .data
+            .confirmedLegacyLog,
+        isFalse,
+      );
       await tester.tap(
         find.descendant(
           of: find.byType(FloatingBottomNavigationBar),
@@ -621,7 +629,14 @@ void main() {
       await Future.wait([save, repeatedTap]);
       await tester.pumpAndSettle();
       expect(api.completionCalls, 1);
-      expect(find.text('Workout logged'), findsOneWidget);
+      expect(page.session!.history.value, hasLength(1));
+      expect(
+        tester
+            .widget<DailyOverviewCard>(find.byType(DailyOverviewCard))
+            .data
+            .confirmedLegacyLog,
+        isTrue,
+      );
       expect(c.progress!.checked, 1);
       await tester.pumpWidget(const SizedBox());
     },

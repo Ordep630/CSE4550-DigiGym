@@ -2,6 +2,7 @@ import '../config/platform_features.dart';
 import '../widgets/digigym_plan_wordmark.dart';
 import '../widgets/workout_confirmation_dialog.dart';
 import '../services/workout_scheduling.dart';
+import '../services/workout_schedule_controller.dart';
 import '../widgets/plan_weekday_selector.dart';
 import '../widgets/workout_metric_chips.dart';
 import '../widgets/workout_exercise_list.dart';
@@ -50,6 +51,7 @@ class CustomWorkoutsWorkspace extends StatefulWidget {
   final String? detailPlanId;
   final bool recommendedDetails;
   final Set<int>? recommendedDays;
+  final WorkoutScheduleController? schedule;
   final double scrollTopInset;
   final double? compactTopPadding;
   final _WorkoutPlanPreviewState? _previewState;
@@ -60,6 +62,7 @@ class CustomWorkoutsWorkspace extends StatefulWidget {
     this.detailPlanId,
     this.recommendedDetails = false,
     this.recommendedDays,
+    this.schedule,
     this.scrollTopInset = 0,
     this.compactTopPadding,
   }) : _previewState = null;
@@ -69,6 +72,7 @@ class CustomWorkoutsWorkspace extends StatefulWidget {
     this.detailPlanId,
     this.recommendedDetails = false,
     this.recommendedDays,
+    this.schedule,
     required this._previewState,
   }) : scrollTopInset = 0,
        compactTopPadding = null;
@@ -81,6 +85,9 @@ class CustomWorkoutsWorkspaceState extends State<CustomWorkoutsWorkspace>
     with AutomaticKeepAliveClientMixin {
   @override
   bool get wantKeepAlive => true;
+  Set<int>? get _recommendedDays => widget.schedule == null
+      ? widget.recommendedDays
+      : widget.schedule!.workoutDays;
   String? _selected;
   int _day = 0;
   late final _preview = widget._previewState ?? _WorkoutPlanPreviewState(_day);
@@ -205,7 +212,8 @@ class CustomWorkoutsWorkspaceState extends State<CustomWorkoutsWorkspace>
                     store: widget.store,
                     user: widget.user,
                     detailPlanId: plan.id,
-                    recommendedDays: widget.recommendedDays,
+                    recommendedDays: _recommendedDays,
+                    schedule: widget.schedule,
                     previewState: _preview,
                   ),
                 ),
@@ -357,6 +365,10 @@ class CustomWorkoutsWorkspaceState extends State<CustomWorkoutsWorkspace>
 
   Future<void> _inspect(CustomWorkoutPlan? plan) async {
     if (!await leaveInlineEditor() || !mounted) return;
+    if (plan == null) {
+      await widget.schedule?.reload();
+      if (!mounted) return;
+    }
     setState(() {
       _selected = plan?.id;
       _previewRecommended = plan == null;
@@ -386,7 +398,8 @@ class CustomWorkoutsWorkspaceState extends State<CustomWorkoutsWorkspace>
                     store: widget.store,
                     user: widget.user,
                     recommendedDetails: true,
-                    recommendedDays: widget.recommendedDays,
+                    recommendedDays: _recommendedDays,
+                    schedule: widget.schedule,
                     previewState: _preview,
                   ),
                 ),
@@ -399,7 +412,7 @@ class CustomWorkoutsWorkspaceState extends State<CustomWorkoutsWorkspace>
   }
 
   Widget _modernBuild(BuildContext context) => ListenableBuilder(
-    listenable: widget.store,
+    listenable: Listenable.merge([widget.store, ?widget.schedule]),
     builder: (context, _) {
       final store = widget.store;
       final day = _preview.day;
@@ -600,11 +613,11 @@ class CustomWorkoutsWorkspaceState extends State<CustomWorkoutsWorkspace>
           }
 
           final prescription = recommended
-              ? (widget.recommendedDays == null
+              ? (_recommendedDays == null
                     ? WorkoutPlan.forUser(widget.user)
                     : WorkoutScheduling.week(
                         user: widget.user,
-                        workoutDays: widget.recommendedDays,
+                        workoutDays: _recommendedDays,
                         date: DateTime.now(),
                       ).firstWhere((d) => d.date.weekday == day + 1).plan)
               : selected.days[day].rest

@@ -104,28 +104,55 @@ class WorkoutPlan {
   /// ownership or regenerates exercises from a later profile/catalog revision.
   Map<String, Object?> toDailySnapshot() {
     if (customPlanId != null) throw ArgumentError('Expected a recommendation');
-    return {
-      'title': title,
-      'level': fitnessLevel,
-      'goal': fitnessGoal,
-      'weightKg': bodyWeightKg,
-      'availableMinutes': availableMinutes,
-      'minimumMinutes': minimumMinutes,
-      'description': description,
-      'type': workoutType.name,
-      'recovery': isRecovery,
-      'exercises': [
-        for (final e in exercises)
-          {
-            'name': e.name,
-            'description': e.description,
-            'sets': e.sets,
-            'restSeconds': e.restSeconds,
-          },
-      ],
-    };
+    return _progressFields();
   }
 
+  Map<String, Object?> toProgressSnapshot() => {
+    ..._progressFields(),
+    'customPlanId': customPlanId,
+    'customWeekday': customWeekday,
+    'customExerciseIds': customExerciseIds,
+  };
+  Map<String, Object?> _progressFields() => {
+    'title': title,
+    'level': fitnessLevel,
+    'goal': fitnessGoal,
+    'weightKg': bodyWeightKg,
+    'availableMinutes': availableMinutes,
+    'minimumMinutes': minimumMinutes,
+    'description': description,
+    'type': workoutType.name,
+    'recovery': isRecovery,
+    'exercises': [
+      for (final e in exercises)
+        {
+          'name': e.name,
+          'description': e.description,
+          'sets': e.sets,
+          'restSeconds': e.restSeconds,
+        },
+    ],
+  };
+
+  factory WorkoutPlan.fromProgressSnapshot(Object? value) {
+    final base = WorkoutPlan.fromDailySnapshot(value);
+    final raw = value as Map;
+    return WorkoutPlan._(
+      title: base.title,
+      fitnessLevel: base.fitnessLevel,
+      fitnessGoal: base.fitnessGoal,
+      bodyWeightKg: base.bodyWeightKg,
+      availableMinutes: base.availableMinutes,
+      description: base.description,
+      minimumMinutes: base.minimumMinutes,
+      exercises: base.exercises,
+      workoutType: base.workoutType,
+      isRecovery: base.isRecovery,
+      customPlanId: raw['customPlanId'] as String?,
+      customWeekday: raw['customWeekday'] as int?,
+      customExerciseIds: (raw['customExerciseIds'] as List?)?.cast<String>(),
+    );
+  }
   factory WorkoutPlan.fromDailySnapshot(Object? raw) {
     if (raw is! Map<String, dynamic>) {
       throw const FormatException('Invalid workout snapshot');

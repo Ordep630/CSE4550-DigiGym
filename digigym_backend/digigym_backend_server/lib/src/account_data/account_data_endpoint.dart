@@ -6,6 +6,7 @@ import 'package:serverpod_auth_core_server/serverpod_auth_core_server.dart';
 
 import '../generated/protocol.dart';
 import '../nutrition/recipe_snapshot_rules.dart';
+import '../workout/workout_schedule_storage.dart';
 import '../nutrition/nutrition_rules.dart';
 
 /// Existing controller snapshots with authenticated ownership and CAS writes.
@@ -16,16 +17,21 @@ class AccountDataEndpoint extends Endpoint {
   void _namespace(String value) {
     if (!const {
           'workout-plans',
+          'workout-schedule',
+          'workout-session',
+          'activity-capabilities',
           'meal-recipes',
           'meal-active',
           'groceries',
           'nutrition-goals',
           'recommendation-visibility',
         }.contains(value) &&
+        !RegExp(r'^workout-checklist/\d{4}-\d{2}-\d{2}$').hasMatch(value) &&
         !RegExp(r'^workout-today/\d{4}-\d{2}-\d{2}$').hasMatch(value)) {
       throw ArgumentError('Unsupported account document.');
     }
-    if (value.startsWith('workout-today/')) {
+    if (value.startsWith('workout-today/') ||
+        value.startsWith('workout-checklist/')) {
       final day = value.split('/').last;
       if (DateTime.tryParse(day)?.toIso8601String().split('T').first != day) {
         throw ArgumentError('Invalid workout local date.');
@@ -84,6 +90,34 @@ class AccountDataEndpoint extends Endpoint {
         ].any((key) => doc[key] != null && doc[key] is! bool)) {
       throw ArgumentError('Invalid recommendation visibility.');
     }
+    if (namespace == 'workout-schedule') {
+      final days = doc['workoutDays'];
+      if (days is! List ||
+          days.any((v) => v is! int || v < 0 || v > 6) ||
+          days.toSet().length != days.length) {
+        throw ArgumentError('Invalid weekly workout days.');
+      }
+    }
+    if (namespace == 'workout-session' ||
+        namespace.startsWith('workout-checklist/')) {
+      final data = doc['data'];
+      if (data != null && data is! Map<String, dynamic>) {
+        throw ArgumentError('Invalid activity snapshot.');
+      }
+      if (namespace.startsWith('workout-checklist/') &&
+          data != null &&
+          (data['account'] != owner ||
+              data['day'] != '${namespace.split('/').last}T00:00:00.000' ||
+              data['marks'] is! Map)) {
+        throw ArgumentError('Invalid daily checklist scope.');
+      }
+      if (namespace == 'workout-session' &&
+          data != null &&
+          data['draftVersion'] == 2 &&
+          data['ownerId'] != owner) {
+        throw ArgumentError('Invalid workout session owner.');
+      }
+    }
     final collection = switch (namespace) {
       'workout-plans' => 'plans',
       'meal-recipes' => 'recipes',
@@ -113,6 +147,30 @@ class AccountDataEndpoint extends Endpoint {
     if (owner == null || owner != expectedOwner) {
       throw StateError('The signed-in account changed.');
     }
+    if (namespace == 'activity-capabilities') {
+      return AccountDocument(
+        authUserId: owner,
+        namespace: namespace,
+        revision: 1,
+        updatedAt: DateTime.utc(2026),
+        payload: jsonEncode({
+          'version': 1,
+          'account': owner.toString(),
+          'activitySync': true,
+        }),
+      );
+    }
+    if (namespace == 'workout-schedule') {
+      return session.db.transaction((transaction) async {
+        await AuthUser.db.findById(
+          session,
+          owner,
+          transaction: transaction,
+          lockMode: LockMode.forUpdate,
+        );
+        return scheduleDocument(session, owner, transaction);
+      });
+    }
     return AccountDocument.db.findFirstRow(
       session,
       where: (t) => t.authUserId.equals(owner) & t.namespace.equals(namespace),
@@ -132,6 +190,9 @@ class AccountDataEndpoint extends Endpoint {
     if (owner == null || owner != expectedOwner) {
       throw StateError('The signed-in account changed.');
     }
+    if (namespace == 'activity-capabilities') {
+      throw ArgumentError('Read-only capability.');
+    }
     if (expectedRevision < 0) throw ArgumentError('Invalid revision.');
     _payload(namespace, payload, owner.toString());
     final digest = sha256.convert(utf8.encode(payload)).toString();
@@ -144,12 +205,14 @@ class AccountDataEndpoint extends Endpoint {
         lockMode: LockMode.forUpdate,
       );
       if (account == null) throw StateError('Account no longer exists.');
-      final current = await AccountDocument.db.findFirstRow(
-        session,
-        where: (t) =>
-            t.authUserId.equals(owner) & t.namespace.equals(namespace),
-        transaction: transaction,
-      );
+      final current = namespace == 'workout-schedule'
+          ? await scheduleDocument(session, owner, transaction)
+          : await AccountDocument.db.findFirstRow(
+              session,
+              where: (t) =>
+                  t.authUserId.equals(owner) & t.namespace.equals(namespace),
+              transaction: transaction,
+            );
       final previous = await AccountMutation.db.findFirstRow(
         session,
         where: (t) =>
@@ -206,6 +269,11 @@ class AccountDataEndpoint extends Endpoint {
               next,
               transaction: transaction,
             );
+      if (namespace == 'workout-schedule') {
+        final days = (jsonDecode(payload)['workoutDays'] as List).cast<int>()
+          ..sort();
+        await saveScheduleRows(session, owner, days, transaction);
+      }
       await AccountMutation.db.insertRow(
         session,
         AccountMutation(

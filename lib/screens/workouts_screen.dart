@@ -173,6 +173,7 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
     super.initState();
     _bind();
     _bindCustom();
+    unawaited(_schedule.reload());
   }
 
   @override
@@ -350,6 +351,9 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
       return;
     }
     setState(() => _view = view);
+    if (view == WorkoutView.myPlan || view == WorkoutView.myWorkouts) {
+      unawaited(_schedule.reload());
+    }
     PageStorage.maybeOf(context)
         ?.writeState(context, view, identifier: _storageKey);
   }
@@ -1134,6 +1138,7 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
                 store: _customPlans!,
                 user: widget.user,
                 recommendedDays: _schedule.workoutDays,
+                schedule: _schedule,
                 scrollTopInset: scrollTopInset,
                 compactTopPadding: compactTopPadding,
               ),

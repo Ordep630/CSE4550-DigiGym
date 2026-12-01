@@ -400,6 +400,18 @@ class GroceryListController extends ChangeNotifier {
   }
 
   Future<void> initialize() => _loading ??= _load();
+  Future<void>? _refreshing;
+  Future<void> refresh() => _refreshing ??= (() async {
+    await initialize();
+    await flush();
+    if (_disposed) return;
+    // Use the existing loading state to prevent edits against a model whose
+    // reviewed revision is being replaced by a different device's snapshot.
+    ready = false;
+    _notify();
+    await _load();
+  })().whenComplete(() => _refreshing = null);
+
   Future<void> retryLoad() {
     _loading = null;
     return initialize();

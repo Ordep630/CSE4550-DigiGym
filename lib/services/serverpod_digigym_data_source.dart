@@ -186,10 +186,10 @@ class ServerpodDigiGymDataSource
       profile.accountId != null &&
       ownerId == profile.accountId;
 
-  // Retain the existing schedule controller's signed-in gate. The endpoint
-  // determines the authenticated owner, never a caller-supplied account ID.
+  // Both the controller and endpoint must agree on the authenticated owner.
   @override
-  bool canManageSchedule(String accountId) => api.isAuthenticated;
+  bool canManageSchedule(String accountId) =>
+      api.isAuthenticated && ownerId == accountId;
 
   @override
   bool get historyDeletionAffectsStreak => false;

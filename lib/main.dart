@@ -1,3 +1,4 @@
+import 'services/activity_key_value_storage.dart';
 import 'services/account_document_storage.dart';
 
 import 'package:serverpod_auth_idp_flutter/serverpod_auth_idp_flutter.dart'
@@ -62,6 +63,7 @@ class _DigiGymAppState extends State<DigiGymApp> with WidgetsBindingObserver {
   late final ServerpodDigiGymDataSource _nutritionSource;
   String _motivationalMessage = DashboardPersonalization.defaultMessage;
   AccountDocumentStorage? _accountStorage;
+  ActivityKeyValueStorage? _activityStorage;
   AccountDocumentStorage? _storageFor(UserProfile user) {
     final owner = user.accountId;
     if (user.isDemo ||
@@ -77,6 +79,9 @@ class _DigiGymAppState extends State<DigiGymApp> with WidgetsBindingObserver {
         cache: FlutterSecureKeyValueStorage(null),
         clock: widget.clock,
       );
+    }
+    if (!identical(_activityStorage?.documents, _accountStorage)) {
+      _activityStorage = ActivityKeyValueStorage(_accountStorage!);
     }
     return _accountStorage;
   }
@@ -246,6 +251,13 @@ class _DigiGymAppState extends State<DigiGymApp> with WidgetsBindingObserver {
       final accountStorage = _storageFor(DigiGymSession.currentUser!);
       home = HomeScreen(
         user: DigiGymSession.currentUser!,
+        workoutScheduleStorage: accountStorage == null
+            ? null
+            : _activityStorage,
+        workoutSessionStorage: accountStorage == null ? null : _activityStorage,
+        workoutChecklistStorage: accountStorage == null
+            ? null
+            : _activityStorage,
         customWorkoutStorage: accountStorage,
         mealPlanPreferenceStorage: accountStorage,
         groceryStorage: accountStorage,

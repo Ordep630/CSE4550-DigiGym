@@ -119,6 +119,8 @@ class WorkoutSessionController extends ChangeNotifier {
 
   String? _id;
   String? _title;
+  Map<String, Object?>? _prescription;
+  String? _localDate;
   String? get title => _title;
   WorkoutSessionPhase? _phase;
   WorkoutSessionPhase? get phase => _phase;
@@ -154,6 +156,32 @@ class WorkoutSessionController extends ChangeNotifier {
 
   Future<void> initialize() => _initialization ??= _restore();
 
+  Future<void>? _remoteRefresh;
+  Future<void> refreshRemote() => _remoteRefresh ??= _refreshRemote()
+      .whenComplete(() => _remoteRefresh = null);
+  Future<void> _refreshRemote() async {
+    await initialize();
+    await _writes;
+    await _detailedWrites;
+    if (!_authorized ||
+        busy ||
+        _storageFailed ||
+        _phase == WorkoutSessionPhase.running) {
+      return;
+    }
+    // Running timers keep their monotonic clock. Their next checkpoint uses the
+    // reviewed revision and conflicts if another device has changed the session.
+    _busy = true;
+    _changed();
+    try {
+      _initialization = null;
+      await initialize();
+    } finally {
+      _busy = false;
+      _changed();
+    }
+  }
+
   Future<void> retryStorage() async {
     if (_failedDetailed != null) {
       await _serialDetailed(() async {
@@ -181,7 +209,13 @@ class WorkoutSessionController extends ChangeNotifier {
       if (!_authorized) return;
       final value = await _storage.get(_key);
       if (!_authorized) return;
-      if (value != null) _readDraft(jsonDecode(value));
+      if (value != null) {
+        _readDraft(jsonDecode(value));
+      } else {
+        _phase = null;
+        _id = null;
+        _detailed = null;
+      }
       _ready = true;
       _storageFailed = false;
     } catch (_) {
@@ -232,6 +266,10 @@ class WorkoutSessionController extends ChangeNotifier {
     }
     _id = id;
     _title = title;
+    _prescription = value['prescription'] == null
+        ? null
+        : Map<String, Object?>.from(value['prescription'] as Map);
+    _localDate = value['localDate'] as String?;
     _plannedSeconds = planned;
     _plannedMinutes = minutes;
     _timed = timed;
@@ -259,6 +297,8 @@ class WorkoutSessionController extends ChangeNotifier {
         ? null
         : jsonEncode({
             'title': _title,
+            'prescription': _prescription,
+            'localDate': _localDate,
             'phase': phase.name,
             'timed': _timed,
             'plannedMinutes': _plannedMinutes,
@@ -328,6 +368,13 @@ class WorkoutSessionController extends ChangeNotifier {
       (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
     ).join();
     _title = plan.title;
+    _prescription = plan.toProgressSnapshot();
+    final now = _wallNow().toLocal();
+    _localDate = DateTime(
+      now.year,
+      now.month,
+      now.day,
+    ).toIso8601String().split('T').first;
     _plannedMinutes = plan.durationMinutes;
     _plannedSeconds = plan.estimatedSeconds;
     _exercises = WorkoutRecordDetails.snapshot(plan);

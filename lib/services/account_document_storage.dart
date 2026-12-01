@@ -24,17 +24,25 @@ class AccountSyncConflict implements Exception {
   String toString() {
     final label = switch (namespace) {
       'workout-plans' => 'workout plans',
+      'workout-schedule' => 'workout schedule',
+      'workout-session' => 'workout in progress',
       'meal-recipes' => 'custom recipes',
       'meal-active' => 'active meal plan',
       'nutrition-goals' => 'nutrition goals',
       'recommendation-visibility' => 'recommendation settings',
       _ =>
-        namespace.startsWith('workout-today/')
+        namespace.startsWith('workout-checklist/')
+            ? 'workout checkmarks'
+            : namespace.startsWith('workout-today/')
             ? 'today’s workout'
             : 'groceries',
     };
     return 'Your saved $label differs on another device. Both versions have been kept. Review the conflict before syncing.';
   }
+}
+
+class AccountLocalQueuePending extends AccountSyncConflict {
+  const AccountLocalQueuePending(super.namespace);
 }
 
 /// Server-authoritative adapter for the existing account-scoped controller
@@ -77,6 +85,20 @@ class AccountDocumentStorage implements KeyValueStorage {
 
   String _namespace(String key, [String? value]) {
     final hash = const Uuid().v5(Namespace.url.value, accountId);
+    if (key == 'digigym.workout.schedule.v1.$accountId') {
+      return 'workout-schedule';
+    }
+    if (key == 'digigym.activity.session.v1.$accountId') {
+      return 'workout-session';
+    }
+    final prefix = 'digigym.activity.checklist.v1.$accountId.';
+    if (key.startsWith(prefix)) {
+      final day = key.substring(prefix.length);
+      if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(day)) {
+        throw ArgumentError('Invalid checklist date.');
+      }
+      return 'workout-checklist/$day';
+    }
     if (key == 'digigym.customWorkouts.v1.$hash') return 'workout-plans';
     if (key == 'digigym.mealRecipes.v1.$hash') return 'meal-recipes';
     if (key == 'digigym.activeMealPlan.v1.$hash') return 'meal-active';
@@ -204,7 +226,11 @@ class AccountDocumentStorage implements KeyValueStorage {
         final saved = await _send(key, scope, pending);
         final remaining = await _draft(key, scope);
         if (remaining != null && !_same(remaining, saved.payload)) {
-          throw AccountSyncConflict(scope);
+          // Advance only our own confirmed revision, never another device's.
+          if (saved.revision != _revisions[scope]) {
+            throw AccountSyncConflict(scope);
+          }
+          return (await _enqueue(key, scope, remaining)).payload;
         }
         return saved.payload;
       }
@@ -279,7 +305,7 @@ class AccountDocumentStorage implements KeyValueStorage {
           // Preserve this attempted edit too, without replacing the first outbox.
           await cache.set('$key.conflict.${const Uuid().v4()}', value);
           await captureDraft(key, value);
-          throw AccountSyncConflict(scope);
+          throw AccountLocalQueuePending(scope);
         }
         saved = await _send(key, scope, pending);
       } else {

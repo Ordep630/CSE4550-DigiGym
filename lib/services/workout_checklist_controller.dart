@@ -14,7 +14,7 @@ import 'package:serverpod_auth_idp_flutter/serverpod_auth_idp_flutter.dart'
 import '../models/workout_checklist.dart';
 import '../models/workout_plan.dart';
 
-/// One account's local daily checklists. Deliberately has no repository/API.
+/// One account's daily checklists; injected storage owns backend synchronization.
 /// Separate namespace from legacy/detailed session drafts: marks are neither
 /// set-performance records nor receipts and never produce history or rewards.
 class WorkoutChecklistController extends ChangeNotifier {
@@ -33,6 +33,7 @@ class WorkoutChecklistController extends ChangeNotifier {
   DateTime? _date;
   String? _active;
   Map<String, Set<String>> _marks = {};
+  Map<String, WorkoutPlan> _savedPrescriptions = {};
   Set<String> _started = {};
   Map<String, String> _completions = {};
   Map<String, int> _confirmed = {};
@@ -138,6 +139,7 @@ class WorkoutChecklistController extends ChangeNotifier {
     try {
       final source = await _storage.get(_key(day));
       final marks = <String, Set<String>>{};
+      final prescriptions = <String, WorkoutPlan>{};
       final started = <String>{};
       final archives = <String, List<dynamic>>{};
       final completions = <String, String>{};
@@ -168,6 +170,15 @@ class WorkoutChecklistController extends ChangeNotifier {
           }
           confirmed[e.key] = e.value as int;
         }
+        for (final row
+            in (data['prescriptions'] as Map<String, dynamic>? ?? {}).entries) {
+          final plan = WorkoutPlan.fromProgressSnapshot(row.value);
+          if (workoutChecklistPlanId(plan) != row.key) {
+            throw const FormatException('Prescription identity mismatch');
+          }
+          // Preserve old prescriptions without authorizing a removed plan.
+          prescriptions[row.key] = plan;
+        }
         active = data['active'] as String?;
         started.addAll((data['started'] as List? ?? []).cast<String>());
         for (final e
@@ -177,6 +188,7 @@ class WorkoutChecklistController extends ChangeNotifier {
       }
       if (_closed) return;
       _marks = marks;
+      _savedPrescriptions = prescriptions;
       _started = started;
       _completions = completions;
       _confirmed = confirmed;
@@ -254,6 +266,13 @@ class WorkoutChecklistController extends ChangeNotifier {
     'account': accountId,
     'day': day.toIso8601String(),
     'active': active,
+    'prescriptions': {
+      for (final entry in {..._savedPrescriptions, ..._plans}.entries)
+        if (entry.key == active ||
+            marks.containsKey(entry.key) ||
+            started.contains(entry.key))
+          entry.key: entry.value.toProgressSnapshot(),
+    },
     'marks': {for (final e in marks.entries) e.key: e.value.toList()..sort()},
     'started': started.toList()..sort(),
     'archives': archives,
