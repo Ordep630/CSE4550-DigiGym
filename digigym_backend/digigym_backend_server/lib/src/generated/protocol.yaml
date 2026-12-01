@@ -1,3 +1,6 @@
+accountData:
+  - read:
+  - write:
 emailIdp:
   - login:
   - startRegistration:
@@ -19,6 +22,20 @@ foodEntry:
   - findFoodEntries:
   - updateFoodEntry:
   - deleteFoodEntry:
+  - recentFoods:
+foodSearch:
+  - search:
+mealPlan:
+  - listPlans:
+  - createPlan:
+  - renamePlan:
+  - deletePlan:
+  - items:
+  - duplicatePlan:
+  - addItem:
+  - updateItem:
+  - deleteItem:
+  - logItem:
 nutrition:
   - searchFoods:
 profile:
@@ -28,6 +45,9 @@ profile:
   - updateMyFitnessData:
   - changePassword:
 workoutHistory:
+  - finalizeWorkout:
+  - getFinalizationReceipt:
+  - getWorkoutActivity:
   - completeWorkout:
   - getMyWorkoutHistory:
   - deleteMyWorkoutHistory:

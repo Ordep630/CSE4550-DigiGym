@@ -253,7 +253,7 @@ void main() {
           expect(glow, findsOneWidget);
           expect(
             find.byType(ImageFiltered),
-            brightness == Brightness.light ? findsNWidgets(3) : findsOneWidget,
+            brightness == Brightness.light ? findsNWidgets(2) : findsOneWidget,
           );
           final slot = find.byKey(ValueKey('navigation-icon-$index'));
           expect(tester.getRect(glow), tester.getRect(slot));

@@ -1,9 +1,16 @@
+import 'services/activity_key_value_storage.dart';
+import 'services/account_document_storage.dart';
+
+import 'package:serverpod_auth_idp_flutter/serverpod_auth_idp_flutter.dart'
+    show FlutterSecureKeyValueStorage;
 import 'package:flutter/material.dart';
 
 import 'client.dart';
+import 'config/current_build.dart';
 import 'models/user_profile.dart';
 import 'models/session.dart';
 import 'services/digigym_api.dart';
+import 'services/serverpod_digigym_data_source.dart';
 import 'services/dashboard_personalization.dart';
 import 'theme/appearance_controller.dart';
 import 'theme/digigym_dashboard_theme.dart';
@@ -16,11 +23,14 @@ import 'screens/grocery_screen.dart';
 import 'screens/verify_email_screen.dart';
 import 'widgets/digigym_page_shell.dart';
 import 'widgets/digigym_form_components.dart';
+import 'widgets/duo_layout.dart';
 
 Future<void> main() async {
+  validateCurrentBuild(demoEntry: false);
   WidgetsFlutterBinding.ensureInitialized();
+  final deviceProfile = DeviceLayoutProfile.detect();
   await initializeClient();
-  runApp(const DigiGymApp());
+  runApp(DigiGymApp(deviceProfile: await deviceProfile));
 }
 
 class DigiGymApp extends StatefulWidget {
@@ -28,6 +38,7 @@ class DigiGymApp extends StatefulWidget {
   final DashboardPersonalization? personalization;
   final DateTime Function()? clock;
   final AppearanceController? appearance;
+  final DeviceLayoutProfile deviceProfile;
 
   const DigiGymApp({
     super.key,
@@ -35,6 +46,7 @@ class DigiGymApp extends StatefulWidget {
     this.personalization,
     this.clock,
     this.appearance,
+    this.deviceProfile = DeviceLayoutProfile.standard,
   });
 
   @override
@@ -48,11 +60,41 @@ class _DigiGymAppState extends State<DigiGymApp> with WidgetsBindingObserver {
   String? sessionRestoreError;
   late final DashboardPersonalization _personalization;
   late final AppearanceController _appearance;
+  late final ServerpodDigiGymDataSource _nutritionSource;
   String _motivationalMessage = DashboardPersonalization.defaultMessage;
+  AccountDocumentStorage? _accountStorage;
+  ActivityKeyValueStorage? _activityStorage;
+  AccountDocumentStorage? _storageFor(UserProfile user) {
+    final owner = user.accountId;
+    if (user.isDemo ||
+        owner == null ||
+        widget.api.authenticatedAccountId != owner) {
+      return null;
+    }
+    if (_accountStorage?.accountId != owner) {
+      _accountStorage?.close();
+      _accountStorage = AccountDocumentStorage(
+        accountId: owner,
+        remote: widget.api,
+        cache: FlutterSecureKeyValueStorage(null),
+        clock: widget.clock,
+      );
+    }
+    if (!identical(_activityStorage?.documents, _accountStorage)) {
+      _activityStorage = ActivityKeyValueStorage(_accountStorage!);
+    }
+    return _accountStorage;
+  }
 
   @override
   void initState() {
     super.initState();
+    _nutritionSource = ServerpodDigiGymDataSource(
+      api: widget.api,
+      detailedWorkoutsEnabled: const bool.fromEnvironment(
+        'DIGIGYM_DETAILED_WORKOUTS',
+      ),
+    );
     _personalization = widget.personalization ?? DashboardPersonalization();
     _appearance = widget.appearance ?? AppearanceController();
     WidgetsBinding.instance.addObserver(this);
@@ -127,6 +169,8 @@ class _DigiGymAppState extends State<DigiGymApp> with WidgetsBindingObserver {
 
   Future<void> _logout() async {
     await widget.api.signOut();
+    _accountStorage?.close();
+    _accountStorage = null;
 
     if (!mounted) return;
 
@@ -148,6 +192,7 @@ class _DigiGymAppState extends State<DigiGymApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _accountStorage?.close();
     if (widget.appearance == null) _appearance.dispose();
     super.dispose();
   }
@@ -203,13 +248,30 @@ class _DigiGymAppState extends State<DigiGymApp> with WidgetsBindingObserver {
     } else if (DigiGymSession.currentUser == null) {
       home = LoginScreen(onLogin: _login, api: widget.api);
     } else {
+      final accountStorage = _storageFor(DigiGymSession.currentUser!);
       home = HomeScreen(
         user: DigiGymSession.currentUser!,
+        workoutScheduleStorage: accountStorage == null
+            ? null
+            : _activityStorage,
+        workoutSessionStorage: accountStorage == null ? null : _activityStorage,
+        workoutChecklistStorage: accountStorage == null
+            ? null
+            : _activityStorage,
+        customWorkoutStorage: accountStorage,
+        mealPlanPreferenceStorage: accountStorage,
+        groceryStorage: accountStorage,
+        nutritionGoalStorage: accountStorage,
+        recommendationPreferenceStorage: accountStorage,
+        dataSource: _nutritionSource,
+        nutritionDataSource: _nutritionSource,
         motivationalMessage: _motivationalMessage,
         clock: widget.clock,
         onLogout: _logout,
         onUpdateProfile: _updateProfile,
         api: widget.api,
+        deviceProfile: widget.deviceProfile,
+        observeNativeRegions: false,
       );
     }
 
@@ -223,6 +285,8 @@ class _DigiGymAppState extends State<DigiGymApp> with WidgetsBindingObserver {
           theme: DigiGymDashboardTheme.light(_baseTheme()),
           darkTheme: DigiGymDashboardTheme.dark(_baseTheme()),
           themeMode: _appearance.mode,
+          builder: (context, child) =>
+              DuoPoseScope(deviceProfile: widget.deviceProfile, child: child!),
           home: home,
           routes: {
             '/verify-email': (context) => VerifyEmailScreen(api: widget.api),

@@ -8,9 +8,9 @@ fields:
   supportedGoals: List<FitnessGoal>
   compatibleDiets: List<String>
   ingredients: List<MealIngredientOption>
-  calories: int # not double!! Mistake #1 
+  calories: int # not double!! Mistake #1
 
   # macros: three fields
-  carbohydrateGrams: int  
+  carbohydrateGrams: int
   proteinGrams: int
-  fatGrams: int  
+  fatGrams: int

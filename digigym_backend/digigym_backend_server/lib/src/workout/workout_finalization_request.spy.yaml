@@ -1,0 +1,13 @@
+class: WorkoutFinalizationRequest
+fields:
+  clientSessionId: UuidValue
+  workoutName: String
+  startedAt: DateTime
+  endedAt: DateTime
+  activeMilliseconds: int
+  plannedSeconds: int?
+  completionLocalDay: String
+  completionUtcOffsetMinutes: int
+  exercises: List<WorkoutExercisePlan>
+  sets: List<WorkoutSetInput>
+  planCalorieEstimate: double?

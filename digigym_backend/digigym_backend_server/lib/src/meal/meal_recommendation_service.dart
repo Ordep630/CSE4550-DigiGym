@@ -42,7 +42,7 @@ class MealRecommendationService {
       snack = 'A snack matching your dietary needs';
     }
 
-  return MealRecommendation(
+    return MealRecommendation(
       goal: _getGoalDescription(user.fitnessGoal),
       dietaryPreference: preference.isEmpty ? 'No Preference' : preference,
       breakfast: breakfast,
@@ -52,24 +52,25 @@ class MealRecommendationService {
     );
   }
 
-List<MealOption> recommendOptions(DigiGymUser user) {
-final preference = user.dietaryPreference;
-final lowerPref = preference.trim().toLowerCase();
+  List<MealOption> recommendOptions(DigiGymUser user) {
+    final preference = user.dietaryPreference;
+    final lowerPref = preference.trim().toLowerCase();
 
-String normalizedPreference = preference;
+    String normalizedPreference = preference;
 
-if (lowerPref == 'no preference' ||
-    lowerPref == 'no restrictions' ||
-    lowerPref == 'none') {
-  normalizedPreference = 'No Preference';
-}
+    if (lowerPref == 'no preference' ||
+        lowerPref == 'no restrictions' ||
+        lowerPref == 'none') {
+      normalizedPreference = 'No Preference';
+    }
 
-  return mealOptions
-    .where((meal) => 
-    meal.supportedGoals.contains(user.fitnessGoal) && 
-    meal.compatibleDiets.contains(normalizedPreference),
-    )
-    .toList();
+    return mealOptions
+        .where(
+          (meal) =>
+              meal.supportedGoals.contains(user.fitnessGoal) &&
+              meal.compatibleDiets.contains(normalizedPreference),
+        )
+        .toList();
   }
 
   String _getGoalDescription(FitnessGoal goal) {

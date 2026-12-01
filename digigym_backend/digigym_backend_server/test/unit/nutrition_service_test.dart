@@ -13,10 +13,14 @@ void main() {
       'fdcId': 123456,
       'description': 'Test Food',
       'foodNutrients': [
-        {'nutrientName': 'Energy', 'value': 250},
-        {'nutrientName': 'Protein', 'value': 12.5},
-        {'nutrientName': 'Carbohydrate, by difference', 'value': 31.2},
-        {'nutrientName': 'Total lipid (fat)', 'value': 8.7},
+        {'nutrientName': 'Energy', 'unitName': 'kcal', 'value': 250},
+        {'nutrientName': 'Protein', 'unitName': 'g', 'value': 12.5},
+        {
+          'nutrientName': 'Carbohydrate, by difference',
+          'unitName': 'g',
+          'value': 31.2,
+        },
+        {'nutrientName': 'Total lipid (fat)', 'unitName': 'g', 'value': 8.7},
       ],
     });
 
@@ -35,7 +39,7 @@ void main() {
       'fdcId': 123456,
       'description': 'Incomplete Food',
       'foodNutrients': [
-        {'nutrientName': 'Energy', 'value': 100},
+        {'nutrientName': 'Energy', 'unitName': 'kcal', 'value': 100},
       ],
     });
 
@@ -50,9 +54,7 @@ void main() {
     final service = NutritionService();
 
     expect(
-      () => service.parseFood({
-        'description': 'Missing FDC ID',
-      }),
+      () => service.parseFood({'description': 'Missing FDC ID'}),
       throwsFormatException,
     );
   });
@@ -61,8 +63,18 @@ void main() {
     final client = MockClient((request) async {
       expect(request.url.host, 'api.nal.usda.gov');
       expect(request.url.path, '/fdc/v1/foods/search');
-      expect(request.url.queryParameters['query'], 'banana');
-      expect(request.url.queryParameters['api_key'], 'test-key');
+      expect(request.method, 'POST');
+      expect(request.url.queryParameters.containsKey('api_key'), isFalse);
+      expect(
+        request.headers.entries
+            .singleWhere((e) => e.key.toLowerCase() == 'x-api-key')
+            .value,
+        'test-key',
+      );
+      final body = jsonDecode(request.body) as Map;
+      expect(body['query'], 'banana');
+      expect(body['pageSize'], 15);
+      expect(body['dataType'], ['Foundation', 'SR Legacy']);
 
       return http.Response(
         jsonEncode({
@@ -71,13 +83,18 @@ void main() {
               'fdcId': 123456,
               'description': 'Banana',
               'foodNutrients': [
-                {'nutrientName': 'Energy', 'value': 89},
-                {'nutrientName': 'Protein', 'value': 1.09},
+                {'nutrientName': 'Energy', 'unitName': 'kcal', 'value': 89},
+                {'nutrientName': 'Protein', 'unitName': 'g', 'value': 1.09},
                 {
                   'nutrientName': 'Carbohydrate, by difference',
+                  'unitName': 'g',
                   'value': 22.84,
                 },
-                {'nutrientName': 'Total lipid (fat)', 'value': 0.33},
+                {
+                  'nutrientName': 'Total lipid (fat)',
+                  'unitName': 'g',
+                  'value': 0.33,
+                },
               ],
             },
           ],
@@ -109,10 +126,7 @@ void main() {
     final service = NutritionService(client: client);
 
     expect(
-      () => service.searchFoods(
-        query: 'banana',
-        apiKey: 'test-key',
-      ),
+      () => service.searchFoods(query: 'banana', apiKey: 'test-key'),
       throwsStateError,
     );
   });

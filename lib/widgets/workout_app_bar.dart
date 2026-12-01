@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../theme/digigym_dashboard_theme.dart';
+import 'duo_layout.dart';
 
 /// Let enlarged titles wrap instead of clipping inside a fixed toolbar height.
 AppBar workoutAppBar(
@@ -10,7 +11,10 @@ AppBar workoutAppBar(
   required String title,
   bool showBack = false,
   bool large = false,
+  bool? centerTitle,
+  bool lowerOnExpandedDuo = false,
   ThemeData? theme,
+  Color? backColor,
   List<Widget> actions = const [],
 }) {
   final style = (theme ?? Theme.of(context)).textTheme.titleLarge?.copyWith(
@@ -31,23 +35,38 @@ AppBar workoutAppBar(
               actions.length * kMinInteractiveDimension,
         ),
       );
-  final height = math.max(kToolbarHeight, painter.height + 16);
+  // Centering the padded title shifts its text down 10 points. Keep the
+  // existing toolbar height wherever the title and inset fit.
+  // iPhone Duo alignment is applied once by the shared page/route inset.
+  // Preserve the existing toolbar treatment for other expanded clients.
+  final inset =
+      lowerOnExpandedDuo &&
+          DuoLayout.hasExpandedLandscape(context) &&
+          Theme.of(context).platform != TargetPlatform.iOS
+      ? 20.0
+      : 0.0;
+  final height = math.max(kToolbarHeight, painter.height + math.max(16, inset));
   painter.dispose();
+  final heading = Text(title);
   return AppBar(
+    centerTitle: centerTitle,
     automaticallyImplyLeading: showBack,
     leading: showBack
         ? BackButton(
             color:
-                (theme ?? Theme.of(context))
-                    .extension<DigiGymSurfaces>()
-                    ?.navigationActive ??
-                DigiGymDarkColors.electricGreen,
+                backColor ??
+                DigiGymActionColors.forTheme(theme ?? Theme.of(context)),
           )
         : null,
     titleSpacing: 20,
     toolbarHeight: height,
     titleTextStyle: style,
-    title: Text(title),
+    title: inset == 0
+        ? heading
+        : Padding(
+            padding: EdgeInsets.only(top: inset),
+            child: heading,
+          ),
     actions: actions,
   );
 }

@@ -12,6 +12,10 @@ void main() {
       for (final tutorial in exerciseTutorials) {
         expect(tutorial.name.trim(), isNotEmpty);
         expect(tutorial.description.trim(), isNotEmpty);
+        final video = Uri.parse(tutorial.videoUrl);
+        expect(video.scheme, 'https');
+        expect(video.host, anyOf('www.youtube.com', 'youtube.com', 'youtu.be'));
+        expect(video.path, isNotEmpty);
       }
     });
   });
@@ -19,11 +23,15 @@ void main() {
   group('ExerciseTutorialList', () {
     Future<void> pump(WidgetTester tester) => tester.pumpWidget(
       const MaterialApp(
-        home: Scaffold(body: SingleChildScrollView(child: ExerciseTutorialList())),
+        home: Scaffold(
+          body: SingleChildScrollView(child: ExerciseTutorialList()),
+        ),
       ),
     );
 
-    testWidgets('expands and collapses and shows no sets or rest', (tester) async {
+    testWidgets('expands and collapses and shows no sets or rest', (
+      tester,
+    ) async {
       await pump(tester);
       final first = exerciseTutorials.first;
       expect(find.text(first.description), findsNothing);
@@ -44,7 +52,13 @@ void main() {
         const MaterialApp(
           home: Scaffold(
             body: ExerciseTutorialList(
-              tutorials: [ExerciseTutorial(name: 'Test move', description: 'Test text')],
+              tutorials: [
+                ExerciseTutorial(
+                  name: 'Test move',
+                  description: 'Test text',
+                  videoUrl: 'https://example.com/tutorial',
+                ),
+              ],
             ),
           ),
         ),

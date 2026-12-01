@@ -116,7 +116,7 @@ void main() {
         quantity: const IngredientQuantity(2, IngredientUnit.item),
       );
       expect(custom.name, 'Apples');
-      expect(custom.quantityLabel, '2 items');
+      expect(custom.quantityLabel, '2 count');
       controller.reconcile([mealCatalog.first]);
       expect(
         controller.items.singleWhere((row) => row.id == first.id).purchased,
@@ -139,7 +139,7 @@ void main() {
       expect(() => controller.addCustom('a' * 81), throwsArgumentError);
     },
   );
-  test('changed meals update generated quantities, keep custom items and require purchase review', () {
+  test('explicit changed meals update generated quantities and preserve checkoffs and custom items', () {
     final controller = GroceryListController(accountKey: 'a');
     addTearDown(controller.dispose);
     controller.reconcile([mealCatalog.first]);
@@ -148,7 +148,7 @@ void main() {
     controller.reconcile([mealCatalog.first, mealCatalog[9]]);
     expect(
       controller.items.singleWhere((row) => row.id == 'rice-cooked').purchased,
-      isFalse,
+      isTrue,
     );
     expect(
       controller.items

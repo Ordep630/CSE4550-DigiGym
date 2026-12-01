@@ -14,6 +14,7 @@ import 'package:digigym_backend_client/src/protocol/protocol.dart' as _ikjknwtv;
 import 'package:serverpod_auth_core_client/serverpod_auth_core_client.dart'
     as _iacc;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
+import '../nutrition/food_portion.dart' as _ine0b2id;
 
 abstract class FoodEntry
     implements _isc.SerializableModel, _isc.ProtocolSerialization {
@@ -24,10 +25,13 @@ abstract class FoodEntry
     this.fdcId,
     required this.name,
     required this.calories,
+    required this.consumedAt,
     this.proteinGrams,
     this.carbohydrateGrams,
     this.fatGrams,
-    required this.consumedAt,
+    this.portion,
+    this.mealCategory,
+    this.requestId,
   });
 
   factory FoodEntry({
@@ -37,10 +41,13 @@ abstract class FoodEntry
     int? fdcId,
     required String name,
     required int calories,
+    required DateTime consumedAt,
     double? proteinGrams,
     double? carbohydrateGrams,
     double? fatGrams,
-    required DateTime consumedAt,
+    _ine0b2id.FoodPortion? portion,
+    String? mealCategory,
+    String? requestId,
   }) = _FoodEntryImpl;
 
   factory FoodEntry.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -57,13 +64,20 @@ abstract class FoodEntry
       fdcId: jsonSerialization['fdcId'] as int?,
       name: jsonSerialization['name'] as String,
       calories: jsonSerialization['calories'] as int,
+      consumedAt: _isc.DateTimeJsonExtension.fromJson(
+        jsonSerialization['consumedAt'],
+      ),
       proteinGrams: (jsonSerialization['proteinGrams'] as num?)?.toDouble(),
       carbohydrateGrams: (jsonSerialization['carbohydrateGrams'] as num?)
           ?.toDouble(),
       fatGrams: (jsonSerialization['fatGrams'] as num?)?.toDouble(),
-      consumedAt: _isc.DateTimeJsonExtension.fromJson(
-        jsonSerialization['consumedAt'],
-      ),
+      portion: jsonSerialization['portion'] == null
+          ? null
+          : _ikjknwtv.Protocol().deserialize<_ine0b2id.FoodPortion>(
+              jsonSerialization['portion'],
+            ),
+      mealCategory: jsonSerialization['mealCategory'] as String?,
+      requestId: jsonSerialization['requestId'] as String?,
     );
   }
 
@@ -82,13 +96,19 @@ abstract class FoodEntry
 
   int calories;
 
+  DateTime consumedAt;
+
   double? proteinGrams;
 
   double? carbohydrateGrams;
 
   double? fatGrams;
 
-  DateTime consumedAt;
+  _ine0b2id.FoodPortion? portion;
+
+  String? mealCategory;
+
+  String? requestId;
 
   /// Returns a shallow copy of this [FoodEntry]
   /// with some or all fields replaced by the given arguments.
@@ -100,10 +120,13 @@ abstract class FoodEntry
     int? fdcId,
     String? name,
     int? calories,
+    DateTime? consumedAt,
     double? proteinGrams,
     double? carbohydrateGrams,
     double? fatGrams,
-    DateTime? consumedAt,
+    _ine0b2id.FoodPortion? portion,
+    String? mealCategory,
+    String? requestId,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -115,10 +138,13 @@ abstract class FoodEntry
       if (fdcId != null) 'fdcId': fdcId,
       'name': name,
       'calories': calories,
+      'consumedAt': consumedAt.toJson(),
       if (proteinGrams != null) 'proteinGrams': proteinGrams,
       if (carbohydrateGrams != null) 'carbohydrateGrams': carbohydrateGrams,
       if (fatGrams != null) 'fatGrams': fatGrams,
-      'consumedAt': consumedAt.toJson(),
+      if (portion != null) 'portion': portion?.toJson(),
+      if (mealCategory != null) 'mealCategory': mealCategory,
+      if (requestId != null) 'requestId': requestId,
     };
   }
 
@@ -132,10 +158,13 @@ abstract class FoodEntry
       if (fdcId != null) 'fdcId': fdcId,
       'name': name,
       'calories': calories,
+      'consumedAt': consumedAt.toJson(),
       if (proteinGrams != null) 'proteinGrams': proteinGrams,
       if (carbohydrateGrams != null) 'carbohydrateGrams': carbohydrateGrams,
       if (fatGrams != null) 'fatGrams': fatGrams,
-      'consumedAt': consumedAt.toJson(),
+      if (portion != null) 'portion': portion?.toJsonForProtocol(),
+      if (mealCategory != null) 'mealCategory': mealCategory,
+      if (requestId != null) 'requestId': requestId,
     };
   }
 
@@ -155,10 +184,13 @@ class _FoodEntryImpl extends FoodEntry {
     int? fdcId,
     required String name,
     required int calories,
+    required DateTime consumedAt,
     double? proteinGrams,
     double? carbohydrateGrams,
     double? fatGrams,
-    required DateTime consumedAt,
+    _ine0b2id.FoodPortion? portion,
+    String? mealCategory,
+    String? requestId,
   }) : super._(
          id: id,
          authUserId: authUserId,
@@ -166,10 +198,13 @@ class _FoodEntryImpl extends FoodEntry {
          fdcId: fdcId,
          name: name,
          calories: calories,
+         consumedAt: consumedAt,
          proteinGrams: proteinGrams,
          carbohydrateGrams: carbohydrateGrams,
          fatGrams: fatGrams,
-         consumedAt: consumedAt,
+         portion: portion,
+         mealCategory: mealCategory,
+         requestId: requestId,
        );
 
   /// Returns a shallow copy of this [FoodEntry]
@@ -183,10 +218,13 @@ class _FoodEntryImpl extends FoodEntry {
     Object? fdcId = _Undefined,
     String? name,
     int? calories,
+    DateTime? consumedAt,
     Object? proteinGrams = _Undefined,
     Object? carbohydrateGrams = _Undefined,
     Object? fatGrams = _Undefined,
-    DateTime? consumedAt,
+    Object? portion = _Undefined,
+    Object? mealCategory = _Undefined,
+    Object? requestId = _Undefined,
   }) {
     return FoodEntry(
       id: id is int? ? id : this.id,
@@ -197,12 +235,17 @@ class _FoodEntryImpl extends FoodEntry {
       fdcId: fdcId is int? ? fdcId : this.fdcId,
       name: name ?? this.name,
       calories: calories ?? this.calories,
+      consumedAt: consumedAt ?? this.consumedAt,
       proteinGrams: proteinGrams is double? ? proteinGrams : this.proteinGrams,
       carbohydrateGrams: carbohydrateGrams is double?
           ? carbohydrateGrams
           : this.carbohydrateGrams,
       fatGrams: fatGrams is double? ? fatGrams : this.fatGrams,
-      consumedAt: consumedAt ?? this.consumedAt,
+      portion: portion is _ine0b2id.FoodPortion?
+          ? portion
+          : this.portion?.copyWith(),
+      mealCategory: mealCategory is String? ? mealCategory : this.mealCategory,
+      requestId: requestId is String? ? requestId : this.requestId,
     );
   }
 }

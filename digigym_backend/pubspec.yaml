@@ -8,4 +8,6 @@ workspace:
   - digigym_backend_client
   - digigym_backend_server
   - digigym_backend_flutter
+  - digigym_nutrition
+  - digigym_workout
 

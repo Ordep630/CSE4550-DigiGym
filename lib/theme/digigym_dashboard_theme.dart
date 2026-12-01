@@ -6,12 +6,26 @@ abstract final class DigiGymDarkColors {
   static const graphite = Color(0xFF0C1010);
   static const charcoal = Color(0xFF1A201E);
   static const electricGreen = Color(0xFF70FF45);
+  // Existing left-hand stop of the normal enabled Login button.
+  static const loginGreen = Color(0xFF3CBF5F);
   // Softer right-hand stop of the approved Login button gradient.
   static const softGreen = Color(0xFF67E780);
   // Existing Profile Log Out red, shared with destructive dialog actions.
   static const destructive = Color(0xFFFF5F68);
   static const primaryText = Color(0xFFF4F7F5);
+  // Approved native dark text; surface ink remains independent of typography.
+  static const softPrimaryText = Color(0xFFE8EEEC);
   static const secondaryText = Color(0xFFABB5AF);
+}
+
+/// Content controls reuse the enabled Login button's actual colors. Navigation
+/// has its own approved palette and never consumes this content-only token.
+abstract final class DigiGymActionColors {
+  static Color forTheme(ThemeData theme) => theme.brightness == Brightness.dark
+      ? DigiGymDarkColors.loginGreen
+      : DigiGymSurfaces.light.accent;
+
+  static Color of(BuildContext context) => forTheme(Theme.of(context));
 }
 
 /// Semantic colors shared by saved fitness-level labels and indicators.
@@ -35,6 +49,15 @@ abstract final class DigiGymDashboardTheme {
   static const numberFont = 'DigiGymDoto';
   static const cardRadius = 16.0;
 
+  static Color primaryTextOf(BuildContext context, {Color? fallback}) {
+    final theme = Theme.of(context);
+    return theme.brightness == Brightness.dark &&
+            (theme.platform == TargetPlatform.iOS ||
+                theme.platform == TargetPlatform.android)
+        ? DigiGymDarkColors.softPrimaryText
+        : fallback ?? theme.colorScheme.onSurface;
+  }
+
   /// Only the light dashboard calorie flame: a compact warm separation shadow.
   static const calorieFlameLightShadow = Shadow(
     color: Color(0x487F6A24),
@@ -43,8 +66,85 @@ abstract final class DigiGymDashboardTheme {
   );
 
   /// Apply to page content, leaving navigation typography untouched.
-  static ThemeData content(ThemeData base) =>
-      base.copyWith(textTheme: base.textTheme.apply(fontFamily: textFont));
+  static ThemeData content(ThemeData base) {
+    final themed = controls(base)
+        .copyWith(textTheme: base.textTheme.apply(fontFamily: textFont));
+    if (themed.brightness != Brightness.dark ||
+        (themed.platform != TargetPlatform.iOS &&
+            themed.platform != TargetPlatform.android)) {
+      return themed;
+    }
+    // Resolve the default title after applying the content font, preserving
+    // its existing metrics and leaving subtitle and icon colors independent.
+    final title =
+        themed.listTileTheme.titleTextStyle ??
+        (themed.useMaterial3 ||
+                themed.listTileTheme.style == ListTileStyle.drawer
+            ? themed.textTheme.bodyLarge
+            : themed.textTheme.titleMedium);
+    // Raw app themes are not localized yet. Main/route content calls this
+    // again with Theme.of(context), once Flutter has resolved font metrics.
+    if (title?.fontSize == null) return themed;
+    final primary =
+        title?.color == null ||
+        title?.color == Colors.white ||
+        title?.color == themed.colorScheme.onSurface ||
+        title?.color == DigiGymDarkColors.softPrimaryText;
+    return primary
+        ? themed.copyWith(
+            listTileTheme: themed.listTileTheme.copyWith(
+              titleTextStyle: title?.copyWith(
+                color: DigiGymDarkColors.softPrimaryText,
+              ),
+            ),
+          )
+        : themed;
+  }
+
+  /// Scoped below the navigation's Theme, including when pushed forms opt in.
+  /// Keep every navigation, glass and background field of DigiGymSurfaces intact.
+  static ThemeData controls(ThemeData base) {
+    final green = DigiGymActionColors.forTheme(base);
+    final light = base.brightness == Brightness.light;
+    final ink = light
+        ? DigiGymSurfaces.light.onAccent
+        : DigiGymDarkColors.graphite;
+    final surfaces =
+        base.extension<DigiGymSurfaces>() ??
+        (light ? DigiGymSurfaces.light : DigiGymSurfaces.dark);
+    final container = Color.alphaBlend(
+      green.withValues(alpha: .16),
+      base.colorScheme.surface,
+    );
+    return base.copyWith(
+      primaryColor: green,
+      colorScheme: base.colorScheme.copyWith(
+        primary: green,
+        onPrimary: ink,
+        primaryContainer: container,
+        onPrimaryContainer: green,
+        secondary: green,
+        onSecondary: ink,
+        secondaryContainer: container,
+        onSecondaryContainer: green,
+      ),
+      extensions: [
+        ...base.extensions.values.where((value) => value is! DigiGymSurfaces),
+        surfaces.copyWith(accent: green, onAccent: ink),
+      ],
+      iconTheme: base.iconTheme.copyWith(color: green),
+      tabBarTheme: base.tabBarTheme.copyWith(
+        labelColor: green,
+        indicatorColor: green,
+      ),
+      textSelectionTheme: base.textSelectionTheme.copyWith(
+        cursorColor: green,
+        selectionColor: green.withValues(alpha: .24),
+        selectionHandleColor: green,
+      ),
+      snackBarTheme: base.snackBarTheme.copyWith(actionTextColor: green),
+    );
+  }
 
   static ThemeData dark(ThemeData base) {
     final colors =
@@ -64,9 +164,14 @@ abstract final class DigiGymDashboardTheme {
           onSurfaceVariant: DigiGymDarkColors.secondaryText,
           outlineVariant: DigiGymDarkColors.primaryText.withValues(alpha: 0.08),
         );
+    final primaryInk =
+        (base.platform == TargetPlatform.iOS ||
+            base.platform == TargetPlatform.android)
+        ? DigiGymDarkColors.softPrimaryText
+        : colors.onSurface;
     final text = base.textTheme.apply(
-      bodyColor: colors.onSurface,
-      displayColor: colors.onSurface,
+      bodyColor: primaryInk,
+      displayColor: primaryInk,
     );
 
     return base.copyWith(
@@ -91,7 +196,7 @@ abstract final class DigiGymDashboardTheme {
       listTileTheme: base.listTileTheme.copyWith(iconColor: colors.primary),
       expansionTileTheme: base.expansionTileTheme.copyWith(
         textColor: colors.primary,
-        collapsedTextColor: colors.onSurface,
+        collapsedTextColor: primaryInk,
         iconColor: colors.primary,
         collapsedIconColor: colors.onSurfaceVariant,
         backgroundColor: Colors.transparent,

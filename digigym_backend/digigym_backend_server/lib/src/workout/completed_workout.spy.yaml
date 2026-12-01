@@ -8,6 +8,28 @@ fields:
   details: String
   completedAt: DateTime
 
+  # Null on legacy saves. Finalization validates metadata and calculates eligibility.
+  clientSessionId: UuidValue?
+  activeMilliseconds: int?
+  plannedSeconds: int?
+  outcome: WorkoutOutcome?
+  completionPolicyVersion: int?
+  planProvenance: String?
+  startedAt: DateTime?
+  endedAt: DateTime?
+  completionLocalDay: String?
+  completionUtcOffsetMinutes: int?
+  prescribedWorkUnits: int?
+  completedPrescribedWorkUnits: int?
+  recordedCompletion: double?
+  activityEligible: bool?
+  planCompletionEligible: bool?
+  planCalorieEstimate: double?
+  estimateMethod: String?
+
 indexes:
   completed_workout_auth_user_completed_at_idx:
     fields: authUserId, completedAt
+  completed_workout_owner_session_idx:
+    fields: authUserId, clientSessionId
+    unique: true

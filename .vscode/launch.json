@@ -1,0 +1,23 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "DigiGym (normal)",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main.dart",
+      "toolArgs": ["--flavor", "production"]
+    },
+    {
+      "name": "DigiGym Demo (offline)",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main_demo.dart",
+      "toolArgs": [
+        "--flavor", "demo",
+        "--dart-define=DIGIGYM_DEMO_BUILD=true",
+        "--dart-define=DIGIGYM_DEMO_DATE=2026-11-17"
+      ]
+    }
+  ]
+}

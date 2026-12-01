@@ -1,0 +1,7 @@
+enum: WorkoutOutcome
+serialized: byName
+values:
+  - endedWithoutActivity
+  - partiallyCompleted
+  - completedAsPlanned
+  - activityRecorded

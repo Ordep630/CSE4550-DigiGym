@@ -1,0 +1,12 @@
+class: AccountDocument
+table: account_document
+fields:
+  authUser: module:serverpod_auth_core:AuthUser?, relation(onDelete=Cascade)
+  namespace: String
+  payload: String
+  revision: int
+  updatedAt: DateTime
+indexes:
+  account_document_owner_namespace_idx:
+    fields: authUserId, namespace
+    unique: true

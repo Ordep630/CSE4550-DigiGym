@@ -1,0 +1,13 @@
+# Retry tombstone only; detailed activity lives under CompletedWorkout.
+class: WorkoutFinalizationKey
+serverOnly: true
+table: workout_finalization_key
+fields:
+  authUser: module:serverpod_auth_core:AuthUser?, relation(onDelete=Cascade)
+  clientSessionId: UuidValue
+  requestDigest: String
+  receipt: WorkoutFinalizationReceipt
+indexes:
+  workout_finalization_owner_session_idx:
+    fields: authUserId, clientSessionId
+    unique: true

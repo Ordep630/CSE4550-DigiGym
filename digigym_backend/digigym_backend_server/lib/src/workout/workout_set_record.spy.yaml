@@ -1,0 +1,27 @@
+class: WorkoutSetRecord
+table: workout_set_record
+fields:
+  workout: CompletedWorkout?, relation(onDelete=Cascade)
+  exercise: WorkoutExerciseRecord?, relation(onDelete=Cascade)
+  clientSetId: UuidValue
+  setOrder: int
+  setType: WorkoutSetType
+  prescribedSlot: int?
+  repetitions: int?
+  durationSeconds: int?
+  distanceMeters: double?
+  weight: double?
+  weightUnit: WorkoutWeightUnit?
+  completedAt: DateTime
+  notes: String?
+  effort: double?
+indexes:
+  workout_set_identity_idx:
+    fields: workoutId, clientSetId
+    unique: true
+  workout_set_order_idx:
+    fields: exerciseId, setOrder
+    unique: true
+  workout_prescribed_slot_idx:
+    fields: exerciseId, prescribedSlot
+    unique: true

@@ -1,0 +1,7 @@
+enum: WorkoutExerciseKind
+serialized: byName
+values:
+  - strength
+  - timed
+  - cardio
+  - unstructured

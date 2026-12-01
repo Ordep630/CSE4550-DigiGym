@@ -1,3 +1,5 @@
+import '../theme/digigym_dashboard_theme.dart';
+
 import 'package:flutter/material.dart';
 
 import '../theme/digigym_dot_typography.dart';
@@ -85,7 +87,7 @@ class DotMatrixText extends StatelessWidget {
         child: CustomPaint(
           painter: DotMatrixPainter(
             text: text,
-            color: color ?? Theme.of(context).colorScheme.onSurface,
+            color: color ?? DigiGymDashboardTheme.primaryTextOf(context),
             softenedDigits: softenedDigits,
             fillRatio: fillRatio,
           ),

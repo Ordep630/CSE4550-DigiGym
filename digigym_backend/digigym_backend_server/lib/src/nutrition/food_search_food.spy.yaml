@@ -1,0 +1,4 @@
+class: FoodSearchFood
+fields:
+  name: String
+  portion: FoodPortion

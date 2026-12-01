@@ -10,25 +10,42 @@ class WorkoutGlassCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
   final EdgeInsetsGeometry margin;
+  final bool selectionOutline;
+  final Color? selectionColor;
 
   const WorkoutGlassCard({
     super.key,
     required this.child,
     this.padding = const EdgeInsets.all(16),
     this.margin = EdgeInsets.zero,
+    this.selectionOutline = false,
+    this.selectionColor,
   });
 
   @override
   Widget build(BuildContext context) {
     final light = Theme.of(context).brightness == Brightness.light;
-    return DashboardGlassCard(
-      padding: padding,
+    return Container(
       margin: margin,
-      cornerRadius: DigiGymDashboardTheme.cardRadius,
-      surfaceOpacity: light ? DigiGymWorkoutTheme.cardSurfaceOpacity : 1,
-      lightingOpacity: light ? DigiGymWorkoutTheme.cardLightingOpacity : 1,
-      backdropSigma: light ? DigiGymWorkoutTheme.cardBackdropSigma : 0,
-      child: child,
+      foregroundDecoration: selectionOutline
+          ? BoxDecoration(
+              borderRadius: BorderRadius.circular(
+                DigiGymDashboardTheme.cardRadius,
+              ),
+              border: Border.all(
+                color: (selectionColor ?? DigiGymActionColors.of(context))
+                    .withValues(alpha: .5),
+              ),
+            )
+          : null,
+      child: DashboardGlassCard(
+        padding: padding,
+        cornerRadius: DigiGymDashboardTheme.cardRadius,
+        surfaceOpacity: light ? DigiGymWorkoutTheme.cardSurfaceOpacity : 1,
+        lightingOpacity: light ? DigiGymWorkoutTheme.cardLightingOpacity : 1,
+        backdropSigma: light ? DigiGymWorkoutTheme.cardBackdropSigma : 0,
+        child: child,
+      ),
     );
   }
 }

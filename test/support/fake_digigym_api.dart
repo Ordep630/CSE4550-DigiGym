@@ -119,7 +119,8 @@ class FakeDigiGymApi extends DigiGymApi {
   }
 
   @override
-  String? get authenticatedAccountId => null;
+  String? get authenticatedAccountId =>
+      authenticated ? restoredProfile?.accountId : null;
 
   @override
   Future<void> signOut() async {

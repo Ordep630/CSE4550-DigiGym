@@ -21,6 +21,13 @@ class StatCard extends StatelessWidget {
 
   /// Retain compact numerical typography when embedding a former small card.
   final bool? compactNumber;
+  final bool centerContent;
+  final bool solidIcon;
+
+  static const compactFontSize = 27.0 * 1.17;
+  static const compactUnitFontSize = 27.0 * .53;
+  static const iconGap = 10.0;
+  static const iconSize = 32.0;
 
   const StatCard({
     super.key,
@@ -36,6 +43,8 @@ class StatCard extends StatelessWidget {
     this.lightIconShadow,
     this.statisticTypography = false,
     this.compactNumber,
+    this.centerContent = false,
+    this.solidIcon = false,
   });
 
   @override
@@ -45,22 +54,26 @@ class StatCard extends StatelessWidget {
     final originalSize = !compact && dotted ? 29.0 : 27.0;
     final numberScale = !dotted ? 1.0 : (compact ? 1.17 : 1.15);
     final content = Row(
+      mainAxisSize: centerContent ? MainAxisSize.min : MainAxisSize.max,
       children: [
         if (iconGlowOnly)
           SoftGlowIcon(
             icon: icon,
+            solid: solidIcon,
+            size: iconSize,
             color: iconColor ?? theme.colorScheme.primary,
             lightShadow: lightIconShadow,
           )
         else
           DashboardIconBadge(
             icon: icon,
-            size: 32,
+            size: iconSize,
             color: iconColor,
             luminous: false,
           ),
-        const SizedBox(width: 10),
-        Expanded(
+        const SizedBox(width: iconGap),
+        Flexible(
+          fit: centerContent ? FlexFit.loose : FlexFit.tight,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -69,12 +82,17 @@ class StatCard extends StatelessWidget {
                 value: value,
                 statisticTypography: statisticTypography,
                 dotted: dotted,
-                fontSize: originalSize * numberScale,
+                fontSize: compact && dotted
+                    ? compactFontSize
+                    : originalSize * numberScale,
                 // Larger glyphs use the existing line box and unit sizing.
                 lineHeight: 1.2 / numberScale,
-                unitFontSize: originalSize * 0.53,
+                unitFontSize: compact
+                    ? compactUnitFontSize
+                    : originalSize * .53,
                 color: highlightValue ? theme.colorScheme.primary : null,
                 fitToWidth: fitNumber,
+                shrinkWrap: centerContent,
               ),
               const SizedBox(height: 3),
               Text(

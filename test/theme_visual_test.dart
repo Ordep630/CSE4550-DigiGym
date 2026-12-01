@@ -110,13 +110,14 @@ void main() {
               light: light,
             );
             final brandRegion = _brandRegion(tester);
+            final lightRegions = light ? _lightHomeRegions(tester) : <Rect>[];
             await expectOnlyRegionsChanged(
               tester,
               find.byType(HomeScreen),
               reference:
                   'test/goldens/dashboard_sprint3_${light ? 'light_nav30' : 'dark_typography_correction'}_${platform.name}.png',
-              regions: [brandRegion],
-              reason: 'Only the header logo may differ from the approved Home reference.',
+              regions: [brandRegion, ...lightRegions],
+              reason: 'The logo and approved Light styling have dedicated paint regions.',
             );
             await expectLater(
               find.byType(HomeScreen),
@@ -134,8 +135,13 @@ void main() {
                 find.byType(MaterialApp),
                 reference:
                     'test/goldens/dashboard_sprint3_light_bmi_nav30_${platform.name}.png',
-                regions: [brandRegion],
-                reason: 'The popup and underlying content must match outside the header logo.',
+                regions: [
+                  brandRegion,
+                  ...lightRegions,
+                  // The glass samples the revised colors behind the popup.
+                  tester.getRect(find.byType(Dialog)).inflate(1),
+                ],
+                reason: 'The popup backdrop samples the revised Light colors.',
               );
               await expectLater(
                 find.byType(MaterialApp),
@@ -270,6 +276,31 @@ Rect _brandRegion(WidgetTester tester) => tester
     .getRect(find.byKey(const ValueKey('dashboard-brand-logo')))
     .inflate(1);
 
+List<Rect> _lightHomeRegions(WidgetTester tester) => [
+  for (final (prefix, padding) in [
+    ('week-label-', 8.0),
+    ('week-badge-', 20.0),
+    ('month-weekday-', 2.0),
+    ('navigation-icon-0', 1.0),
+  ])
+    for (final element in find.byWidgetPredicate((widget) {
+      return switch (widget.key) {
+        ValueKey<String>(value: final name) => name.startsWith(prefix),
+        _ => false,
+      };
+    }).evaluate())
+      tester.getRect(find.byWidget(element.widget)).inflate(padding),
+  for (final key in ['dashboard-workout-action', 'dashboard-calories-action'])
+    tester
+        .getRect(
+          find.descendant(
+            of: find.byKey(ValueKey(key)),
+            matching: find.byType(SoftGlowIcon),
+          ),
+        )
+        .inflate(4),
+];
+
 /// Stage 1C typography is restored everywhere except the three statistics.
 /// Light Stage 1D icon, flame and navigation improvements remain allowed here;
 /// the separate pre-experiment check freezes everything outside Stage 1E regions.
@@ -327,6 +358,7 @@ Future<void> _expectProtectedAppearance(
             .evaluate())
       tester.getRect(find.byWidget(element.widget)).inflate(1),
     if (light) ...[
+      ..._lightHomeRegions(tester),
       tester.getRect(find.byType(FloatingBottomNavigationBar)),
       for (final type in [SoftGlowIcon, DailyStreakIndicator])
         for (final element in find.byType(type).evaluate())
@@ -438,6 +470,7 @@ Future<void> _expectTypographyCorrectionPreserved(
     }
   }
   if (light) {
+    masks.addAll(_lightHomeRegions(tester));
     final calorie = find.descendant(
       of: find.byKey(const ValueKey('dashboard-calories-action')),
       matching: find.byType(SoftGlowIcon),

@@ -6,6 +6,8 @@ import '../theme/digigym_dashboard_theme.dart';
 import '../theme/digigym_screen_theme.dart';
 import 'digigym_brand_logo.dart';
 import 'digigym_page_shell.dart';
+import 'duo_layout.dart';
+import 'profile_components.dart';
 
 /// Shared authentication/profile presentation. Login keeps its approved layout.
 class DigiGymFormPage extends StatelessWidget {
@@ -21,46 +23,53 @@ class DigiGymFormPage extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) => DigiGymPageShell(
-    child: Builder(
-      // The title scrolls with the form so 3x text plus an open keyboard
-      // cannot consume the entire viewport with a fixed-height header.
-      builder: (context) => SingleChildScrollView(
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 4, 16, 4),
-              child: Row(
-                children: [
-                  if (showBack && Navigator.canPop(context))
-                    BackButton(
-                      color: DigiGymScreenTheme.isLight(context)
-                          ? DigiGymSurfaces.light.accent
-                          : DigiGymDarkColors.electricGreen,
-                    )
-                  else
-                    const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      title,
-                      style: Theme.of(context).textTheme.titleLarge
-                          ?.copyWith(fontWeight: FontWeight.w600),
+  Widget build(BuildContext context) => DuoSafeRoute(
+    child: DigiGymPageShell(
+      paintBackground: !ProfileDestinationViewport.inheritsBackground(context),
+      bottomSafeArea: !ProfileDestinationViewport.inheritsBackground(context),
+      child: Builder(
+        // The title scrolls with the form so 3x text plus an open keyboard
+        // cannot consume the entire viewport with a fixed-height header.
+        builder: (context) => SingleChildScrollView(
+          padding: EdgeInsets.only(
+            bottom: ProfileDestinationViewport.bottomClearance(context),
+          ),
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 4, 16, 4),
+                child: Row(
+                  children: [
+                    if (showBack && Navigator.canPop(context))
+                      BackButton(
+                        color: DigiGymScreenTheme.isLight(context)
+                            ? DigiGymSurfaces.light.accent
+                            : DigiGymActionColors.of(context),
+                      )
+                    else
+                      const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        title,
+                        style: Theme.of(context).textTheme.titleLarge
+                            ?.copyWith(fontWeight: FontWeight.w600),
+                      ),
                     ),
-                  ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 440),
-                  child: child,
+                  ],
                 ),
               ),
-            ),
-          ],
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 440),
+                    child: child,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     ),
@@ -100,12 +109,14 @@ BoxDecoration digiGymFieldSurface(BuildContext context) =>
 class DigiGymGlassField extends StatelessWidget {
   final Widget child;
   final bool alignLightSurface;
+  final bool alignSurface;
   final double radius;
 
   const DigiGymGlassField({
     super.key,
     required this.child,
     this.alignLightSurface = false,
+    this.alignSurface = false,
     this.radius = 28,
   });
 
@@ -117,7 +128,9 @@ class DigiGymGlassField extends StatelessWidget {
           borderRadius: BorderRadius.circular(radius),
           child: BackdropFilter(
             filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-            child: alignLightSurface && DigiGymScreenTheme.isLight(context)
+            child:
+                alignSurface ||
+                    (alignLightSurface && DigiGymScreenTheme.isLight(context))
                 ? const SizedBox.expand()
                 : DecoratedBox(decoration: digiGymFieldSurface(context)),
           ),
@@ -144,7 +157,7 @@ InputDecoration digiGymFormDecoration(
       : const Color(0x25D9E7DE);
   final focus = light
       ? DigiGymSurfaces.light.accent
-      : DigiGymDarkColors.electricGreen.withValues(alpha: .55);
+      : DigiGymActionColors.of(context).withValues(alpha: .55);
   final error = light ? colors.error : const Color(0xFFFFB4AB);
   OutlineInputBorder border(Color color) => digiGymFieldOutline(
     context,
@@ -175,10 +188,12 @@ OutlineInputBorder digiGymFieldOutline(
   required double radius,
   required Color color,
   required bool alignLightSurface,
+  bool alignSurface = false,
 }) {
   final corners = BorderRadius.circular(radius);
   final side = BorderSide(color: color);
-  final gradient = alignLightSurface && DigiGymScreenTheme.isLight(context)
+  final gradient =
+      alignSurface || (alignLightSurface && DigiGymScreenTheme.isLight(context))
       ? digiGymFieldSurface(context).gradient
       : null;
   return gradient == null
@@ -269,8 +284,8 @@ BoxDecoration digiGymFormActionSurface(BuildContext context, bool loading) {
         ? null
         : LinearGradient(
             colors: [
-              const Color(0xFF3CBF5F).withValues(alpha: opacity),
-              const Color(0xFF67E780).withValues(alpha: opacity),
+              DigiGymDarkColors.loginGreen.withValues(alpha: opacity),
+              DigiGymDarkColors.softGreen.withValues(alpha: opacity),
             ],
           ),
     boxShadow: loading

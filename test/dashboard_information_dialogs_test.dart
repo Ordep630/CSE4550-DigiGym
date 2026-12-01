@@ -183,12 +183,15 @@ void main() {
       final numbers = tester.widgetList<DashboardNumber>(
         find.byType(DashboardNumber),
       );
-      expect(numbers.length, 4);
+      expect(numbers.length, 1);
       expect(numbers.every((number) => number.value.endsWith(' Cal')), isTrue);
       for (final option in page.getMeals()) {
         expect(
-          numbers.any((number) => number.value == '${option.calories} Cal'),
-          isTrue,
+          find.descendant(
+            of: find.byKey(ValueKey('meal-${option.id}')),
+            matching: find.text('${option.calories} Cal'),
+          ),
+          findsOneWidget,
         );
       }
       final first = find.byKey(ValueKey('meal-${meal.id}'));

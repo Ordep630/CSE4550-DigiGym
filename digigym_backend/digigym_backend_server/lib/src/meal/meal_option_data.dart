@@ -7,15 +7,9 @@ final List<MealOption> mealOptions = [
     description: 'Cooked chicken and rice with steamed broccoli and olive oil.',
     serving: '1 bowl',
 
-    supportedGoals: [
-      FitnessGoal.buildMuscle,
-      FitnessGoal.gainWeight,
-    ],
+    supportedGoals: [FitnessGoal.buildMuscle, FitnessGoal.gainWeight],
 
-    compatibleDiets: [
-      'No Preference',
-      'High Protein',
-    ],
+    compatibleDiets: ['No Preference', 'High Protein'],
 
     ingredients: [
       MealIngredientOption(
@@ -65,11 +59,7 @@ final List<MealOption> mealOptions = [
       FitnessGoal.buildMuscle,
       FitnessGoal.gainWeight,
     ],
-    compatibleDiets: [
-      'No Preference',
-      'Vegetarian',
-      'High Protein',
-    ],
+    compatibleDiets: ['No Preference', 'Vegetarian', 'High Protein'],
     ingredients: [
       MealIngredientOption(
         id: 'greek-yogurt',
@@ -109,11 +99,7 @@ final List<MealOption> mealOptions = [
       FitnessGoal.buildMuscle,
       FitnessGoal.gainWeight,
     ],
-    compatibleDiets: [
-      'No Preference',
-      'Vegetarian',
-      'Vegan',
-    ],
+    compatibleDiets: ['No Preference', 'Vegetarian', 'Vegan'],
     ingredients: [
       MealIngredientOption(
         id: 'lentils-cooked',

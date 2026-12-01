@@ -7,11 +7,16 @@ import 'digigym_dialog.dart';
 Future<void> editWorkoutSchedule(
   BuildContext context,
   WorkoutScheduleController controller,
-) => showDialog<void>(
-  context: context,
-  barrierDismissible: false,
-  builder: (_) => _ScheduleEditor(controller: controller),
-);
+) async {
+  await controller.reload();
+  if (!context.mounted) return;
+  await showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => _ScheduleEditor(controller: controller),
+  );
+  await controller.reload();
+}
 
 class _ScheduleEditor extends StatefulWidget {
   final WorkoutScheduleController controller;
@@ -21,7 +26,10 @@ class _ScheduleEditor extends StatefulWidget {
 }
 
 class _ScheduleEditorState extends State<_ScheduleEditor> {
-  late final Set<int> _days = {...?widget.controller.workoutDays};
+  late final Set<int>? _baseDays = widget.controller.workoutDays == null
+      ? null
+      : Set.unmodifiable(widget.controller.workoutDays!);
+  late final Set<int> _days = {...?_baseDays};
   static const names = [
     'Sunday',
     'Monday',
@@ -56,7 +64,7 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
                   contentPadding: EdgeInsets.zero,
                   activeColor: Theme.of(context).brightness == Brightness.light
                       ? DigiGymSurfaces.of(context).accent
-                      : DigiGymDarkColors.softGreen,
+                      : DigiGymActionColors.of(context),
                   checkColor: Theme.of(context).brightness == Brightness.light
                       ? DigiGymSurfaces.of(context).onAccent
                       : null,
@@ -71,7 +79,9 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
                 ),
               const SizedBox(height: 12),
               Text(
-                'Saved securely to your account through Serverpod.',
+                controller.isSessionLocal
+                    ? 'Saved for this demo session only.'
+                    : 'Saved securely to your account through Serverpod.',
                 key: const ValueKey('schedule-server-storage-disclosure'),
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -105,7 +115,10 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
               onPressed: controller.saving
                   ? null
                   : () async {
-                      final saved = await controller.save(_days);
+                      final saved = await controller.save(
+                        _days,
+                        expected: (days: _baseDays),
+                      );
                       if (saved && context.mounted) Navigator.pop(context);
                     },
               child: Text(controller.saving ? 'Saving…' : 'Save Schedule'),

@@ -91,15 +91,14 @@ void main() {
 
     test('structured meal options respect vegan dietary preference', () {
       final result = service.recommendOptions(
-      createUser(dietaryPreference: 'Vegan'),
-    );
+        createUser(dietaryPreference: 'Vegan'),
+      );
 
       expect(result, isNotEmpty);
 
-    for (final meal in result) {
-      expect(meal.compatibleDiets, contains('Vegan'));
+      for (final meal in result) {
+        expect(meal.compatibleDiets, contains('Vegan'));
       }
     });
   });
-  
 }

@@ -1,0 +1,4 @@
+exception: WorkoutFinalizationException
+fields:
+  code: String
+  message: String

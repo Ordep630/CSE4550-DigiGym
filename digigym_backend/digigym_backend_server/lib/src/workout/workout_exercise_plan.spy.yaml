@@ -1,0 +1,15 @@
+class: WorkoutExercisePlan
+fields:
+  clientExerciseId: UuidValue
+  exerciseKey: String?
+  name: String
+  exerciseOrder: int
+  kind: WorkoutExerciseKind
+  originalPrescription: bool
+  plannedSetCount: int?
+  targetRepetitions: int?
+  targetDurationSeconds: int?
+  targetDistanceMeters: double?
+  restSeconds: int?
+  loadKind: WorkoutLoadKind?
+  equipment: String?

@@ -1,11 +1,14 @@
 import '../utils/measurement_units.dart';
+import 'meal_recipe.dart' show RecipeIngredient;
 
 enum GroceryCategory {
   produce('Produce'),
   protein('Protein'),
   dairyAndEggs('Dairy & Eggs'),
   grains('Grains'),
-  pantry('Pantry');
+  pantry('Pantry'),
+  frozen('Frozen Foods'),
+  beverages('Beverages');
 
   final String label;
   const GroceryCategory(this.label);
@@ -125,6 +128,9 @@ class Meal {
   final List<MealIngredient> ingredients;
   final Set<String> supportedGoals;
   final MealNutrition? providedNutrition;
+
+  /// Authoritative recipe quantities independent of ingredient nutrient density.
+  final List<RecipeIngredient>? sourceIngredients;
   final Set<String>? providedCompatibleDiets;
 
   Meal({
@@ -135,8 +141,16 @@ class Meal {
     required List<MealIngredient> ingredients,
     required Set<String> supportedGoals,
     this.providedNutrition,
+    List<RecipeIngredient>? sourceIngredients,
     this.providedCompatibleDiets,
-  }) : ingredients = List.unmodifiable(ingredients),
+  }) : assert(
+         sourceIngredients == null ||
+             (providedNutrition != null && providedCompatibleDiets != null),
+       ),
+       sourceIngredients = sourceIngredients == null
+           ? null
+           : List.unmodifiable(sourceIngredients),
+       ingredients = List.unmodifiable(ingredients),
        supportedGoals = Set.unmodifiable(supportedGoals);
   MealNutrition get nutrition =>
       providedNutrition ??
@@ -148,8 +162,11 @@ class Meal {
   int get proteinGrams => nutrition.proteinGrams.round();
   int get carbohydrateGrams => nutrition.carbohydrateGrams.round();
   int get fatGrams => nutrition.fatGrams.round();
-  bool get vegan => ingredients.every((item) => item.ingredient.vegan);
+  bool get vegan =>
+      providedCompatibleDiets?.contains('Vegan') ??
+      ingredients.every((item) => item.ingredient.vegan);
   bool get vegetarian =>
+      providedCompatibleDiets?.contains('Vegetarian') ??
       ingredients.every((item) => item.ingredient.vegetarian);
 
   /// App catalogue filter: >=25 g and >=20% estimated energy from protein.

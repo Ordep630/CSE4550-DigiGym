@@ -1,0 +1,6 @@
+class: AccountWriteResult
+fields:
+  accepted: bool
+  replayed: bool
+  mutationRevision: int?
+  document: AccountDocument?

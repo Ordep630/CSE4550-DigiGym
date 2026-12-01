@@ -2,7 +2,7 @@
 class: MealIngredientOption
 fields:
   # ingredient object fields
-  id: String 
+  id: String
   name: String
   amount: double
   unit: IngredientUnit

@@ -2,28 +2,35 @@ import 'package:digigym_backend_client/digigym_backend_client.dart' as backend;
 
 import 'meal.dart';
 
-Meal mealFromOption(backend.MealOption option) {
+/// The server currently omits ingredient category and nutrient density.
+/// Require an explicit, trusted catalogue instead of inventing Pantry/zero data.
+/// This adapter is not used to replace the working local recommendations.
+Meal mealFromOption(
+  backend.MealOption option, {
+  required Map<String, FoodIngredient> ingredientCatalog,
+}) {
   return Meal(
     id: option.id,
     name: option.name,
     description: option.description,
     serving: option.serving,
-    ingredients: option.ingredients
-        .map(
-          (item) => MealIngredient(
-            FoodIngredient(
-              id: item.id,
-              name: item.name,
-              category: GroceryCategory.pantry,
-              per100Grams: const MealNutrition(0, 0, 0, 0),
-            ),
-            IngredientQuantity(
-              item.amount,
-              _ingredientUnitFromBackend(item.unit),
-            ),
-          ),
-        )
-        .toList(),
+    ingredients: option.ingredients.map((item) {
+      final ingredient = ingredientCatalog[item.id];
+      if (ingredient == null) {
+        throw FormatException('Missing ingredient metadata: ${item.id}');
+      }
+      if (!item.amount.isFinite || item.amount <= 0) {
+        throw FormatException('Unsupported ingredient quantity: ${item.id}');
+      }
+      final quantity = IngredientQuantity(
+        item.amount,
+        _ingredientUnitFromBackend(item.unit),
+      );
+      if (quantity.baseUnit != IngredientUnit.gram) {
+        throw FormatException('Unsupported ingredient quantity: ${item.id}');
+      }
+      return MealIngredient(ingredient, quantity);
+    }).toList(),
     supportedGoals: option.supportedGoals.map(_fitnessGoalLabel).toSet(),
     providedNutrition: MealNutrition(
       option.calories.toDouble(),

@@ -79,7 +79,7 @@ class DailyStreakIndicator extends StatelessWidget {
             style: _numberStyle.copyWith(
               color: (days ?? 0) == 0
                   ? colors.onSurfaceVariant
-                  : colors.onSurface,
+                  : DigiGymDashboardTheme.primaryTextOf(context),
             ),
           ),
         ],

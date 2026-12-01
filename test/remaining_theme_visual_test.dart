@@ -3,7 +3,6 @@ import 'package:digigym/screens/login_screen.dart';
 import 'package:digigym/services/meal_recommendation_service.dart';
 import 'package:digigym/theme/digigym_dashboard_theme.dart';
 import 'package:digigym/utils/measurement_units.dart';
-import 'package:digigym/widgets/dashboard_number.dart';
 import 'package:digigym/widgets/digigym_brand_logo.dart';
 import 'package:digigym/widgets/dot_matrix_text.dart';
 import 'package:flutter/material.dart';
@@ -136,28 +135,23 @@ void main() {
           matching: find.byType(DotMatrixText),
         ),
       );
-      final regularCalories = tester
-          .widgetList<DashboardNumber>(find.byType(DashboardNumber))
-          .where((number) => !number.dotted)
+      final meal = const MealRecommendationService()
+          .recommend(actions.profile())
           .first;
-      final regularSpans =
-          tester
-                  .widget<Text>(
-                    find.descendant(
-                      of: find.byWidget(regularCalories),
-                      matching: find.byType(Text),
-                    ),
-                  )
-                  .textSpan!
-              as TextSpan;
-      final calorieStyles = regularSpans.children!.cast<TextSpan>().map(
-        (span) => (
-          span.text,
-          span.style!.fontFamily,
-          span.style!.fontSize,
-          span.style!.fontWeight,
+      final calorieText = tester.widget<Text>(
+        find.descendant(
+          of: find.byKey(ValueKey('meal-${meal.id}')),
+          matching: find.text('${meal.calories} Cal'),
         ),
       );
+      final calorieStyles = [
+        (
+          calorieText.data,
+          calorieText.style!.fontFamily,
+          calorieText.style!.fontSize,
+          calorieText.style!.fontWeight,
+        ),
+      ];
       expect(
         tester.widgetList<DotMatrixText>(find.byType(DotMatrixText)),
         hasLength(1),
@@ -326,13 +320,10 @@ void main() {
                         : 'test/goldens/$previous',
                     regions: [
                       tester.getRect(logo).inflate(light ? 4 : 1),
-                      if (light)
-                        for (final field in ['login-email', 'login-password'])
-                          tester
-                              .getRect(find.byKey(ValueKey(field)))
-                              .inflate(1),
+                      for (final field in ['login-email', 'login-password'])
+                        tester.getRect(find.byKey(ValueKey(field))).inflate(1),
                     ],
-                    reason: 'Only light logo and input surfaces may differ.',
+                    reason: 'Only branding and approved input surface corrections may differ.',
                   );
                 }
                 await expectLater(

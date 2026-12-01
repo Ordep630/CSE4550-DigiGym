@@ -1,5 +1,3 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 import 'package:serverpod_auth_idp_client/serverpod_auth_idp_client.dart'
     show EmailAccountLoginException, EmailAccountLoginExceptionReason;
@@ -12,6 +10,7 @@ import '../theme/digigym_screen_theme.dart';
 import '../widgets/digigym_brand_logo.dart';
 import '../widgets/digigym_form_components.dart';
 import '../widgets/digigym_page_shell.dart';
+import '../widgets/duo_layout.dart';
 import 'register_screen.dart';
 import 'forgot_password_screen.dart';
 
@@ -19,7 +18,21 @@ class LoginScreen extends StatefulWidget {
   final void Function(UserProfile) onLogin;
   final DigiGymApi api;
 
-  const LoginScreen({super.key, required this.onLogin, this.api = digiGymApi});
+  /// An isolated sign-in adapter. When supplied, production authentication
+  /// and session code is never entered, including on failure.
+  final Future<UserProfile> Function(String email, String password)?
+  authenticate;
+  final VoidCallback? onForgotPassword;
+  final VoidCallback? onRegister;
+
+  const LoginScreen({
+    super.key,
+    required this.onLogin,
+    this.api = digiGymApi,
+    this.authenticate,
+    this.onForgotPassword,
+    this.onRegister,
+  });
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -59,6 +72,27 @@ class _LoginScreenState extends State<LoginScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Enter your email and password.')),
       );
+      return;
+    }
+
+    final authenticate = widget.authenticate;
+    if (authenticate != null) {
+      setState(() => isLoggingIn = true);
+      try {
+        final user = await authenticate(email, password);
+        passwordController.clear();
+        if (mounted) widget.onLogin(user);
+      } catch (_) {
+        if (mounted) {
+          ScaffoldMessenger.of(context)
+            ..removeCurrentSnackBar()
+            ..showSnackBar(
+              const SnackBar(content: Text('Incorrect email or password.')),
+            );
+        }
+      } finally {
+        if (mounted) setState(() => isLoggingIn = false);
+      }
       return;
     }
 
@@ -104,22 +138,15 @@ class _LoginScreenState extends State<LoginScreen> {
       );
     } on EmailAccountLoginException catch (error) {
       if (!mounted) return;
-
-      if (error.reason == EmailAccountLoginExceptionReason.invalidCredentials) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Incorrect email or password. Please try again.'),
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            error.reason == EmailAccountLoginExceptionReason.invalidCredentials
+                ? 'Incorrect email or password. Please try again.'
+                : 'Unable to sign in. Check your credentials and connection.',
           ),
-        );
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Unable to sign in. Check your credentials and connection.',
-            ),
-          ),
-        );
-      }
+        ),
+      );
     } catch (_) {
       if (!mounted) return;
 
@@ -150,9 +177,10 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget build(BuildContext context) {
     // Read above Scaffold, which removes consumed keyboard insets from its body.
     final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
-    return DigiGymPageShell(
-      child: Builder(
-        builder: (context) => LayoutBuilder(
+    return Builder(
+      builder: (context) => DigiGymPageShell(
+        bottomSafeArea: DuoLayout.poseOf(context) == null,
+        child: LayoutBuilder(
           builder: (context, constraints) {
             final light = DigiGymScreenTheme.isLight(context);
             final colors = Theme.of(context).colorScheme;
@@ -161,35 +189,69 @@ class _LoginScreenState extends State<LoginScreen> {
                 : DigiGymDarkColors.secondaryText;
             final accent = light
                 ? DigiGymSurfaces.light.accent
-                : DigiGymDarkColors.electricGreen;
+                : DigiGymActionColors.of(context);
             final inputStyle = light
                 ? _inputStyle.copyWith(color: colors.onSurface)
                 : _inputStyle;
-            final topSpace = keyboardOpen
+            final duo = DuoLayout.poseOf(context) != null;
+            // Keep the viewport full height; reserve home-indicator clearance
+            // inside its content instead of clipping at the safe-area seam.
+            final bottomInset = duo
+                ? MediaQuery.paddingOf(context).bottom
+                : 0.0;
+            final contentHeight = constraints.maxHeight - bottomInset;
+            var topSpace = keyboardOpen
                 ? 24.0
-                : (constraints.maxHeight * .14).clamp(32.0, 128.0);
-            final brandingGap = keyboardOpen
+                : (contentHeight * .14).clamp(32.0, 128.0);
+            var brandingGap = keyboardOpen
                 ? 32.0
-                : (constraints.maxHeight * .18).clamp(48.0, 160.0);
+                : (contentHeight * .18).clamp(48.0, 160.0);
             final availableWidth = (constraints.maxWidth - 40).clamp(
               0.0,
               440.0,
             );
-            final dumbbellWidth = (availableWidth * .47).clamp(120.0, 180.0);
-            final wordmarkWidth = (availableWidth * .60).clamp(152.0, 228.0);
+            var dumbbellWidth = (availableWidth * .47).clamp(120.0, 180.0);
+            var wordmarkWidth = (availableWidth * .60).clamp(152.0, 228.0);
+            var logoGap = 18.0;
+            if (duo && !keyboardOpen) {
+              final logoHeight = DigiGymBrandLogo.stackedSlotHeight(
+                dumbbellWidth: dumbbellWidth,
+                wordmarkWidth: wordmarkWidth,
+                gap: logoGap,
+              );
+              // At 1x the existing controls occupy 256 points, and the account
+              // footer 70. Spend remaining height on branding and its gaps.
+              // Larger text can grow naturally in the scroll view.
+              const controlsAndFooter = 2 * 64 + 12 + 48 + 4 + 64 + 70;
+              final logoBudget = (contentHeight - controlsAndFooter - 24).clamp(
+                80.0,
+                logoHeight,
+              );
+              final logoScale = logoBudget / logoHeight;
+              dumbbellWidth *= logoScale;
+              wordmarkWidth *= logoScale;
+              logoGap *= logoScale;
+              final gapBudget = (contentHeight - controlsAndFooter - logoBudget)
+                  .clamp(16.0, topSpace + brandingGap);
+              final ratio = topSpace / (topSpace + brandingGap);
+              topSpace = gapBudget * ratio;
+              brandingGap = gapBudget * (1 - ratio);
+            }
             return GestureDetector(
               onTap: () => FocusScope.of(context).unfocus(),
               behavior: HitTestBehavior.translucent,
               excludeFromSemantics: true,
               child: SingleChildScrollView(
+                key: const ValueKey('login-scroll'),
+                physics: duo ? const ClampingScrollPhysics() : null,
                 keyboardDismissBehavior:
                     ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: const EdgeInsets.symmetric(horizontal: 20),
+                padding: EdgeInsets.fromLTRB(20, 0, 20, bottomInset),
                 child: Center(
                   child: ConstrainedBox(
                     constraints: BoxConstraints(
                       maxWidth: 440,
-                      minHeight: constraints.maxHeight,
+                      minHeight: contentHeight.clamp(0.0, double.infinity),
                     ),
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -204,11 +266,14 @@ class _LoginScreenState extends State<LoginScreen> {
                               height: DigiGymBrandLogo.stackedSlotHeight(
                                 dumbbellWidth: dumbbellWidth,
                                 wordmarkWidth: wordmarkWidth,
-                                gap: 18,
+                                gap: logoGap,
                               ),
                             ),
                             SizedBox(height: brandingGap),
                             AutofillGroup(
+                              onDisposeAction: widget.authenticate == null
+                                  ? AutofillContextAction.commit
+                                  : AutofillContextAction.cancel,
                               child: Column(
                                 children: [
                                   _LoginGlassField(
@@ -217,9 +282,9 @@ class _LoginScreenState extends State<LoginScreen> {
                                       controller: emailController,
                                       keyboardType: TextInputType.emailAddress,
                                       textInputAction: TextInputAction.next,
-                                      autofillHints: const [
-                                        AutofillHints.username,
-                                      ],
+                                      autofillHints: widget.authenticate == null
+                                          ? const [AutofillHints.username]
+                                          : null,
                                       autocorrect: false,
                                       readOnly: isLoggingIn,
                                       style: inputStyle,
@@ -237,9 +302,9 @@ class _LoginScreenState extends State<LoginScreen> {
                                       controller: passwordController,
                                       obscureText: obscurePassword,
                                       textInputAction: TextInputAction.done,
-                                      autofillHints: const [
-                                        AutofillHints.password,
-                                      ],
+                                      autofillHints: widget.authenticate == null
+                                          ? const [AutofillHints.password]
+                                          : null,
                                       enableSuggestions: false,
                                       autocorrect: false,
                                       readOnly: isLoggingIn,
@@ -275,17 +340,19 @@ class _LoginScreenState extends State<LoginScreen> {
                                   Align(
                                     alignment: Alignment.centerRight,
                                     child: TextButton(
-                                      onPressed: () {
-                                        Navigator.push(
-                                          context,
-                                          MaterialPageRoute<void>(
-                                            builder: (_) =>
-                                                ForgotPasswordScreen(
-                                                  api: widget.api,
-                                                ),
-                                          ),
-                                        );
-                                      },
+                                      onPressed:
+                                          widget.onForgotPassword ??
+                                          () {
+                                            Navigator.push(
+                                              context,
+                                              MaterialPageRoute<void>(
+                                                builder: (_) =>
+                                                    ForgotPasswordScreen(
+                                                      api: widget.api,
+                                                    ),
+                                              ),
+                                            );
+                                          },
                                       style: TextButton.styleFrom(
                                         foregroundColor: secondary,
                                         overlayColor: accent.withValues(
@@ -307,6 +374,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                   _LoginButton(
                                     loading: isLoggingIn,
                                     onPressed: isLoggingIn ? null : login,
+                                    label: 'Login',
                                   ),
                                 ],
                               ),
@@ -327,15 +395,18 @@ class _LoginScreenState extends State<LoginScreen> {
                                     style: TextStyle(fontSize: 15),
                                   ),
                                   TextButton(
-                                    onPressed: () {
-                                      Navigator.push(
-                                        context,
-                                        MaterialPageRoute(
-                                          builder: (_) =>
-                                              RegisterScreen(api: widget.api),
-                                        ),
-                                      );
-                                    },
+                                    onPressed:
+                                        widget.onRegister ??
+                                        () {
+                                          Navigator.push(
+                                            context,
+                                            MaterialPageRoute(
+                                              builder: (_) => RegisterScreen(
+                                                api: widget.api,
+                                              ),
+                                            ),
+                                          );
+                                        },
                                     style: TextButton.styleFrom(
                                       foregroundColor: accent,
                                       minimumSize: const Size(48, 48),
@@ -386,6 +457,7 @@ class _LoginScreenState extends State<LoginScreen> {
       radius: _loginFieldRadius(context),
       color: color,
       alignLightSurface: true,
+      alignSurface: true,
     );
     return InputDecoration(
       hintText: hint,
@@ -404,7 +476,7 @@ class _LoginScreenState extends State<LoginScreen> {
       focusedBorder: border(
         light
             ? DigiGymSurfaces.light.accent
-            : DigiGymDarkColors.electricGreen.withValues(alpha: .55),
+            : DigiGymActionColors.of(context).withValues(alpha: .55),
       ),
     );
   }
@@ -425,27 +497,12 @@ class _LoginGlassField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final radius = _loginFieldRadius(context);
-    if (DigiGymScreenTheme.isLight(context)) {
-      return DigiGymGlassField(
-        radius: radius,
-        alignLightSurface: true,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 64),
-          child: child,
-        ),
-      );
-    }
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(radius),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-        child: DecoratedBox(
-          decoration: digiGymFieldSurface(context),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 64),
-            child: child,
-          ),
-        ),
+    return DigiGymGlassField(
+      radius: radius,
+      alignSurface: true,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 64),
+        child: child,
       ),
     );
   }
@@ -454,7 +511,12 @@ class _LoginGlassField extends StatelessWidget {
 class _LoginButton extends StatelessWidget {
   final bool loading;
   final VoidCallback? onPressed;
-  const _LoginButton({required this.loading, required this.onPressed});
+  final String label;
+  const _LoginButton({
+    required this.loading,
+    required this.onPressed,
+    required this.label,
+  });
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
@@ -482,11 +544,11 @@ class _LoginButton extends StatelessWidget {
                 semanticsLabel: 'Signing in',
               ),
             )
-          : const Row(
+          : Row(
               children: [
-                SizedBox(width: 24),
-                Expanded(child: Text('Login', textAlign: TextAlign.center)),
-                SizedBox(
+                const SizedBox(width: 24),
+                Expanded(child: Text(label, textAlign: TextAlign.center)),
+                const SizedBox(
                   width: 24,
                   child: Icon(Icons.arrow_forward_rounded, size: 22),
                 ),

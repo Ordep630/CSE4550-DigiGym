@@ -1,0 +1,18 @@
+class: MealPlanItem
+table: meal_plan_item
+fields:
+  plan: MealPlan?, relation(onDelete=Cascade)
+  dayOfWeek: int
+  mealCategory: String
+  name: String
+  portion: FoodPortion
+  # Original per-reference ingredient rows, independent of later recipe edits.
+  recipeSnapshot: String?
+  requestId: String?
+indexes:
+  meal_plan_item_plan_day_idx:
+    fields: planId, dayOfWeek
+
+  meal_plan_item_request_idx:
+    fields: planId, requestId
+    unique: true

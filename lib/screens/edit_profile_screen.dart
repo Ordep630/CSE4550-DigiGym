@@ -9,11 +9,15 @@ import '../utils/measurement_units.dart';
 class EditProfileScreen extends StatefulWidget {
   final UserProfile user;
   final DigiGymApi api;
+  final ValueChanged<UserProfile>? onSaved;
+  final bool? embedded;
 
   const EditProfileScreen({
     super.key,
     required this.user,
     this.api = digiGymApi,
+    this.onSaved,
+    this.embedded,
   });
 
   @override
@@ -144,7 +148,12 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       }
 
       if (!mounted) return;
-      Navigator.pop(context, updatedUser);
+      if (widget.onSaved case final onSaved?) {
+        FocusScope.of(context).unfocus();
+        onSaved(updatedUser);
+      } else {
+        Navigator.pop(context, updatedUser);
+      }
     } on ArgumentError {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -172,176 +181,167 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return DigiGymFormPage(
-      title: 'Edit Profile',
-      child: Column(
-        children: [
-          DigiGymGlassField(
-            child: TextField(
-              controller: nameController,
-              decoration: digiGymFormDecoration(
-                context,
-                'Name',
-                icon: Icons.person,
+    final form = Column(
+      children: [
+        DigiGymGlassField(
+          child: TextField(
+            controller: nameController,
+            decoration: digiGymFormDecoration(
+              context,
+              'Name',
+              icon: Icons.person,
+            ),
+          ),
+        ),
+        const SizedBox(height: 15),
+        DigiGymGlassField(
+          child: TextField(
+            controller: ageController,
+            keyboardType: TextInputType.number,
+            decoration: digiGymFormDecoration(context, 'Age', icon: Icons.cake),
+          ),
+        ),
+        const SizedBox(height: 15),
+        ImperialHeightInput(
+          feetController: feetController,
+          inchesController: inchesController,
+        ),
+        const SizedBox(height: 15),
+        DigiGymGlassField(
+          child: TextField(
+            key: const ValueKey('weight-lb'),
+            controller: weightController,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: digiGymFormDecoration(
+              context,
+              'Weight (lb)',
+              icon: Icons.monitor_weight,
+            ),
+          ),
+        ),
+        const SizedBox(height: 15),
+        DigiGymGlassField(
+          child: DropdownButtonFormField<String>(
+            isExpanded: true,
+            itemHeight: null,
+            initialValue: fitnessLevel,
+            decoration: digiGymFormDecoration(context, 'Fitness Level'),
+            items: const [
+              DropdownMenuItem(value: 'Beginner', child: Text('Beginner')),
+              DropdownMenuItem(
+                value: 'Intermediate',
+                child: Text('Intermediate'),
               ),
-            ),
+              DropdownMenuItem(value: 'Advanced', child: Text('Advanced')),
+            ],
+            onChanged: (value) {
+              if (value != null) {
+                setState(() => fitnessLevel = value);
+              }
+            },
           ),
-          const SizedBox(height: 15),
-          DigiGymGlassField(
-            child: TextField(
-              controller: ageController,
-              keyboardType: TextInputType.number,
-              decoration: digiGymFormDecoration(
-                context,
-                'Age',
-                icon: Icons.cake,
+        ),
+        const SizedBox(height: 15),
+        DigiGymGlassField(
+          child: DropdownButtonFormField<String>(
+            isExpanded: true,
+            itemHeight: null,
+            initialValue: fitnessGoal,
+            decoration: digiGymFormDecoration(context, 'Fitness Goal'),
+            items: const [
+              DropdownMenuItem(
+                value: 'Lose Weight',
+                child: Text('Lose Weight'),
               ),
-            ),
-          ),
-          const SizedBox(height: 15),
-          ImperialHeightInput(
-            feetController: feetController,
-            inchesController: inchesController,
-          ),
-          const SizedBox(height: 15),
-          DigiGymGlassField(
-            child: TextField(
-              key: const ValueKey('weight-lb'),
-              controller: weightController,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
+              DropdownMenuItem(
+                value: 'Build Muscle',
+                child: Text('Build Muscle'),
               ),
-              decoration: digiGymFormDecoration(
-                context,
-                'Weight (lb)',
-                icon: Icons.monitor_weight,
+              DropdownMenuItem(
+                value: 'Gain Weight',
+                child: Text('Gain Weight'),
               ),
-            ),
-          ),
-          const SizedBox(height: 15),
-          DigiGymGlassField(
-            child: DropdownButtonFormField<String>(
-              isExpanded: true,
-              itemHeight: null,
-              initialValue: fitnessLevel,
-              decoration: digiGymFormDecoration(context, 'Fitness Level'),
-              items: const [
-                DropdownMenuItem(value: 'Beginner', child: Text('Beginner')),
-                DropdownMenuItem(
-                  value: 'Intermediate',
-                  child: Text('Intermediate'),
-                ),
-                DropdownMenuItem(value: 'Advanced', child: Text('Advanced')),
-              ],
-              onChanged: (value) {
-                if (value != null) {
-                  setState(() => fitnessLevel = value);
-                }
-              },
-            ),
-          ),
-          const SizedBox(height: 15),
-          DigiGymGlassField(
-            child: DropdownButtonFormField<String>(
-              isExpanded: true,
-              itemHeight: null,
-              initialValue: fitnessGoal,
-              decoration: digiGymFormDecoration(context, 'Fitness Goal'),
-              items: const [
-                DropdownMenuItem(
-                  value: 'Lose Weight',
-                  child: Text('Lose Weight'),
-                ),
-                DropdownMenuItem(
-                  value: 'Build Muscle',
-                  child: Text('Build Muscle'),
-                ),
-                DropdownMenuItem(
-                  value: 'Gain Weight',
-                  child: Text('Gain Weight'),
-                ),
-                DropdownMenuItem(
-                  value: 'Maintain Weight',
-                  child: Text('Maintain Weight'),
-                ),
-              ],
-              onChanged: (value) {
-                if (value != null) {
-                  setState(() => fitnessGoal = value);
-                }
-              },
-            ),
-          ),
-          const SizedBox(height: 15),
-          DigiGymGlassField(
-            child: TextField(
-              controller: workoutTimeController,
-              keyboardType: TextInputType.number,
-              decoration: digiGymFormDecoration(
-                context,
-                'Available Workout Time (minutes)',
-                icon: Icons.timer,
+              DropdownMenuItem(
+                value: 'Maintain Weight',
+                child: Text('Maintain Weight'),
               ),
+            ],
+            onChanged: (value) {
+              if (value != null) {
+                setState(() => fitnessGoal = value);
+              }
+            },
+          ),
+        ),
+        const SizedBox(height: 15),
+        DigiGymGlassField(
+          child: TextField(
+            controller: workoutTimeController,
+            keyboardType: TextInputType.number,
+            decoration: digiGymFormDecoration(
+              context,
+              'Available Workout Time (minutes)',
+              icon: Icons.timer,
             ),
           ),
-          const SizedBox(height: 15),
-          DigiGymGlassField(
-            child: DropdownButtonFormField<String>(
-              isExpanded: true,
-              itemHeight: null,
-              initialValue: dietaryPreference,
-              decoration: digiGymFormDecoration(context, 'Dietary Preference'),
-              items: const [
-                DropdownMenuItem(
-                  value: 'No Preference',
-                  child: Text('No Preference'),
-                ),
-                DropdownMenuItem(
-                  value: 'Vegetarian',
-                  child: Text('Vegetarian'),
-                ),
-                DropdownMenuItem(value: 'Vegan', child: Text('Vegan')),
-                DropdownMenuItem(
-                  value: 'High Protein',
-                  child: Text('High Protein'),
-                ),
-              ],
-              onChanged: (value) {
-                if (value != null) {
-                  setState(() => dietaryPreference = value);
-                }
-              },
-            ),
+        ),
+        const SizedBox(height: 15),
+        DigiGymGlassField(
+          child: DropdownButtonFormField<String>(
+            isExpanded: true,
+            itemHeight: null,
+            initialValue: dietaryPreference,
+            decoration: digiGymFormDecoration(context, 'Dietary Preference'),
+            items: const [
+              DropdownMenuItem(
+                value: 'No Preference',
+                child: Text('No Preference'),
+              ),
+              DropdownMenuItem(value: 'Vegetarian', child: Text('Vegetarian')),
+              DropdownMenuItem(value: 'Vegan', child: Text('Vegan')),
+              DropdownMenuItem(
+                value: 'High Protein',
+                child: Text('High Protein'),
+              ),
+            ],
+            onChanged: (value) {
+              if (value != null) {
+                setState(() => dietaryPreference = value);
+              }
+            },
           ),
-          const SizedBox(height: 15),
-          DigiGymGlassField(
-            child: DropdownButtonFormField<String>(
-              isExpanded: true,
-              itemHeight: null,
-              initialValue: bodyType,
-              decoration: digiGymFormDecoration(context, 'Body Type'),
-              items: const [
-                DropdownMenuItem(value: 'Slim', child: Text('Slim')),
-                DropdownMenuItem(value: 'Average', child: Text('Average')),
-                DropdownMenuItem(value: 'Athletic', child: Text('Athletic')),
-                DropdownMenuItem(value: 'Heavy', child: Text('Heavy')),
-              ],
-              onChanged: (value) {
-                if (value != null) {
-                  setState(() => bodyType = value);
-                }
-              },
-            ),
+        ),
+        const SizedBox(height: 15),
+        DigiGymGlassField(
+          child: DropdownButtonFormField<String>(
+            isExpanded: true,
+            itemHeight: null,
+            initialValue: bodyType,
+            decoration: digiGymFormDecoration(context, 'Body Type'),
+            items: const [
+              DropdownMenuItem(value: 'Slim', child: Text('Slim')),
+              DropdownMenuItem(value: 'Average', child: Text('Average')),
+              DropdownMenuItem(value: 'Athletic', child: Text('Athletic')),
+              DropdownMenuItem(value: 'Heavy', child: Text('Heavy')),
+            ],
+            onChanged: (value) {
+              if (value != null) {
+                setState(() => bodyType = value);
+              }
+            },
           ),
-          const SizedBox(height: 25),
-          DigiGymPrimaryButton(
-            label: isSaving ? 'SAVING...' : 'SAVE CHANGES',
-            loading: isSaving,
-            onPressed: saveProfile,
-            icon: Icons.save,
-          ),
-        ],
-      ),
+        ),
+        const SizedBox(height: 25),
+        DigiGymPrimaryButton(
+          label: isSaving ? 'SAVING...' : 'SAVE CHANGES',
+          loading: isSaving,
+          onPressed: saveProfile,
+          icon: Icons.save,
+        ),
+      ],
     );
+    return (widget.embedded ?? widget.onSaved != null)
+        ? form
+        : DigiGymFormPage(title: 'Edit Profile', child: form);
   }
 }

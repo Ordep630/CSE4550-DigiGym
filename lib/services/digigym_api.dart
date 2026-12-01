@@ -1,3 +1,5 @@
+import 'account_document_storage.dart';
+
 import 'package:serverpod_auth_idp_flutter/serverpod_auth_idp_flutter.dart'
     hide UserProfile;
 import 'package:serverpod_auth_idp_client/serverpod_auth_idp_client.dart'
@@ -7,13 +9,32 @@ import 'package:serverpod_auth_idp_client/serverpod_auth_idp_client.dart'
         EmailAccountPasswordResetException,
         EmailAccountPasswordResetExceptionReason;
 import 'package:digigym_backend_client/digigym_backend_client.dart'
-    show CompletedWorkout, NutritionResult;
+    show
+        Client,
+        AccountDocument,
+        AccountWriteResult,
+        CompletedWorkout,
+        WorkoutFinalizationRequest,
+        WorkoutFinalizationReceipt,
+        WorkoutActivityDetails,
+        UuidValue,
+        FoodEntry,
+        MealOption,
+        FoodPortion,
+        MealPlan,
+        MealPlanItem,
+        FoodSearchResult,
+        NutritionResult;
 
-import '../client.dart';
-import '../models/profile_mapping.dart';
-import '../models/user_profile.dart';
+import '../client.dart' as connection;
+import '../data/meal_data.dart';
 import '../models/meal.dart';
 import '../models/meal_option_mapping.dart';
+import '../models/profile_mapping.dart';
+import '../models/user_profile.dart';
+import '../models/nutrition.dart';
+import '../utils/food_entry_day.dart';
+import 'nutrition_data_source.dart';
 
 class ProfileSetupRequiredException implements Exception {
   final String email;
@@ -64,13 +85,234 @@ class PasswordChangeException implements Exception {
 ///
 /// Keeping the API boundary here makes the screens testable without a live
 /// backend while preserving the generated client as the source of truth.
-class DigiGymApi {
-  const DigiGymApi();
+class DigiGymApi implements NutritionDataSource, AccountDocumentRemote {
+  final Client? _injectedClient;
+  const DigiGymApi({Client? client}) : _injectedClient = client;
+  Client get client => _injectedClient ?? connection.client;
+
+  @override
+  String? get documentOwnerId => authenticatedAccountId;
+  void _documentAccount(String owner) {
+    if (!isAuthenticated || authenticatedAccountId != owner) {
+      throw StateError('The signed-in account changed.');
+    }
+  }
+
+  @override
+  Future<AccountDocument?> readAccountDocument(
+    String owner,
+    String namespace,
+  ) async {
+    _documentAccount(owner);
+    final result = await client.accountData.read(
+      namespace,
+      UuidValue.fromString(owner),
+    );
+    _documentAccount(owner);
+    return result;
+  }
+
+  @override
+  Future<AccountWriteResult> writeAccountDocument(
+    String owner,
+    String namespace,
+    String payload,
+    int revision,
+    String operation,
+  ) async {
+    _documentAccount(owner);
+    final result = await client.accountData.write(
+      namespace,
+      payload,
+      revision,
+      UuidValue.fromString(operation),
+      UuidValue.fromString(owner),
+    );
+    _documentAccount(owner);
+    return result;
+  }
 
   bool get isAuthenticated => client.auth.isAuthenticated;
 
   String? get authenticatedAccountId =>
       client.auth.authInfo?.authUserId.toString();
+
+  void _requireNutritionAccount() {
+    if (!isAuthenticated) throw StateError('Sign in to use nutrition data.');
+  }
+
+  @override
+  Future<List<MealOption>> getMyMealOptions() {
+    _requireNutritionAccount();
+    return client.mealRecommendation.getMyMealOptions();
+  }
+
+  @override
+  Future<FoodEntry> addFoodEntry(
+    String name,
+    int calories,
+    DateTime consumedAt,
+  ) {
+    _requireNutritionAccount();
+    return client.foodEntry.addFoodEntry(name, calories, consumedAt);
+  }
+
+  @override
+  Future<List<FoodEntry>> findFoodEntries(DateTime day) {
+    _requireNutritionAccount();
+    final range = foodEntryDayRange(day);
+    return client.foodEntry.findFoodEntries(
+      range.start,
+      endExclusive: range.endExclusive,
+    );
+  }
+
+  Future<List<FoodEntry>> foodHistory() {
+    _requireNutritionAccount();
+    // Keep UTC bounds within four-digit ISO years: PostgreSQL rejects Dart's
+    // signed six-digit year 10000. This covers the food editor's supported
+    // calendar without the 100-entry Recent Foods cap.
+    return client.foodEntry.findFoodEntries(
+      DateTime.utc(1),
+      endExclusive: DateTime.utc(9999, 12, 31, 23, 59, 59, 999, 999),
+    );
+  }
+
+  @override
+  Future<FoodEntry?> updateFoodEntry(
+    int id,
+    String name,
+    int calories,
+    DateTime consumedAt,
+  ) {
+    _requireNutritionAccount();
+    return client.foodEntry.updateFoodEntry(id, name, calories, consumedAt);
+  }
+
+  @override
+  Future<bool> deleteFoodEntry(int id) {
+    _requireNutritionAccount();
+    return client.foodEntry.deleteFoodEntry(id);
+  }
+
+  Future<FoodEntry> saveFood({
+    int? id,
+    required String name,
+    required FoodPortion portion,
+    required DateTime consumedAt,
+    required String category,
+    required String requestId,
+  }) async {
+    _requireNutritionAccount();
+    final calories = portionTotals(portion).calories;
+    if (id == null) {
+      return client.foodEntry.addFoodEntry(
+        name,
+        calories,
+        consumedAt,
+        portion: portion,
+        mealCategory: category,
+        requestId: requestId,
+      );
+    }
+    final saved = await client.foodEntry.updateFoodEntry(
+      id,
+      name,
+      calories,
+      consumedAt,
+      portion: portion,
+      mealCategory: category,
+    );
+    if (saved == null) {
+      throw StateError('The food entry is no longer available.');
+    }
+    return saved;
+  }
+
+  Future<List<FoodEntry>> recentFoods() {
+    _requireNutritionAccount();
+    return client.foodEntry.recentFoods();
+  }
+
+  Future<FoodSearchResult> searchCatalog(String query) {
+    _requireNutritionAccount();
+    return client.foodSearch.search(query);
+  }
+
+  Future<List<MealPlan>> listPlans() {
+    _requireNutritionAccount();
+    return client.mealPlan.listPlans();
+  }
+
+  Future<MealPlan> createPlan(String name, {String? requestId}) {
+    _requireNutritionAccount();
+    return client.mealPlan.createPlan(name, requestId: requestId);
+  }
+
+  Future<MealPlan> renamePlan(int id, String name) {
+    _requireNutritionAccount();
+    return client.mealPlan.renamePlan(id, name);
+  }
+
+  Future<bool> deletePlan(int id) {
+    _requireNutritionAccount();
+    return client.mealPlan.deletePlan(id);
+  }
+
+  Future<MealPlan> duplicatePlan(int id, String name, {String? requestId}) {
+    _requireNutritionAccount();
+    return client.mealPlan.duplicatePlan(id, name, requestId: requestId);
+  }
+
+  Future<List<MealPlanItem>> planItems(int id) {
+    _requireNutritionAccount();
+    return client.mealPlan.items(id);
+  }
+
+  Future<MealPlanItem> savePlanItem({
+    int? id,
+    required int planId,
+    required int day,
+    required String category,
+    required String name,
+    required FoodPortion portion,
+    String? recipeSnapshot,
+    String? requestId,
+  }) {
+    _requireNutritionAccount();
+    return id == null
+        ? client.mealPlan.addItem(
+            planId,
+            day,
+            category,
+            name,
+            portion,
+            recipeSnapshot: recipeSnapshot,
+            requestId: requestId,
+          )
+        : client.mealPlan.updateItem(
+            id,
+            day,
+            category,
+            name,
+            portion,
+            recipeSnapshot: recipeSnapshot,
+          );
+  }
+
+  Future<FoodEntry> logPlanItem(
+    int itemId,
+    DateTime consumedAt,
+    String requestId,
+  ) {
+    _requireNutritionAccount();
+    return client.mealPlan.logItem(itemId, consumedAt, requestId);
+  }
+
+  Future<bool> deletePlanItem(int id) {
+    _requireNutritionAccount();
+    return client.mealPlan.deleteItem(id);
+  }
 
   Future<String> startPasswordReset(String email) => _recover(() async {
     final id = await client.emailIdp.startPasswordReset(email: email);
@@ -251,6 +493,25 @@ class DigiGymApi {
     return client.workoutSchedule.updateMyWorkoutSchedule(workoutDays);
   }
 
+  Future<WorkoutFinalizationReceipt> finalizeWorkout(
+    WorkoutFinalizationRequest request,
+  ) async {
+    if (!isAuthenticated) throw StateError('Sign in to use workout data.');
+    return client.workoutHistory.finalizeWorkout(request);
+  }
+
+  Future<WorkoutFinalizationReceipt?> getFinalizationReceipt(
+    UuidValue clientSessionId,
+  ) async {
+    if (!isAuthenticated) throw StateError('Sign in to use workout data.');
+    return client.workoutHistory.getFinalizationReceipt(clientSessionId);
+  }
+
+  Future<WorkoutActivityDetails?> getWorkoutActivity(int historyId) async {
+    if (!isAuthenticated) throw StateError('Sign in to use workout data.');
+    return client.workoutHistory.getWorkoutActivity(historyId);
+  }
+
   Future<CompletedWorkout> completeWorkout({
     required String workoutName,
     required int durationMinutes,
@@ -267,12 +528,23 @@ class DigiGymApi {
     );
   }
 
+  /// Maps recommendations with existing ingredient metadata, never invented
+  /// categories or zero nutrients. Unknown ingredients remain explicit errors.
   Future<List<Meal>> getMealOptions() async {
-    final options = await client.mealRecommendation.getMyMealOptions();
-
-    return List.unmodifiable(options.map(mealFromOption));
+    final options = await getMyMealOptions();
+    final ingredients = {
+      for (final meal in mealCatalog)
+        for (final item in meal.ingredients)
+          item.ingredient.id: item.ingredient,
+    };
+    return List<Meal>.unmodifiable(
+      options.map(
+        (option) => mealFromOption(option, ingredientCatalog: ingredients),
+      ),
+    );
   }
 
+  /// Returns USDA reference values per 100 g without scaling or filling nulls.
   Future<List<NutritionResult>> searchNutrition(String query) async {
     final normalized = query.trim();
 

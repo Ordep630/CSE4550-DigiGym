@@ -30,7 +30,7 @@ class WorkoutCalorieTracker extends StatelessWidget {
           child: Semantics(
             container: true,
             label:
-                'Calories burned today: ${WorkoutCalories.format(today.calories)}. $caption',
+                'Estimated workout calories today: ${WorkoutCalories.format(today.calories)}. $caption. Plan estimates, not measured energy expenditure.',
             child: ExcludeSemantics(
               child: Row(
                 children: [
@@ -45,7 +45,7 @@ class WorkoutCalorieTracker extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Calories burned today',
+                          'Estimated workout calories today',
                           style: theme.textTheme.labelLarge?.copyWith(
                             color: theme.colorScheme.onSurfaceVariant,
                           ),

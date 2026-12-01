@@ -98,7 +98,7 @@ class SegmentedProgressRing extends StatelessWidget {
                       text: '$label%',
                       height: digitHeight,
                       scaleWithText: false,
-                      color: theme.colorScheme.onSurface,
+                      color: DigiGymDashboardTheme.primaryTextOf(context),
                     ),
                   ),
                   const SizedBox(height: 4),

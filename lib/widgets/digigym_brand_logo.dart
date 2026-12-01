@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 
 enum DigiGymLogoLayout { stacked, horizontal }
@@ -7,12 +9,14 @@ class DigiGymBrandLogo extends StatelessWidget {
   final DigiGymLogoLayout layout;
   final double width;
   final double height;
+  final bool lightContrast;
 
   const DigiGymBrandLogo({
     super.key,
     required this.layout,
     required this.width,
     required this.height,
+    this.lightContrast = false,
   });
 
   static String assetName(DigiGymLogoLayout layout, Brightness brightness) =>
@@ -67,7 +71,7 @@ class DigiGymBrandLogo extends StatelessWidget {
         ),
       );
     }
-    return Image.asset(
+    final artwork = Image.asset(
       assetName(layout, brightness),
       width: width,
       height: height,
@@ -75,6 +79,53 @@ class DigiGymBrandLogo extends StatelessWidget {
       alignment: Alignment.center,
       filterQuality: FilterQuality.low,
       semanticLabel: 'DigiGym',
+    );
+    if (!lightContrast || brightness != Brightness.light) return artwork;
+    // Login's form export uses a narrow, neutral, shape-following shadow.
+    // Reuse its sigma/offset in paint, masking only green ink (G minus R).
+    // Original artwork is composited untouched on top.
+    return SizedBox(
+      width: width,
+      height: height,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          ExcludeSemantics(
+            child: Transform.translate(
+              offset: const Offset(0, .44),
+              child: ImageFiltered(
+                imageFilter: ui.ImageFilter.blur(sigmaX: .6, sigmaY: .6),
+                child: ColorFiltered(
+                  colorFilter: const ColorFilter.matrix([
+                    0,
+                    0,
+                    0,
+                    0,
+                    38,
+                    0,
+                    0,
+                    0,
+                    0,
+                    38,
+                    0,
+                    0,
+                    0,
+                    0,
+                    38,
+                    -.32,
+                    .32,
+                    0,
+                    0,
+                    0,
+                  ]),
+                  child: artwork,
+                ),
+              ),
+            ),
+          ),
+          artwork,
+        ],
+      ),
     );
   }
 }

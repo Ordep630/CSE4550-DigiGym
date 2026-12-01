@@ -1,0 +1,5 @@
+class: FoodSearchResult
+fields:
+  foods: List<FoodSearchFood>
+  status: String
+  message: String?

@@ -2,10 +2,21 @@ class: FoodEntry
 table: food_entry
 fields:
   authUser: module:serverpod_auth_core:AuthUser?, relation(onDelete=Cascade)
-  fdcId: int?
+  # Optional USDA identity; other source identifiers remain in FoodPortion.
+  fdcId: int?, column=foodId
   name: String
   calories: int
+  consumedAt: DateTime
   proteinGrams: double?
   carbohydrateGrams: double?
   fatGrams: double?
-  consumedAt: DateTime
+  portion: FoodPortion?
+  mealCategory: String?
+  requestId: String?
+
+indexes:
+  food_entry_owner_request_idx:
+    fields: authUserId, requestId
+    unique: true
+  food_entry_owner_consumed_idx:
+    fields: authUserId, consumedAt

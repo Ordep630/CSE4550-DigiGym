@@ -55,7 +55,10 @@ void main() {
         matching: find.byType(SoftGlowIcon),
       );
       final widget = tester.widget<SoftGlowIcon>(flame);
-      expect(widget.color, const Color(0xFFFFD35B));
+      expect(
+        widget.color,
+        light ? SoftGlowIcon.lightCalorieFlame : SoftGlowIcon.warmAmber,
+      );
       expect(widget.lightShadow, shadow);
       original ??= tester.getRect(flame);
       expect(tester.getRect(flame), original);
@@ -170,7 +173,7 @@ void main() {
   );
 
   testWidgets(
-    'all five active light states retain the original glow and label treatment',
+    'all five active light icons use solid green and retain their glow',
     (tester) async {
       const labels = ['Home', 'Workout', 'Meals', 'Groceries', 'Profile'];
       for (var index = 0; index < labels.length; index++) {
@@ -233,7 +236,7 @@ void main() {
         );
         expect(
           find.byKey(const ValueKey('navigation-icon-highlight')),
-          findsOneWidget,
+          findsNothing,
         );
         final label = tester.widget<Text>(find.text(labels[index]));
         expect(label.style!.color, const Color(0xFF237C47));

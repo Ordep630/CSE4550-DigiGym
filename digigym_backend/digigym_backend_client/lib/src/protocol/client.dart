@@ -11,6 +11,10 @@
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'dart:async' as _ida;
+import 'package:digigym_backend_client/src/protocol/account_data/account_document.dart'
+    as _iy7zob1x;
+import 'package:digigym_backend_client/src/protocol/account_data/account_write_result.dart'
+    as _ihp0ai0s;
 import 'package:digigym_backend_client/src/protocol/fitness/fitness_data.dart'
     as _i7ssfes1;
 import 'package:digigym_backend_client/src/protocol/greetings/greeting.dart'
@@ -21,6 +25,14 @@ import 'package:digigym_backend_client/src/protocol/meal/meal_recommendation.dar
     as _iolhdjxc;
 import 'package:digigym_backend_client/src/protocol/nutrition/food_entry.dart'
     as _iztfsiw8;
+import 'package:digigym_backend_client/src/protocol/nutrition/food_portion.dart'
+    as _iopqqnyr;
+import 'package:digigym_backend_client/src/protocol/nutrition/food_search_result.dart'
+    as _i4zmt1pu;
+import 'package:digigym_backend_client/src/protocol/nutrition/meal_plan.dart'
+    as _i6nmifq0;
+import 'package:digigym_backend_client/src/protocol/nutrition/meal_plan_item.dart'
+    as _i7hb87o1;
 import 'package:digigym_backend_client/src/protocol/nutrition/nutrition_result.dart'
     as _iqh4w41s;
 import 'package:digigym_backend_client/src/protocol/user/fitness_goal.dart'
@@ -31,6 +43,12 @@ import 'package:digigym_backend_client/src/protocol/user/user.dart'
     as _iz9pf62b;
 import 'package:digigym_backend_client/src/protocol/workout/completed_workout.dart'
     as _iwms7kgh;
+import 'package:digigym_backend_client/src/protocol/workout/workout_activity_details.dart'
+    as _i3xevwuo;
+import 'package:digigym_backend_client/src/protocol/workout/workout_finalization_receipt.dart'
+    as _i15ea23w;
+import 'package:digigym_backend_client/src/protocol/workout/workout_finalization_request.dart'
+    as _i24yqw0d;
 import 'package:digigym_backend_client/src/protocol/workout/workout_recommendation.dart'
     as _ir4uol1t;
 import 'package:http/http.dart' as _i85jenna;
@@ -40,6 +58,45 @@ import 'package:serverpod_auth_idp_client/serverpod_auth_idp_client.dart'
     as _iaic;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import 'protocol.dart' as _il2as5qe;
+
+/// Existing controller snapshots with authenticated ownership and CAS writes.
+/// {@category Endpoint}
+class EndpointAccountData extends _isc.EndpointRef {
+  EndpointAccountData(_isc.EndpointCaller caller) : super(caller);
+
+  @override
+  String get name => 'accountData';
+
+  _ida.Future<_iy7zob1x.AccountDocument?> read(
+    String namespace,
+    _isc.UuidValue expectedOwner,
+  ) => caller.callServerEndpoint<_iy7zob1x.AccountDocument?>(
+    'accountData',
+    'read',
+    {
+      'namespace': namespace,
+      'expectedOwner': expectedOwner,
+    },
+  );
+
+  _ida.Future<_ihp0ai0s.AccountWriteResult> write(
+    String namespace,
+    String payload,
+    int expectedRevision,
+    _isc.UuidValue operationId,
+    _isc.UuidValue expectedOwner,
+  ) => caller.callServerEndpoint<_ihp0ai0s.AccountWriteResult>(
+    'accountData',
+    'write',
+    {
+      'namespace': namespace,
+      'payload': payload,
+      'expectedRevision': expectedRevision,
+      'operationId': operationId,
+      'expectedOwner': expectedOwner,
+    },
+  );
+}
 
 /// By extending [EmailIdpBaseEndpoint], the email identity provider endpoints
 /// are made available on the server and enable the corresponding sign-in widget
@@ -317,6 +374,9 @@ class EndpointFoodEntry extends _isc.EndpointRef {
     String name,
     int calories,
     DateTime consumedAt, {
+    _iopqqnyr.FoodPortion? portion,
+    String? mealCategory,
+    String? requestId,
     int? fdcId,
     double? proteinGrams,
     double? carbohydrateGrams,
@@ -328,6 +388,9 @@ class EndpointFoodEntry extends _isc.EndpointRef {
       'name': name,
       'calories': calories,
       'consumedAt': consumedAt,
+      'portion': portion,
+      'mealCategory': mealCategory,
+      'requestId': requestId,
       'fdcId': fdcId,
       'proteinGrams': proteinGrams,
       'carbohydrateGrams': carbohydrateGrams,
@@ -335,18 +398,28 @@ class EndpointFoodEntry extends _isc.EndpointRef {
     },
   );
 
-  _ida.Future<List<_iztfsiw8.FoodEntry>> findFoodEntries(DateTime day) =>
-      caller.callServerEndpoint<List<_iztfsiw8.FoodEntry>>(
-        'foodEntry',
-        'findFoodEntries',
-        {'day': day},
-      );
+  /// Fetch the authenticated user's entries in [day, endExclusive).
+  /// The device resolves both local calendar boundaries to UTC, including DST.
+  /// Omitting [endExclusive] preserves the UTC-day query for legacy clients.
+  _ida.Future<List<_iztfsiw8.FoodEntry>> findFoodEntries(
+    DateTime day, {
+    DateTime? endExclusive,
+  }) => caller.callServerEndpoint<List<_iztfsiw8.FoodEntry>>(
+    'foodEntry',
+    'findFoodEntries',
+    {
+      'day': day,
+      'endExclusive': endExclusive,
+    },
+  );
 
   _ida.Future<_iztfsiw8.FoodEntry?> updateFoodEntry(
     int entryId,
     String name,
     int calories,
     DateTime consumedAt, {
+    _iopqqnyr.FoodPortion? portion,
+    String? mealCategory,
     int? fdcId,
     double? proteinGrams,
     double? carbohydrateGrams,
@@ -359,6 +432,8 @@ class EndpointFoodEntry extends _isc.EndpointRef {
       'name': name,
       'calories': calories,
       'consumedAt': consumedAt,
+      'portion': portion,
+      'mealCategory': mealCategory,
       'fdcId': fdcId,
       'proteinGrams': proteinGrams,
       'carbohydrateGrams': carbohydrateGrams,
@@ -372,6 +447,156 @@ class EndpointFoodEntry extends _isc.EndpointRef {
         'deleteFoodEntry',
         {'entryId': entryId},
       );
+
+  _ida.Future<List<_iztfsiw8.FoodEntry>> recentFoods() =>
+      caller.callServerEndpoint<List<_iztfsiw8.FoodEntry>>(
+        'foodEntry',
+        'recentFoods',
+        {},
+      );
+}
+
+/// {@category Endpoint}
+class EndpointFoodSearch extends _isc.EndpointRef {
+  EndpointFoodSearch(_isc.EndpointCaller caller) : super(caller);
+
+  @override
+  String get name => 'foodSearch';
+
+  _ida.Future<_i4zmt1pu.FoodSearchResult> search(String query) =>
+      caller.callServerEndpoint<_i4zmt1pu.FoodSearchResult>(
+        'foodSearch',
+        'search',
+        {'query': query},
+      );
+}
+
+/// {@category Endpoint}
+class EndpointMealPlan extends _isc.EndpointRef {
+  EndpointMealPlan(_isc.EndpointCaller caller) : super(caller);
+
+  @override
+  String get name => 'mealPlan';
+
+  _ida.Future<List<_i6nmifq0.MealPlan>> listPlans() =>
+      caller.callServerEndpoint<List<_i6nmifq0.MealPlan>>(
+        'mealPlan',
+        'listPlans',
+        {},
+      );
+
+  _ida.Future<_i6nmifq0.MealPlan> createPlan(
+    String name, {
+    String? requestId,
+  }) => caller.callServerEndpoint<_i6nmifq0.MealPlan>(
+    'mealPlan',
+    'createPlan',
+    {
+      'name': name,
+      'requestId': requestId,
+    },
+  );
+
+  _ida.Future<_i6nmifq0.MealPlan> renamePlan(
+    int planId,
+    String name,
+  ) => caller.callServerEndpoint<_i6nmifq0.MealPlan>(
+    'mealPlan',
+    'renamePlan',
+    {
+      'planId': planId,
+      'name': name,
+    },
+  );
+
+  _ida.Future<bool> deletePlan(int planId) => caller.callServerEndpoint<bool>(
+    'mealPlan',
+    'deletePlan',
+    {'planId': planId},
+  );
+
+  _ida.Future<List<_i7hb87o1.MealPlanItem>> items(int planId) =>
+      caller.callServerEndpoint<List<_i7hb87o1.MealPlanItem>>(
+        'mealPlan',
+        'items',
+        {'planId': planId},
+      );
+
+  _ida.Future<_i6nmifq0.MealPlan> duplicatePlan(
+    int planId,
+    String name, {
+    String? requestId,
+  }) => caller.callServerEndpoint<_i6nmifq0.MealPlan>(
+    'mealPlan',
+    'duplicatePlan',
+    {
+      'planId': planId,
+      'name': name,
+      'requestId': requestId,
+    },
+  );
+
+  _ida.Future<_i7hb87o1.MealPlanItem> addItem(
+    int planId,
+    int dayOfWeek,
+    String mealCategory,
+    String name,
+    _iopqqnyr.FoodPortion portion, {
+    String? recipeSnapshot,
+    String? requestId,
+  }) => caller.callServerEndpoint<_i7hb87o1.MealPlanItem>(
+    'mealPlan',
+    'addItem',
+    {
+      'planId': planId,
+      'dayOfWeek': dayOfWeek,
+      'mealCategory': mealCategory,
+      'name': name,
+      'portion': portion,
+      'recipeSnapshot': recipeSnapshot,
+      'requestId': requestId,
+    },
+  );
+
+  _ida.Future<_i7hb87o1.MealPlanItem> updateItem(
+    int itemId,
+    int dayOfWeek,
+    String mealCategory,
+    String name,
+    _iopqqnyr.FoodPortion portion, {
+    String? recipeSnapshot,
+  }) => caller.callServerEndpoint<_i7hb87o1.MealPlanItem>(
+    'mealPlan',
+    'updateItem',
+    {
+      'itemId': itemId,
+      'dayOfWeek': dayOfWeek,
+      'mealCategory': mealCategory,
+      'name': name,
+      'portion': portion,
+      'recipeSnapshot': recipeSnapshot,
+    },
+  );
+
+  _ida.Future<bool> deleteItem(int itemId) => caller.callServerEndpoint<bool>(
+    'mealPlan',
+    'deleteItem',
+    {'itemId': itemId},
+  );
+
+  _ida.Future<_iztfsiw8.FoodEntry> logItem(
+    int itemId,
+    DateTime consumedAt,
+    String requestId,
+  ) => caller.callServerEndpoint<_iztfsiw8.FoodEntry>(
+    'mealPlan',
+    'logItem',
+    {
+      'itemId': itemId,
+      'consumedAt': consumedAt,
+      'requestId': requestId,
+    },
+  );
 }
 
 /// {@category Endpoint}
@@ -473,6 +698,32 @@ class EndpointWorkoutHistory extends _isc.EndpointRef {
   @override
   String get name => 'workoutHistory';
 
+  /// Workout 2.0: immutable atomic finalization, with eligibility only. No
+  /// streak/XP rewards are issued here or inferred from legacy streak counts.
+  _ida.Future<_i15ea23w.WorkoutFinalizationReceipt> finalizeWorkout(
+    _i24yqw0d.WorkoutFinalizationRequest request,
+  ) => caller.callServerEndpoint<_i15ea23w.WorkoutFinalizationReceipt>(
+    'workoutHistory',
+    'finalizeWorkout',
+    {'request': request},
+  );
+
+  _ida.Future<_i15ea23w.WorkoutFinalizationReceipt?> getFinalizationReceipt(
+    _isc.UuidValue clientSessionId,
+  ) => caller.callServerEndpoint<_i15ea23w.WorkoutFinalizationReceipt?>(
+    'workoutHistory',
+    'getFinalizationReceipt',
+    {'clientSessionId': clientSessionId},
+  );
+
+  _ida.Future<_i3xevwuo.WorkoutActivityDetails?> getWorkoutActivity(
+    int historyId,
+  ) => caller.callServerEndpoint<_i3xevwuo.WorkoutActivityDetails?>(
+    'workoutHistory',
+    'getWorkoutActivity',
+    {'historyId': historyId},
+  );
+
   _ida.Future<_iwms7kgh.CompletedWorkout> completeWorkout(
     String workoutName,
     int durationMinutes,
@@ -553,6 +804,9 @@ class EndpointWorkoutStreak extends _isc.EndpointRef {
 
   /// Creates or updates the streak for a completed workout and returns it.
   /// Safe to call repeatedly: extra completions on one day change nothing.
+  /// Legacy compatibility counter only: this is not evidence of validated
+  /// activity. Workout 2.0 eligibility is written exclusively by finalization;
+  /// do not issue new rewards from this method or from this counter.
   _ida.Future<int> recordCompletion(String localDay) =>
       caller.callServerEndpoint<int>(
         'workoutStreak',
@@ -607,11 +861,14 @@ class Client extends _isc.ServerpodClientShared {
              disconnectStreamsOnLostInternetConnection,
          httpClientOverride: httpClientOverride,
        ) {
+    accountData = EndpointAccountData(this);
     emailIdp = EndpointEmailIdp(this);
     jwtRefresh = EndpointJwtRefresh(this);
     greeting = EndpointGreeting(this);
     mealRecommendation = EndpointMealRecommendation(this);
     foodEntry = EndpointFoodEntry(this);
+    foodSearch = EndpointFoodSearch(this);
+    mealPlan = EndpointMealPlan(this);
     nutrition = EndpointNutrition(this);
     profile = EndpointProfile(this);
     workoutHistory = EndpointWorkoutHistory(this);
@@ -620,6 +877,8 @@ class Client extends _isc.ServerpodClientShared {
     workoutStreak = EndpointWorkoutStreak(this);
     modules = Modules(this);
   }
+
+  late final EndpointAccountData accountData;
 
   late final EndpointEmailIdp emailIdp;
 
@@ -630,6 +889,10 @@ class Client extends _isc.ServerpodClientShared {
   late final EndpointMealRecommendation mealRecommendation;
 
   late final EndpointFoodEntry foodEntry;
+
+  late final EndpointFoodSearch foodSearch;
+
+  late final EndpointMealPlan mealPlan;
 
   late final EndpointNutrition nutrition;
 
@@ -647,11 +910,14 @@ class Client extends _isc.ServerpodClientShared {
 
   @override
   Map<String, _isc.EndpointRef> get endpointRefLookup => {
+    'accountData': accountData,
     'emailIdp': emailIdp,
     'jwtRefresh': jwtRefresh,
     'greeting': greeting,
     'mealRecommendation': mealRecommendation,
     'foodEntry': foodEntry,
+    'foodSearch': foodSearch,
+    'mealPlan': mealPlan,
     'nutrition': nutrition,
     'profile': profile,
     'workoutHistory': workoutHistory,

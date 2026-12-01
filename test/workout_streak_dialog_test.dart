@@ -62,6 +62,7 @@ Widget shell(
     clock: () => clock ?? today,
     workoutSessionStorage: MemoryScheduleStorage(),
     workoutPreferenceStorage: MemoryScheduleStorage(),
+    workoutChecklistStorage: MemoryScheduleStorage(),
     onLogout: () async {},
     onUpdateProfile: (_) {},
   ),
@@ -113,7 +114,23 @@ void main() {
       await tester.pumpAndSettle();
       expect(modal, findsOneWidget);
       expect(tester.widget<Text>(streakCount).data, '5');
-      expect(find.text('Days Streak'), findsOneWidget);
+      expect(find.text('Day streak'), findsOneWidget);
+      expect(
+        find.text('Keep building your workout consistency!'),
+        findsOneWidget,
+      );
+      expect(tester.widget(historyButton), isA<IconButton>());
+      expect(find.text('View Workout History'), findsNothing);
+      expect(find.byKey(const ValueKey('streak-today-status')), findsOneWidget);
+      final flame = popupIcon(Icons.local_fire_department_rounded).first;
+      expect(
+        tester.getCenter(flame).dx,
+        closeTo(tester.getCenter(streakCount).dx, 1),
+      );
+      expect(
+        tester.getBottomLeft(flame).dy,
+        lessThanOrEqualTo(tester.getTopLeft(streakCount).dy),
+      );
       expect(find.text('Workout recorded today!'), findsOneWidget);
       expect(popupIcon(Icons.check_rounded), findsNWidgets(2));
       expect(popupIcon(Icons.remove_rounded), findsNWidgets(5));
@@ -199,7 +216,7 @@ void main() {
       count.complete(1);
       rows.completeError(StateError('test history failure'));
       await tester.pumpAndSettle();
-      expect(find.text('Day Streak'), findsOneWidget);
+      expect(find.text('Day streak'), findsOneWidget);
       expect(
         find.text('Recent workout activity is unavailable.'),
         findsOneWidget,
@@ -223,7 +240,7 @@ void main() {
       api.failStreakRead = false;
       await fit.visibleTap(tester, find.text('Retry streak'));
       expect(tester.widget<Text>(streakCount).data, '0');
-      expect(find.text('Days Streak'), findsOneWidget);
+      expect(find.text('Day streak'), findsOneWidget);
       expect(api.historyReads, historyReads);
     },
   );
@@ -290,7 +307,8 @@ void main() {
         final api = StreakApi()
           ..pendingSave = save
           ..history.add(earlier);
-        await tester.pumpWidget(shell(api, clock: date));
+        api.workoutSchedules[fit.accountId] = [date.weekday % 7];
+        await tester.pumpWidget(shell(api, clock: fit.completionTime));
         await tester.pumpAndSettle();
         await workout.tab(tester, 'Workout');
         await startWorkout(tester);

@@ -53,7 +53,9 @@ void expectSelected(WidgetTester tester, DateTime date) {
     expect(
       label.style!.color,
       day == DateUtils.dateOnly(date)
-          ? const Color(0xFF67E780)
+          ? DigiGymSurfaces.of(
+              tester.element(find.byType(WeeklyWorkoutSchedule)),
+            ).accent
           : DigiGymDarkColors.secondaryText,
     );
     expect(
@@ -154,10 +156,24 @@ void main() {
           );
           expect(label.style!.fontSize, 13);
           if (date == current.date) {
-            expect(label.style!.color, DigiGymDarkColors.softGreen);
+            expect(
+              label.style!.color,
+              DigiGymSurfaces.of(
+                tester.element(find.byType(WeeklyWorkoutSchedule)),
+              ).accent,
+            );
             expect(label.style!.shadows, [
               Shadow(
-                color: const Color(0xFF67E780).withValues(alpha: .30),
+                color:
+                    DigiGymSurfaces.of(
+                      tester.element(find.byType(WeeklyWorkoutSchedule)),
+                    ).accent.withValues(
+                      alpha:
+                          .30 *
+                          DigiGymSurfaces.of(
+                            tester.element(find.byType(WeeklyWorkoutSchedule)),
+                          ).glowIntensity,
+                    ),
                 blurRadius: 6,
               ),
             ]);

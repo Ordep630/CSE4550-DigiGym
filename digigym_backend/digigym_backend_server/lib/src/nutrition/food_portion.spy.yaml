@@ -1,0 +1,14 @@
+### Immutable reference-serving snapshot and selected portion. Macros may be unknown.
+class: FoodPortion
+fields:
+  quantity: double
+  unit: String
+  referenceQuantity: double
+  referenceUnit: String
+  referenceCalories: double
+  referenceProtein: double?
+  referenceCarbs: double?
+  referenceFat: double?
+  description: String?
+  sourceId: String?
+  sourceType: String?

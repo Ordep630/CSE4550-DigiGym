@@ -30,6 +30,9 @@ class WorkoutStreakEndpoint extends Endpoint {
 
   /// Creates or updates the streak for a completed workout and returns it.
   /// Safe to call repeatedly: extra completions on one day change nothing.
+  /// Legacy compatibility counter only: this is not evidence of validated
+  /// activity. Workout 2.0 eligibility is written exclusively by finalization;
+  /// do not issue new rewards from this method or from this counter.
   Future<int> recordCompletion(Session session, String localDay) async {
     final authUserId = _userId(session);
     _validateDay(localDay);

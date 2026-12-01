@@ -1,0 +1,6 @@
+enum: WorkoutLoadKind
+serialized: byName
+values:
+  - externalLoad
+  - bodyweight
+  - assisted

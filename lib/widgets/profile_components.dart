@@ -3,19 +3,58 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import 'duo_layout.dart';
+
 import '../theme/digigym_dashboard_theme.dart';
 import '../theme/digigym_screen_theme.dart';
 import 'digigym_atmospheric_background.dart';
 import 'workout_app_bar.dart';
 
+/// A coordinated folded destination already sits on the tab's full-display
+/// backdrop. Its shell stays transparent and reserves bottom clearance inside
+/// scrolling content, rather than shortening the viewport at the safe edge.
+class ProfileDestinationViewport extends InheritedWidget {
+  const ProfileDestinationViewport({
+    super.key,
+    required this.inheritBackground,
+    required super.child,
+  });
+
+  final bool inheritBackground;
+
+  static bool inheritsBackground(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<ProfileDestinationViewport>()
+          ?.inheritBackground ==
+      true;
+
+  static double bottomClearance(BuildContext context) {
+    if (!inheritsBackground(context)) return 0;
+    final media = MediaQuery.of(context);
+    return math.max(
+      media.viewPadding.bottom,
+      math.max(media.padding.bottom, media.systemGestureInsets.bottom),
+    );
+  }
+
+  static EdgeInsets scrollPadding(BuildContext context) =>
+      EdgeInsets.fromLTRB(20, 20, 20, 20 + bottomClearance(context));
+
+  @override
+  bool updateShouldNotify(ProfileDestinationViewport oldWidget) =>
+      inheritBackground != oldWidget.inheritBackground;
+}
+
 class ProfileDestinationScaffold extends StatelessWidget {
   final String? title;
   final Widget child;
+  final bool useBottomSafeArea;
 
   const ProfileDestinationScaffold({
     super.key,
     this.title,
     required this.child,
+    this.useBottomSafeArea = true,
   });
 
   @override
@@ -23,27 +62,32 @@ class ProfileDestinationScaffold extends StatelessWidget {
     final theme = DigiGymDashboardTheme.content(
       DigiGymDashboardTheme.resolve(Theme.of(context)),
     );
-    return Theme(
-      data: theme,
-      child: DigiGymAtmosphericBackground(
-        child: Scaffold(
-          backgroundColor: Colors.transparent,
-          appBar: title == null
-              ? AppBar(
-                  leading: BackButton(
-                    color: theme.brightness == Brightness.light
-                        ? DigiGymSurfaces.light.accent
-                        : DigiGymDarkColors.electricGreen,
-                  ),
-                )
-              : workoutAppBar(
-                  context,
-                  title: title!,
-                  showBack: true,
-                  theme: theme,
-                ),
-          body: SafeArea(top: false, child: child),
-        ),
+    final sharedBackdrop = ProfileDestinationViewport.inheritsBackground(
+      context,
+    );
+    final scaffold = Scaffold(
+      backgroundColor: Colors.transparent,
+      appBar: title == null
+          ? AppBar(
+              leading: BackButton(
+                color: theme.brightness == Brightness.light
+                    ? DigiGymSurfaces.light.accent
+                    : DigiGymActionColors.of(context),
+              ),
+            )
+          : workoutAppBar(context, title: title!, showBack: true, theme: theme),
+      body: SafeArea(
+        top: false,
+        bottom: !sharedBackdrop && useBottomSafeArea,
+        child: child,
+      ),
+    );
+    return DuoSafeRoute(
+      child: Theme(
+        data: theme,
+        child: sharedBackdrop
+            ? scaffold
+            : DigiGymAtmosphericBackground(child: scaffold),
       ),
     );
   }
@@ -52,11 +96,18 @@ class ProfileDestinationScaffold extends StatelessWidget {
 class ProfileAvatar extends StatelessWidget {
   final double size;
   final String? name;
+  final String? initials;
 
   /// Presentation seam for a future profile image; no upload/storage behavior.
   final ImageProvider? image;
 
-  const ProfileAvatar({super.key, this.size = 56, this.name, this.image});
+  const ProfileAvatar({
+    super.key,
+    this.size = 56,
+    this.name,
+    this.image,
+    this.initials,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -67,9 +118,10 @@ class ProfileAvatar extends StatelessWidget {
       child: FittedBox(
         fit: BoxFit.scaleDown,
         child: Text(
-          displayName.isEmpty
-              ? '?'
-              : displayName.characters.first.toUpperCase(),
+          initials ??
+              (displayName.isEmpty
+                  ? '?'
+                  : displayName.characters.first.toUpperCase()),
           style: TextStyle(
             fontFamily: DigiGymDashboardTheme.textFont,
             fontSize: size * .43,
@@ -77,7 +129,10 @@ class ProfileAvatar extends StatelessWidget {
             height: 1,
             color: DigiGymScreenTheme.isLight(context)
                 ? DigiGymSurfaces.light.accent
-                : DigiGymDarkColors.primaryText,
+                : DigiGymDashboardTheme.primaryTextOf(
+                    context,
+                    fallback: DigiGymDarkColors.primaryText,
+                  ),
           ),
         ),
       ),
@@ -137,11 +192,17 @@ class ProfileGlassLighting extends StatelessWidget {
 /// background, allocating a backdrop filter, or changing the child's geometry.
 class ProfileUpperLighting extends StatelessWidget {
   final Widget child;
+  final bool enabled;
 
-  const ProfileUpperLighting({super.key, required this.child});
+  const ProfileUpperLighting({
+    super.key,
+    required this.child,
+    this.enabled = true,
+  });
 
   @override
-  Widget build(BuildContext context) => DigiGymScreenTheme.isLight(context)
+  Widget build(BuildContext context) =>
+      !enabled || DigiGymScreenTheme.isLight(context)
       ? child
       : DecoratedBox(
           decoration: BoxDecoration(
@@ -220,6 +281,8 @@ class ProfileMenuRow extends StatelessWidget {
   final Color? color;
   final bool glow;
   final bool loading;
+  final bool compact;
+  final bool? selected;
 
   const ProfileMenuRow({
     super.key,
@@ -229,6 +292,8 @@ class ProfileMenuRow extends StatelessWidget {
     this.color,
     this.glow = false,
     this.loading = false,
+    this.compact = false,
+    this.selected,
   });
 
   @override
@@ -236,22 +301,29 @@ class ProfileMenuRow extends StatelessWidget {
     label: loading ? 'Logging out' : label,
     button: true,
     enabled: onTap != null,
+    selected: selected,
     onTap: onTap,
     excludeSemantics: true,
     child: Material(
-      type: MaterialType.transparency,
+      type: selected == true ? MaterialType.canvas : MaterialType.transparency,
+      color: selected == true
+          ? Theme.of(context).colorScheme.primary.withValues(alpha: .12)
+          : null,
       child: InkWell(
         excludeFromSemantics: true,
         onTap: onTap,
         splashColor:
             (DigiGymScreenTheme.isLight(context)
                     ? DigiGymSurfaces.light.accent
-                    : DigiGymDarkColors.electricGreen)
+                    : DigiGymActionColors.of(context))
                 .withValues(alpha: .10),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 64),
+          constraints: BoxConstraints(minHeight: compact ? 52 : 64),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+            padding: EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: compact ? 12 : 18,
+            ),
             child: Row(
               children: [
                 if (loading)
@@ -264,7 +336,8 @@ class ProfileMenuRow extends StatelessWidget {
                   Icon(
                     icon,
                     size: 22,
-                    color: color ?? Theme.of(context).colorScheme.onSurface,
+                    color:
+                        color ?? DigiGymDashboardTheme.primaryTextOf(context),
                     shadows: glow && color != null
                         ? [
                             Shadow(
@@ -424,7 +497,12 @@ class ProfileSummaryStat extends StatelessWidget {
                   fontWeight: FontWeight.w600,
                   // Preserve the approved 22px value line box and 120px panel.
                   height: 22 / 14,
-                  color: valueColor ?? DigiGymDarkColors.primaryText,
+                  color:
+                      valueColor ??
+                      DigiGymDashboardTheme.primaryTextOf(
+                        context,
+                        fallback: DigiGymDarkColors.primaryText,
+                      ),
                 ),
               ),
             const SizedBox(height: 6),
@@ -466,11 +544,14 @@ class ProfileSummaryStat extends StatelessWidget {
   }
 
   Widget _durationValue(BuildContext context) {
-    const style = TextStyle(
+    final style = TextStyle(
       fontFamily: DigiGymDashboardTheme.textFont,
       fontSize: 14,
       height: 1.1,
-      color: DigiGymDarkColors.primaryText,
+      color: DigiGymDashboardTheme.primaryTextOf(
+        context,
+        fallback: DigiGymDarkColors.primaryText,
+      ),
     );
     final inherited = DefaultTextStyle.of(context);
     final effectiveStyle = inherited.style.merge(style);

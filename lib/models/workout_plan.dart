@@ -20,6 +20,10 @@ class WorkoutPlan {
   final List<Exercise> exercises;
   final ScheduledWorkoutType workoutType;
   final bool isRecovery;
+  // Local checklist scope only; never sent to workout completion endpoints.
+  final String? customPlanId;
+  final int? customWeekday;
+  final List<String>? customExerciseIds;
 
   WorkoutPlan._({
     required this.title,
@@ -32,6 +36,9 @@ class WorkoutPlan {
     required List<Exercise> exercises,
     this.workoutType = ScheduledWorkoutType.fullBody,
     this.isRecovery = false,
+    this.customPlanId,
+    this.customWeekday,
+    this.customExerciseIds,
   }) : exercises = List.unmodifiable(exercises);
 
   /// Calories burned by completing every exercise in this plan, scaled to the
@@ -73,6 +80,208 @@ class WorkoutPlan {
     );
   }
 
+  /// An explicitly selected, fixed catalog prescription for discovery. It does
+  /// not participate in the default generator, time fitter or weekly rotation.
+  factory WorkoutPlan.catalogRoutine({
+    required UserProfile user,
+    required String title,
+    required String description,
+    required List<Exercise> exercises,
+    required ScheduledWorkoutType workoutType,
+  }) => WorkoutPlan._(
+    title: title,
+    fitnessLevel: user.fitnessLevel,
+    fitnessGoal: user.fitnessGoal,
+    bodyWeightKg: user.weight,
+    availableMinutes: user.workoutTime,
+    description: description,
+    minimumMinutes: (_duration(exercises) / 60).ceil(),
+    exercises: exercises,
+    workoutType: workoutType,
+  );
+
+  /// A device-local, fixed recommendation snapshot. It never stores custom-plan
+  /// ownership or regenerates exercises from a later profile/catalog revision.
+  Map<String, Object?> toDailySnapshot() {
+    if (customPlanId != null) throw ArgumentError('Expected a recommendation');
+    return _progressFields();
+  }
+
+  Map<String, Object?> toProgressSnapshot() => {
+    ..._progressFields(),
+    'customPlanId': customPlanId,
+    'customWeekday': customWeekday,
+    'customExerciseIds': customExerciseIds,
+  };
+  Map<String, Object?> _progressFields() => {
+    'title': title,
+    'level': fitnessLevel,
+    'goal': fitnessGoal,
+    'weightKg': bodyWeightKg,
+    'availableMinutes': availableMinutes,
+    'minimumMinutes': minimumMinutes,
+    'description': description,
+    'type': workoutType.name,
+    'recovery': isRecovery,
+    'exercises': [
+      for (final e in exercises)
+        {
+          'name': e.name,
+          'description': e.description,
+          'sets': e.sets,
+          'restSeconds': e.restSeconds,
+        },
+    ],
+  };
+
+  factory WorkoutPlan.fromProgressSnapshot(Object? value) {
+    final base = WorkoutPlan.fromDailySnapshot(value);
+    final raw = value as Map;
+    return WorkoutPlan._(
+      title: base.title,
+      fitnessLevel: base.fitnessLevel,
+      fitnessGoal: base.fitnessGoal,
+      bodyWeightKg: base.bodyWeightKg,
+      availableMinutes: base.availableMinutes,
+      description: base.description,
+      minimumMinutes: base.minimumMinutes,
+      exercises: base.exercises,
+      workoutType: base.workoutType,
+      isRecovery: base.isRecovery,
+      customPlanId: raw['customPlanId'] as String?,
+      customWeekday: raw['customWeekday'] as int?,
+      customExerciseIds: (raw['customExerciseIds'] as List?)?.cast<String>(),
+    );
+  }
+  factory WorkoutPlan.fromDailySnapshot(Object? raw) {
+    if (raw is! Map<String, dynamic>) {
+      throw const FormatException('Invalid workout snapshot');
+    }
+    String text(Object? value, int max) {
+      if (value is! String || value.trim().isEmpty || value.length > max) {
+        throw const FormatException('Invalid workout text');
+      }
+      return value;
+    }
+
+    int number(Object? value, int min, int max) {
+      if (value is! int || value < min || value > max) {
+        throw const FormatException('Invalid workout timing');
+      }
+      return value;
+    }
+
+    final weight = raw['weightKg'];
+    final rows = raw['exercises'];
+    if (weight is! num ||
+        !weight.isFinite ||
+        weight <= 0 ||
+        weight > 1000 ||
+        raw['recovery'] is! bool ||
+        rows is! List ||
+        rows.isEmpty ||
+        rows.length > 30) {
+      throw const FormatException('Invalid workout snapshot');
+    }
+    final type = ScheduledWorkoutType.values
+        .where((v) => v.name == raw['type'])
+        .firstOrNull;
+    if (type == null) throw const FormatException('Invalid workout type');
+    final exercises = <Exercise>[];
+    for (final row in rows) {
+      if (row is! Map<String, dynamic>) {
+        throw const FormatException('Invalid exercise');
+      }
+      final Exercise exercise;
+      try {
+        exercise = Exercise(
+          name: text(row['name'], 120),
+          description: text(row['description'], 2000),
+          sets: text(row['sets'], 120),
+          restSeconds: number(row['restSeconds'], 0, 3600),
+        );
+      } on ArgumentError {
+        throw const FormatException('Invalid exercise prescription');
+      }
+      if (exercise.setCount < 1 ||
+          exercise.setCount > 20 ||
+          (exercise.secondsPerSet != null &&
+              (exercise.secondsPerSet! < 1 ||
+                  exercise.secondsPerSet! > 3600)) ||
+          (exercise.repetitions != null &&
+              (exercise.repetitions! < 1 || exercise.repetitions! > 500))) {
+        throw const FormatException('Invalid exercise prescription');
+      }
+      exercises.add(exercise);
+    }
+    return WorkoutPlan._(
+      title: text(raw['title'], 120),
+      fitnessLevel: text(raw['level'], 60),
+      fitnessGoal: text(raw['goal'], 60),
+      bodyWeightKg: weight.toDouble(),
+      availableMinutes: number(raw['availableMinutes'], 0, 1440),
+      minimumMinutes: number(raw['minimumMinutes'], 0, 1440),
+      description: text(raw['description'], 4000),
+      workoutType: type,
+      isRecovery: raw['recovery'] as bool,
+      exercises: exercises,
+    );
+  }
+
+  /// Adapts an existing custom prescription for shared schedule/preview widgets.
+  /// It does not make that routine eligible for backend workout recording.
+  factory WorkoutPlan.custom({
+    required UserProfile user,
+    required String name,
+    required List<Exercise> exercises,
+    String? planId,
+    int? weekday,
+    List<String>? exerciseIds,
+  }) {
+    final recoveryNames = _recoveryExercises().map((e) => e.name).toSet();
+    return WorkoutPlan._(
+      title: name,
+      fitnessLevel: user.fitnessLevel,
+      fitnessGoal: user.fitnessGoal,
+      bodyWeightKg: user.weight,
+      availableMinutes: user.workoutTime,
+      description: 'Local set tracking',
+      minimumMinutes: 0,
+      isRecovery:
+          exercises.isNotEmpty &&
+          exercises.every((e) => recoveryNames.contains(e.name)),
+      exercises: exercises,
+      customPlanId: planId,
+      customWeekday: weekday,
+      customExerciseIds: exerciseIds == null
+          ? null
+          : List.unmodifiable(exerciseIds),
+    );
+  }
+
+  // The same catalog defines recovery for custom routines, independently of
+  // whether this profile's preferred time budget can fit a recommendation.
+  static List<Exercise> _recoveryExercises() => [
+    Exercise(
+      name: 'Easy Walking',
+      sets: '5 minutes',
+      restSeconds: 20,
+      description: 'Walk at an easy conversational pace. Keep your posture upright and shoulders relaxed.',
+    ),
+    Exercise(
+      name: 'Standing Shoulder Circles',
+      sets: '1 x 30 seconds',
+      restSeconds: 20,
+      description: 'Stand tall with arms relaxed. Slowly roll your shoulders forward, then backward, without forcing the movement.',
+    ),
+    Exercise(
+      name: 'Gentle Standing March',
+      sets: '1 x 60 seconds',
+      restSeconds: 20,
+      description: 'March slowly in place with comfortable knee lifts. Use a stable support if needed and keep breathing evenly.',
+    ),
+  ];
+
   /// Curated variants of the same level-appropriate catalogue. The same fitter
   /// and original volume ceilings apply to all alternatives and scheduled days.
   static List<WorkoutPlan> alternativesForUser(UserProfile user) {
@@ -113,26 +322,7 @@ class WorkoutPlan {
           title: 'Recovery & Mobility',
           isRecovery: true,
           description: 'A lighter option between strength days. Move comfortably; no completions are recorded.',
-          templates: [
-            Exercise(
-              name: 'Easy Walking',
-              sets: '5 minutes',
-              restSeconds: 20,
-              description: 'Walk at an easy conversational pace. Keep your posture upright and shoulders relaxed.',
-            ),
-            Exercise(
-              name: 'Standing Shoulder Circles',
-              sets: '1 x 30 seconds',
-              restSeconds: 20,
-              description: 'Stand tall with arms relaxed. Slowly roll your shoulders forward, then backward, without forcing the movement.',
-            ),
-            Exercise(
-              name: 'Gentle Standing March',
-              sets: '1 x 60 seconds',
-              restSeconds: 20,
-              description: 'March slowly in place with comfortable knee lifts. Use a stable support if needed and keep breathing evenly.',
-            ),
-          ],
+          templates: _recoveryExercises(),
         ),
       ].where((plan) => plan.fitsTimeBudget),
     );

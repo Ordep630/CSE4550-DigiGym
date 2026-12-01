@@ -4,8 +4,10 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../models/workout_schedule_day.dart';
+import '../services/nutrition_controller.dart';
 import '../theme/digigym_dashboard_theme.dart';
 import '../theme/digigym_dot_typography.dart';
+import '../theme/home_activity_colors.dart';
 import 'dashboard_glass_card.dart';
 import 'dot_matrix_text.dart';
 
@@ -17,6 +19,27 @@ class MonthlyActivityCalendar extends StatefulWidget {
   final Color? highlightColor;
   final ValueChanged<DateTime>? onCompletedDate;
   final VoidCallback? onTodayChanged;
+  final bool expandCard;
+  final bool integratedHeader;
+  final DashboardGlassVariant glassVariant;
+  final TextStyle? headingStyle;
+  final VoidCallback? onViewHistory;
+  final bool refinedDateLabel;
+
+  /// Home may give date rows extra room without changing its header or artwork.
+  final double dateRowScale;
+  final bool compactSixWeekMonths;
+  final TextStyle? actionStyle;
+
+  /// Optional, read-only intake history. Native Duo Home supplies its shared
+  /// account controller and current effective goal. Historical target snapshots
+  /// are not stored: earlier intake is compared with the current goal as well.
+  final NutritionController? nutrition;
+  final int? calorieTarget;
+
+  /// Explicit outcomes supplied by callers independently of intake history.
+  final Set<DateTime> verifiedCalorieGoalDays;
+  final Color? calorieGoalColor;
 
   const MonthlyActivityCalendar({
     super.key,
@@ -25,6 +48,19 @@ class MonthlyActivityCalendar extends StatefulWidget {
     this.highlightColor,
     this.onCompletedDate,
     this.onTodayChanged,
+    this.expandCard = false,
+    this.integratedHeader = false,
+    this.glassVariant = DashboardGlassVariant.standard,
+    this.headingStyle,
+    this.onViewHistory,
+    this.refinedDateLabel = false,
+    this.dateRowScale = 1,
+    this.compactSixWeekMonths = false,
+    this.actionStyle,
+    this.nutrition,
+    this.calorieTarget,
+    this.verifiedCalorieGoalDays = const {},
+    this.calorieGoalColor,
   });
 
   static List<DateTime?> monthDates(DateTime date) {
@@ -81,11 +117,98 @@ class _MonthlyActivityCalendarState extends State<MonthlyActivityCalendar>
   late DateTime _today;
   DateTime? _visibleMonth;
 
+  NutritionController? _nutrition;
+  int? _nutritionRevision;
+  int? _foodRequestEpoch;
+  Map<DateTime, int>? _foodTotals;
+  bool? _nutritionRefreshQueued;
+
+  void _bindNutrition() {
+    final controller = widget.nutrition;
+    if (identical(controller, _nutrition) &&
+        controller?.foodHistoryRevision == _nutritionRevision) {
+      return;
+    }
+    if (!identical(controller, _nutrition)) {
+      _nutrition?.removeListener(_nutritionChanged);
+      _nutrition = controller;
+      controller?.addListener(_nutritionChanged);
+    }
+    _nutritionRevision = controller?.foodHistoryRevision;
+    _foodTotals = null;
+    final epoch = _foodRequestEpoch = (_foodRequestEpoch ?? 0) + 1;
+    if (controller != null && controller.current) {
+      unawaited(_loadFoodHistory(controller, epoch));
+    }
+  }
+
+  void _nutritionChanged() {
+    final controller = _nutrition;
+    if (controller == null ||
+        (controller.current &&
+            controller.foodHistoryRevision == _nutritionRevision)) {
+      return;
+    }
+    if (_nutritionRefreshQueued == true) return;
+    _nutritionRefreshQueued = true;
+    // A shared controller may notify while a sibling is being built.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _nutritionRefreshQueued = false;
+      if (!mounted || !identical(controller, _nutrition)) return;
+      setState(() {
+        if (!controller.current) {
+          _foodTotals = null;
+        } else {
+          _bindNutrition();
+        }
+      });
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  Future<void> _loadFoodHistory(
+    NutritionController controller,
+    int epoch,
+  ) async {
+    final revision = controller.foodHistoryRevision;
+    try {
+      final rows = await controller.foodHistory();
+      if (!mounted ||
+          !controller.current ||
+          !identical(controller, _nutrition) ||
+          epoch != _foodRequestEpoch ||
+          revision != controller.foodHistoryRevision) {
+        return;
+      }
+      final totals = <DateTime, int>{};
+      for (final row in rows) {
+        if ((row.id ?? 0) <= 0 ||
+            row.authUserId.toString() != controller.accountId) {
+          continue;
+        }
+        final date = nutritionLocalDate(row.consumedAt);
+        totals.update(
+          date,
+          (value) => value + row.calories,
+          ifAbsent: () => row.calories,
+        );
+      }
+      setState(() => _foodTotals = totals);
+    } catch (_) {
+      if (mounted &&
+          identical(controller, _nutrition) &&
+          epoch == _foodRequestEpoch) {
+        setState(() => _foodTotals = null);
+      }
+    }
+  }
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _refresh(notify: false);
+    _bindNutrition();
   }
 
   void _refresh({bool notify = true}) {
@@ -112,6 +235,7 @@ class _MonthlyActivityCalendarState extends State<MonthlyActivityCalendar>
   void didUpdateWidget(MonthlyActivityCalendar oldWidget) {
     super.didUpdateWidget(oldWidget);
     _refresh(notify: false);
+    _bindNutrition();
   }
 
   @override
@@ -127,149 +251,234 @@ class _MonthlyActivityCalendarState extends State<MonthlyActivityCalendar>
   void dispose() {
     _midnight?.cancel();
     WidgetsBinding.instance.removeObserver(this);
+    _nutrition?.removeListener(_nutritionChanged);
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    // Bind retained calendar/controller instances when this feature hot reloads.
+    _bindNutrition();
     final theme = Theme.of(context);
     final surfaces = DigiGymSurfaces.of(context);
     final currentMonth = DateTime(_today.year, _today.month);
     final display = _visibleMonth ?? currentMonth;
     final showingToday = display == currentMonth;
-    final canGoBack = widget.days.any(
-      (day) => day.isCompleted && day.date.isBefore(display),
-    );
+    final foodTotals =
+        _nutrition?.current == true &&
+            _nutrition?.foodHistoryRevision == _nutritionRevision
+        ? _foodTotals
+        : null;
+    final canGoBack =
+        widget.days.any(
+          (day) => day.isCompleted && day.date.isBefore(display),
+        ) ||
+        (foodTotals?.keys.any((date) => date.isBefore(display)) ?? false);
     final canNavigate =
-        widget.onCompletedDate != null && (canGoBack || !showingToday);
+        (widget.onCompletedDate != null || widget.nutrition != null) &&
+        (canGoBack || !showingToday);
     final heading = Text(
       'Monthly Activity',
-      style: theme.textTheme.titleMedium?.copyWith(
-        fontSize: 20,
-        height: 1.25,
-        fontWeight: FontWeight.w600,
-        letterSpacing: -0.3,
-      ),
+      style:
+          widget.headingStyle ??
+          theme.textTheme.titleMedium?.copyWith(
+            fontSize: 20,
+            height: 1.25,
+            fontWeight: FontWeight.w600,
+            letterSpacing: -0.3,
+          ),
     );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (canNavigate)
-          Row(
+    // Match the existing History action so month navigation adds no height.
+    final monthNavigationStyle = IconButton.styleFrom(
+      minimumSize: const Size(28, 28),
+      padding: EdgeInsets.zero,
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    );
+    final header = canNavigate || widget.onViewHistory != null
+        ? Row(
             children: [
               Expanded(child: heading),
-              IconButton(
-                tooltip: 'Previous activity month',
-                onPressed: canGoBack
-                    ? () => setState(
-                        () => _visibleMonth = DateTime(
-                          display.year,
-                          display.month - 1,
-                        ),
-                      )
-                    : null,
-                icon: const Icon(Icons.chevron_left),
-              ),
-              IconButton(
-                tooltip: 'Next activity month',
-                onPressed: showingToday
-                    ? null
-                    : () {
-                        final next = DateTime(display.year, display.month + 1);
-                        setState(
-                          () => _visibleMonth = next == currentMonth
-                              ? null
-                              : next,
-                        );
-                      },
-                icon: const Icon(Icons.chevron_right),
-              ),
+              if (canNavigate) ...[
+                IconButton(
+                  tooltip: 'Previous activity month',
+                  style: monthNavigationStyle,
+                  onPressed: canGoBack
+                      ? () => setState(
+                          () => _visibleMonth = DateTime(
+                            display.year,
+                            display.month - 1,
+                          ),
+                        )
+                      : null,
+                  icon: const Icon(Icons.chevron_left),
+                ),
+                IconButton(
+                  tooltip: 'Next activity month',
+                  style: monthNavigationStyle,
+                  onPressed: showingToday
+                      ? null
+                      : () {
+                          final next = DateTime(
+                            display.year,
+                            display.month + 1,
+                          );
+                          setState(
+                            () => _visibleMonth = next == currentMonth
+                                ? null
+                                : next,
+                          );
+                        },
+                  icon: const Icon(Icons.chevron_right),
+                ),
+              ],
+              if (widget.onViewHistory != null)
+                TextButton(
+                  key: const ValueKey('monthly-workout-history'),
+                  onPressed: widget.onViewHistory,
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(48, 28),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    foregroundColor:
+                        widget.highlightColor ?? theme.colorScheme.primary,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    textStyle: widget.actionStyle,
+                  ),
+                  child: const Text('History'),
+                ),
             ],
           )
-        else
-          heading,
-        const SizedBox(height: 8),
-        DashboardGlassCard(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final scaler = MediaQuery.textScalerOf(context);
-              final stacked =
-                  constraints.maxWidth < 280 || scaler.scale(11) > 15.4;
-              final date = Semantics(
-                label: showingToday
-                    ? 'Today, ${_monthNames[_today.month - 1]} ${_today.day}, ${_today.year}'
-                    : '${_monthNames[display.month - 1]} ${display.year}',
-                excludeSemantics: true,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      _months[display.month - 1],
-                      key: const ValueKey('activity-month'),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        fontSize: 11,
-                        letterSpacing: 1.1,
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 7),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Transform.scale(
-                        scale: surfaces.numberScale,
-                        child: DotMatrixText.standard(
-                          key: const ValueKey('activity-date'),
-                          text: showingToday
-                              ? '${_today.day}'
-                              : '${display.year}',
-                          height: DigiGymDotTypography.calendarHeight,
-                          color:
-                              widget.highlightColor ??
-                              theme.colorScheme.primary,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              );
-              final calendar = _calendar(context, display);
-              if (stacked) {
-                return Column(
-                  children: [date, const SizedBox(height: 16), calendar],
-                );
-              }
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  SizedBox(width: constraints.maxWidth * .27, child: date),
-                  const SizedBox(width: 10),
-                  Container(
-                    width: .7,
-                    height: 66,
-                    color: theme.colorScheme.onSurface.withValues(alpha: .09),
+        : heading;
+    final grid = LayoutBuilder(
+      builder: (context, constraints) {
+        final scaler = MediaQuery.textScalerOf(context);
+        final stacked = constraints.maxWidth < 280 || scaler.scale(11) > 15.4;
+        final date = Semantics(
+          label: showingToday
+              ? 'Today, ${_monthNames[_today.month - 1]} ${_today.day}, ${_today.year}'
+              : '${_monthNames[display.month - 1]} ${display.year}',
+          excludeSemantics: true,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Transform.translate(
+                offset: Offset(0, widget.refinedDateLabel ? -3 : 0),
+                child: Text(
+                  _months[display.month - 1],
+                  key: const ValueKey('activity-month'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    fontSize: widget.refinedDateLabel ? 13 : 11,
+                    fontWeight: widget.refinedDateLabel
+                        ? FontWeight.w600
+                        : null,
+                    letterSpacing: 1.1,
+                    color: theme.colorScheme.onSurfaceVariant,
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(child: calendar),
-                ],
-              );
-            },
+                ),
+              ),
+              const SizedBox(height: 7),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Transform.scale(
+                  scale: surfaces.numberScale,
+                  child: DotMatrixText.standard(
+                    key: const ValueKey('activity-date'),
+                    text: showingToday ? '${_today.day}' : '${display.year}',
+                    height: DigiGymDotTypography.calendarHeight,
+                    color: widget.highlightColor ?? theme.colorScheme.primary,
+                  ),
+                ),
+              ),
+            ],
           ),
-        ),
-      ],
+        );
+        final spreadRows =
+            widget.expandCard && constraints.hasBoundedHeight && !stacked;
+        final calendar = _calendar(context, display, spreadRows: spreadRows);
+        if (stacked) {
+          return Column(children: [date, const SizedBox(height: 16), calendar]);
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            SizedBox(width: constraints.maxWidth * .27, child: date),
+            const SizedBox(width: 10),
+            Container(
+              width: .7,
+              height: 66,
+              color: theme.colorScheme.onSurface.withValues(alpha: .09),
+            ),
+            const SizedBox(width: 10),
+            Expanded(child: calendar),
+          ],
+        );
+      },
+    );
+    final enclosedHeader = widget.expandCard || widget.integratedHeader;
+    final card = DashboardGlassCard(
+      variant: widget.glassVariant,
+      padding: EdgeInsets.symmetric(
+        horizontal: 12,
+        vertical: enclosedHeader ? 10 : 6,
+      ),
+      child: enclosedHeader
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: header,
+                ),
+                const SizedBox(height: 8),
+                Divider(height: 1, color: theme.colorScheme.outlineVariant),
+                const SizedBox(height: 8),
+                Flexible(child: grid),
+              ],
+            )
+          : grid,
+    );
+    if (enclosedHeader) return card;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [header, const SizedBox(height: 8), card],
     );
   }
 
-  Widget _calendar(BuildContext context, DateTime display) {
+  Widget _calendar(
+    BuildContext context,
+    DateTime display, {
+    required bool spreadRows,
+  }) {
     final theme = Theme.of(context);
     final dates = MonthlyActivityCalendar.monthDates(display);
     final supplied = {for (final day in widget.days) day.date: day};
-    final cellHeight = math.max(
-      20.0,
-      MediaQuery.textScalerOf(context).scale(11) * 1.25 + 6,
-    );
+    final verifiedGoals = {
+      if (_nutrition?.current == true &&
+          _nutrition?.foodHistoryRevision == _nutritionRevision &&
+          (widget.calorieTarget ?? 0) > 0)
+        for (final entry in (_foodTotals ?? const <DateTime, int>{}).entries)
+          if (entry.value >= widget.calorieTarget! &&
+              !entry.key.isAfter(_today))
+            entry.key,
+      for (final day in widget.verifiedCalorieGoalDays)
+        if (!DateUtils.dateOnly(day.toLocal()).isAfter(_today))
+          DateUtils.dateOnly(day.toLocal()),
+    };
+    final cellHeight =
+        math.max(
+          widget.expandCard ? 21.0 : 20.0,
+          MediaQuery.textScalerOf(context).scale(11) * 1.25 + 6,
+        ) *
+        // A sixth week uses the compact density so the landscape dashboard
+        // can retain its bottom alignment without introducing scrolling.
+        (widget.compactSixWeekMonths && dates.length == 42
+            ? math.min(widget.dateRowScale, 1.04)
+            : widget.dateRowScale);
     return Column(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: spreadRows ? MainAxisSize.max : MainAxisSize.min,
+      mainAxisAlignment: spreadRows
+          ? MainAxisAlignment.spaceBetween
+          : MainAxisAlignment.start,
       children: [
         Row(
           children: [
@@ -284,7 +493,9 @@ class _MonthlyActivityCalendarState extends State<MonthlyActivityCalendar>
                       style: theme.textTheme.bodySmall?.copyWith(
                         fontSize: 10,
                         height: 1.2,
-                        color: theme.colorScheme.onSurfaceVariant,
+                        color: theme.brightness == Brightness.light
+                            ? theme.colorScheme.onSurface
+                            : theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
                   ),
@@ -306,6 +517,12 @@ class _MonthlyActivityCalendarState extends State<MonthlyActivityCalendar>
                             date: dates[row * 7 + col]!,
                             today: _today,
                             activity: supplied[dates[row * 7 + col]],
+                            calorieGoalAchieved: verifiedGoals.contains(
+                              dates[row * 7 + col],
+                            ),
+                            calorieGoalColor:
+                                widget.calorieGoalColor ??
+                                HomeActivityColors.calories(theme.brightness),
                             monthName: _monthNames[display.month - 1],
                             onCompletedDate: widget.onCompletedDate,
                             highlightColor:
@@ -325,6 +542,8 @@ class _CalendarDate extends StatelessWidget {
   final DateTime date;
   final DateTime today;
   final WorkoutScheduleDay? activity;
+  final bool calorieGoalAchieved;
+  final Color calorieGoalColor;
   final String monthName;
   final Color highlightColor;
   final ValueChanged<DateTime>? onCompletedDate;
@@ -332,6 +551,8 @@ class _CalendarDate extends StatelessWidget {
     required this.date,
     required this.today,
     required this.activity,
+    required this.calorieGoalAchieved,
+    required this.calorieGoalColor,
     required this.monthName,
     required this.highlightColor,
     required this.onCompletedDate,
@@ -373,10 +594,14 @@ class _CalendarDate extends StatelessWidget {
         ? colors.error.withValues(alpha: .75)
         : colors.onSurfaceVariant;
     final callback = activity?.isCompleted == true ? onCompletedDate : null;
+    final description = [
+      if (state != 'No activity data' || !calorieGoalAchieved) state,
+      if (calorieGoalAchieved) 'Calorie goal achieved',
+    ].join(', ');
     return Semantics(
       key: ValueKey('month-day-${date.toIso8601String().split('T').first}'),
       label:
-          '$monthName ${date.day}, ${date.year}${current ? ', Today' : ''}, $state',
+          '$monthName ${date.day}, ${date.year}${current ? ', Today' : ''}, $description',
       selected: current,
       button: callback == null ? null : true,
       onTap: callback == null ? null : () => callback(date),
@@ -432,7 +657,7 @@ class _CalendarDate extends StatelessWidget {
                       height: 1.15,
                       fontWeight: current ? FontWeight.w600 : FontWeight.w400,
                       color: current
-                          ? colors.onSurface
+                          ? DigiGymDashboardTheme.primaryTextOf(context)
                           : colors.onSurfaceVariant.withValues(
                               alpha: future ? .6 : 1,
                             ),
@@ -440,17 +665,35 @@ class _CalendarDate extends StatelessWidget {
                   ),
                 ),
               ),
-              if (indicator != null)
+              if (indicator != null || calorieGoalAchieved)
                 Positioned(
                   left: 0,
                   right: 0,
                   bottom: .5,
                   height: 4,
-                  child: Icon(
-                    indicator,
-                    key: ValueKey('activity-state-${date.day}'),
-                    size: 4,
-                    color: tone,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      if (indicator != null)
+                        Icon(
+                          indicator,
+                          key: ValueKey('activity-state-${date.day}'),
+                          size: 4,
+                          color: tone,
+                        ),
+                      if (indicator != null && calorieGoalAchieved)
+                        const SizedBox(width: 2),
+                      if (calorieGoalAchieved)
+                        Icon(
+                          Icons.circle,
+                          key: ValueKey(
+                            'nutrition-goal-${date.toIso8601String().split('T').first}',
+                          ),
+                          size: 4,
+                          color: calorieGoalColor,
+                        ),
+                    ],
                   ),
                 ),
             ],

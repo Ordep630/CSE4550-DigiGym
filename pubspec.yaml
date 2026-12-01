@@ -28,8 +28,17 @@ environment:
 # the latest version available on pub.dev. To see which dependencies have newer
 # versions available, run `flutter pub outdated`.
 dependencies:
+  image_picker: 1.2.4
+  path_provider: 2.1.6
+  uuid: ^4.6.0
+  digigym_workout:
+    path: digigym_backend/digigym_workout
+  digigym_nutrition:
+    path: digigym_backend/digigym_nutrition
   flutter:
     sdk: flutter
+  flutter_svg: 2.3.0
+  url_launcher: ^6.3.3
 
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
@@ -39,9 +48,12 @@ dependencies:
   serverpod_flutter: ^4.0.2
   serverpod_auth_idp_flutter: ^4.0.2
   serverpod_auth_idp_client: ^4.0.2
+  crop_your_image: 2.0.1
 
 dev_dependencies:
   flutter_test:
+    sdk: flutter
+  integration_test:
     sdk: flutter
 
   # The "flutter_lints" package below contains a set of recommended lints to
@@ -56,6 +68,7 @@ dev_dependencies:
 
 # The following section is specific to Flutter packages.
 flutter:
+  default-flavor: production
 
   # The following line ensures that the Material Icons font is
   # included with your application, so that you can use the icons in
@@ -63,6 +76,10 @@ flutter:
   uses-material-design: true
 
   assets:
+    - assets/images/grocery_basket_approved.png
+    - assets/images/nutrition_flame_approved.png
+    - assets/images/nutrition_flame_watermark.svg
+    - assets/images/nutrition_flame.png
     - assets/images/digigym_logo_official.png
     - assets/images/digigym_workout_icon.png
     - assets/images/digigym_wordmark.png
@@ -71,6 +88,8 @@ flutter:
     - assets/branding/digigym_stacked_light_form.png
     - assets/branding/digigym_horizontal_dark.png
     - assets/branding/digigym_horizontal_light.png
+    - assets/branding/digigym_wordmark_light.png
+    - assets/branding/digigym_wordmark_dark.png
     - assets/images/digigym_coming_soon.png
     - assets/icons/biceps_flexed.png
     - assets/icons/LUCIDE-LICENSE.txt

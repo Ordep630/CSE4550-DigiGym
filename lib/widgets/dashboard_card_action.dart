@@ -6,6 +6,8 @@ class DashboardCardAction extends StatelessWidget {
   final String label;
   final VoidCallback? onTap;
   final double bottomGap;
+  final bool? selected;
+  final StackFit fit;
 
   const DashboardCardAction({
     super.key,
@@ -13,6 +15,8 @@ class DashboardCardAction extends StatelessWidget {
     required this.label,
     required this.onTap,
     this.bottomGap = 0,
+    this.selected,
+    this.fit = StackFit.loose,
   });
 
   @override
@@ -20,10 +24,12 @@ class DashboardCardAction extends StatelessWidget {
     if (onTap == null) return child;
     return Semantics(
       button: true,
+      selected: selected,
       label: label,
       onTap: onTap,
       excludeSemantics: true,
       child: Stack(
+        fit: fit,
         children: [
           child,
           Positioned.fill(

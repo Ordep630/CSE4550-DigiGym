@@ -90,14 +90,9 @@ void main() {
     (tester) async {
       for (final light in [true, false]) {
         await visuals.pumpWorkoutTheme(tester, light: light, configured: false);
-        for (final view in ['myPlan', 'tutorials', 'moreWorkouts']) {
+        for (final view in ['myPlan', 'exercises', 'moreWorkouts']) {
           await actions.activate(tester, 'workout-view-$view');
-          if (view == 'tutorials') {
-            await interaction.expandFirst(
-              tester,
-              key: 'exercise-tutorial-tile-0',
-            );
-          }
+          if (view == 'exercises') await interaction.expandFirst(tester);
           expect(find.byType(WorkoutGlassCard), findsWidgets);
           for (final element in find.byType(DashboardGlassCard).evaluate()) {
             final card = element.widget as DashboardGlassCard;
@@ -150,7 +145,7 @@ void main() {
   );
 
   testWidgets(
-    'approved light orange changes only Intermediate Plan and retains dark semantics',
+    'semibold plan labels retain the approved Light and Dark colors',
     (tester) async {
       for (final light in [false, true]) {
         for (final level in ['Intermediate', 'Beginner', 'Advanced']) {
@@ -168,7 +163,7 @@ void main() {
           expect(label.style!.color, expected);
           expect(label.style!.fontFamily, DigiGymDashboardTheme.textFont);
           expect(label.style!.fontSize, 14);
-          expect(label.style!.fontWeight, FontWeight.w400);
+          expect(label.style!.fontWeight, FontWeight.w600);
           expect(tester.takeException(), isNull);
         }
       }
