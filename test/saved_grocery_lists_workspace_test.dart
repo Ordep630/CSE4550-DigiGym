@@ -297,4 +297,63 @@ void main() {
       },
     );
   }
+  testWidgets(
+    'Android can save another list through the existing saved-list menu',
+    (t) async {
+      final store = GroceryMemoryStore();
+      final c = GroceryListController(
+        accountKey: 'android-saved-lists',
+        storage: store,
+      );
+      addTearDown(c.dispose);
+      await c.initialize();
+      final item = c.addItem(
+        'Test sauce',
+        GroceryAmount(25, GroceryUnit.milliliter),
+        GroceryCategory.pantry,
+      );
+      final original = c.saveCurrentList('Original');
+      await c.flush();
+      final snapshot = original.toJson();
+      c.edit(
+        item.id,
+        name: item.name,
+        amount: GroceryAmount(50, GroceryUnit.milliliter),
+        category: item.category,
+      );
+      await c.flush();
+      await t.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(platform: TargetPlatform.android),
+          home: SavedGroceryListsScreen(controller: c, onLoaded: () {}),
+        ),
+      );
+      await t.tap(k('saved-list-manage-${original.id}'));
+      await t.pumpAndSettle();
+      expect(find.text('Save Current List'), findsOneWidget);
+      await t.tap(find.text('Save Current List'));
+      await t.pumpAndSettle();
+      await t.enterText(k('saved-list-name'), 'Second');
+      await t.tap(k('saved-list-save-name'));
+      await t.pumpAndSettle();
+      await c.flush();
+      expect(c.savedLists, hasLength(2));
+      expect(
+        c.savedLists.singleWhere((l) => l.id == original.id).toJson(),
+        snapshot,
+      );
+      expect(
+        c.savedLists
+            .singleWhere((l) => l.name == 'Second')
+            .entries
+            .single
+            .amount!
+            .unit,
+        GroceryUnit.milliliter,
+      );
+      expect(c.items.single.amount!.value, 50);
+      expect(t.takeException(), isNull);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
 }

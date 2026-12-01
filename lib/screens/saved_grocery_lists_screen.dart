@@ -580,7 +580,7 @@ class SavedGroceryListActions extends StatelessWidget {
         tooltip: 'Manage ${list.name}',
         icon: const Icon(Icons.more_horiz),
         itemBuilder: (_) => [
-          if (GroceriesTheme.isNativeDuo(context))
+          if (DigiGymFeatures.currentWorkflows(context))
             PopupMenuItem(
               value: 'save-current',
               enabled: controller.ready && controller.items.isNotEmpty,

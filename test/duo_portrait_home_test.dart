@@ -1,24 +1,101 @@
 import 'package:digigym/screens/dashboard_screen.dart';
+import 'package:digigym/screens/home_screen.dart';
+import 'package:digigym/screens/workouts_screen.dart';
+import 'package:digigym_backend_client/digigym_backend_client.dart'
+    show FoodPortion;
+import 'package:digigym/widgets/duo_layout.dart';
 import 'package:digigym/services/workout_session_controller.dart';
 import 'package:digigym/widgets/dashboard_glass_card.dart';
 import 'package:digigym/widgets/dashboard_number.dart';
-import 'package:digigym/widgets/dashboard_progress_card.dart';
+import 'package:digigym/widgets/daily_overview_card.dart';
+import 'package:digigym/models/daily_overview.dart';
+import 'package:digigym/widgets/home_live_metric.dart';
 import 'package:digigym/widgets/floating_bottom_navigation_bar.dart';
 import 'package:digigym/widgets/monthly_activity_calendar.dart';
-import 'package:digigym/widgets/segmented_progress_ring.dart';
 import 'package:digigym/widgets/stat_card.dart';
 import 'package:digigym/widgets/weekly_workout_schedule.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'duo_home_layout_test.dart' as home;
-import 'fit_115_flows_test.dart' show visibleTap;
-import 'live_workout_ui_test.dart' show startWorkout, tapWithCountdown;
+import 'fit_115_flows_test.dart' show FitApi, app, visibleTap;
+import 'support/memory_nutrition_source.dart';
 import 'workout_theme_visual_test.dart' show loadWorkoutVisualFonts;
 import 'support/memory_schedule_storage.dart';
 
-final footer = find.byKey(const ValueKey('dashboard-portrait-workout-time'));
-final statistics = find.byKey(const ValueKey('dashboard-portrait-statistics'));
+final overview = find.byType(DailyOverviewCard);
+final workoutMetric = find.byWidgetPredicate(
+  (w) => w is HomeLiveMetric && !w.protein,
+);
+Finder get workoutStat =>
+    find.descendant(of: workoutMetric, matching: find.byType(StatCard));
+final statistics = find.byKey(const ValueKey('daily-overview-body-metrics'));
+
+class _HomeData {
+  final local = MemoryScheduleStorage();
+  final nutrition = MemoryNutritionSource();
+}
+
+final _fixtures = Expando<_HomeData>();
+
+Future<void> pumpHome(
+  WidgetTester tester,
+  FitApi api, {
+  ThemeMode mode = ThemeMode.dark,
+  DuoNavigationRegions? navigationRegions,
+  Duration Function()? workoutClock,
+  MemoryScheduleStorage? workoutSessionStorage,
+}) async {
+  var data = _fixtures[api];
+  if (data == null) {
+    data = _HomeData();
+    data.nutrition.ownerId = api.authenticatedAccountId;
+    await data.nutrition.saveFood(
+      name: 'Known test serving',
+      portion: FoodPortion(
+        quantity: 1,
+        unit: 'serving',
+        referenceQuantity: 1,
+        referenceUnit: 'serving',
+        referenceCalories: 640,
+        referenceProtein: 27.6,
+        referenceCarbs: 99.9,
+        referenceFat: 18.9,
+      ),
+      consumedAt: home.today,
+      category: 'Lunch',
+      requestId: 'home-fixture',
+    );
+    _fixtures[api] = data;
+  }
+  await tester.pumpWidget(
+    app(
+      HomeScreen(
+        user: api.restoredProfile!,
+        api: api,
+        nutritionDataSource: data.nutrition,
+        deviceProfile: DeviceLayoutProfile.iPhoneDuo,
+        navigationRegions: navigationRegions,
+        observeNativeRegions: false,
+        clock: () => home.today,
+        onLogout: () async {},
+        onUpdateProfile: (_) {},
+        workoutSessionStorage: workoutSessionStorage ?? data.local,
+        workoutPreferenceStorage: data.local,
+        workoutChecklistStorage: data.local,
+        customWorkoutStorage: data.local,
+        mealPlanPreferenceStorage: data.local,
+        groceryStorage: data.local,
+        nutritionGoalStorage: data.local,
+        recommendationPreferenceStorage: data.local,
+        workoutMonotonicNow: workoutClock,
+      ),
+      mode: mode,
+      platform: TargetPlatform.iOS,
+    ),
+  );
+  await tester.pumpAndSettle();
+}
 
 void main() {
   setUpAll(loadWorkoutVisualFonts);
@@ -41,88 +118,63 @@ void main() {
         '$pose ${mode.name} reuses compact unified portrait cards and scrolls clear of navigation',
         (tester) async {
           home.setViewport(tester, viewport);
-          await home.pumpHome(
+          await pumpHome(
             tester,
             home.homeApi(includePreviousMonth: true),
             mode: mode,
             navigationRegions: regions,
           );
-          final progress = tester.widget<DashboardProgressCard>(home.progress);
-          expect(progress.footer, isNotNull);
-          expect(
-            find.descendant(of: home.progress, matching: footer),
-            findsOneWidget,
+          final page = tester.widget<DashboardPage>(find.byType(DashboardPage));
+          final progress = tester.widget<DailyOverviewCard>(overview);
+          expect(progress.data.historyStatus, OverviewHistoryStatus.ready);
+          expect(progress.data.workout, isNot(OverviewWorkoutStatus.completed));
+          // Sunday starts a new week; prior-week history and streaks add no credit.
+          expect(progress.data.activeDays, 0);
+          expect(progress.data.calories, page.nutrition!.todayTotals!.calories);
+          expect(progress.data.calories, 640);
+          final protein = find.byWidgetPredicate(
+            (w) => w is HomeLiveMetric && w.protein,
           );
+          final proteinStat = tester.widget<StatCard>(
+            find.descendant(of: protein, matching: find.byType(StatCard)),
+          );
+          expect(proteinStat.value, '27.6 g');
+          expect(progress.data.target, greaterThan(0));
           expect(
-            find.descendant(of: home.progress, matching: find.byType(Divider)),
-            findsOneWidget,
+            tester
+                .widget<DailyOverviewRings>(find.byType(DailyOverviewRings))
+                .data,
+            same(progress.data),
           );
           expect(home.startFromHome, findsNothing);
           expect(home.stopFromHome, findsNothing);
-          expect(
-            find.byKey(const ValueKey('dashboard-statistics-panel')),
-            findsNothing,
-          );
           final cards = find.descendant(
             of: statistics,
             matching: find.byType(DashboardGlassCard),
           );
-          expect(cards, findsNWidgets(3));
+          expect(cards, findsNWidgets(2));
           expect(
             find.descendant(of: statistics, matching: find.byType(StatCard)),
-            findsNWidgets(3),
+            findsNWidgets(2),
           );
           final metricRects = [
-            for (final element in cards.evaluate())
-              tester.getRect(find.byWidget(element.widget)),
+            for (final e in cards.evaluate())
+              tester.getRect(find.byWidget(e.widget)),
           ];
-          for (var i = 1; i < metricRects.length; i++) {
-            expect(
-              metricRects[i].height,
-              closeTo(metricRects.first.height, .01),
-            );
-            expect(
-              metricRects[i].top - metricRects[i - 1].bottom,
-              closeTo(10, .01),
-            );
-          }
-          final progressRect = tester.getRect(home.progress);
-          expect(metricRects.first.top, closeTo(progressRect.top, .01));
-          expect(metricRects.last.bottom, closeTo(progressRect.bottom, .01));
-          for (final card in tester.widgetList<StatCard>(
-            find.descendant(of: statistics, matching: find.byType(StatCard)),
-          )) {
-            final finder = find.byWidget(card);
-            final surface = find.ancestor(
-              of: finder,
-              matching: find.byType(DashboardGlassCard),
-            );
-            expect(
-              tester.getCenter(finder).dy,
-              closeTo(tester.getCenter(surface).dy, .01),
-            );
-          }
-          for (final label in ["Today's Progress", 'Calorie Goal']) {
-            final finder = find.text(label);
-            final text = tester.widget<Text>(finder);
-            final painter = TextPainter(
-              text: TextSpan(text: label, style: text.style),
-              textDirection: TextDirection.ltr,
-            )..layout(maxWidth: tester.getSize(finder).width);
-            expect(painter.computeLineMetrics(), hasLength(1), reason: label);
-            painter.dispose();
-          }
-          final headingStyle = tester
-              .widget<Text>(find.text("Today's Progress"))
-              .style!;
-          expect(headingStyle.fontSize, inInclusiveRange(16, 18));
-          expect(headingStyle.fontWeight, FontWeight.w600);
-          expect(find.text('Daily calorie target'), findsNothing);
-          expect(progress.ringDiameter, pose == 'closed' ? 133 : 168);
+          expect(metricRects[0].top, metricRects[1].top);
+          expect(metricRects[0].height, metricRects[1].height);
+          expect(metricRects[1].left - metricRects[0].right, closeTo(12, .01));
+          expect(metricRects[0].left, tester.getRect(overview).left);
+          expect(metricRects[1].right, tester.getRect(overview).right);
           expect(
-            metricRects.first.left,
-            greaterThan(tester.getBottomRight(home.progress).dx),
+            metricRects[0].top,
+            greaterThan(tester.getRect(overview).bottom),
           );
+          final metric = tester.widget<StatCard>(workoutStat);
+          expect(metric.value, isNot('—'));
+          expect(metric.value, contains('min'));
+          expect(find.text('Calories'), findsOneWidget);
+          expect(find.text('Consistency'), findsOneWidget);
           final weekCard = find.descendant(
             of: home.schedule,
             matching: find.byType(DashboardGlassCard),
@@ -175,7 +227,7 @@ void main() {
           if (pose == 'closed') {
             final rail = tester.getRect(home.navigation);
             for (final card in [
-              home.progress,
+              overview,
               statistics,
               home.schedule,
               home.calendar,
@@ -208,12 +260,8 @@ void main() {
             find.byTooltip('Previous activity month').hitTestable(),
             findsOneWidget,
           );
-          if (pose == 'closed' && mode == ThemeMode.dark) {
-            await expectLater(
-              find.byType(MaterialApp),
-              matchesGoldenFile('goldens/duo_home_closed_dark_monthly.png'),
-            );
-          }
+          // Assert current geometry/data instead of comparing against a retired
+          // dashboard golden. The old image is retained as a historical artifact.
           await visibleTap(tester, find.byTooltip('Previous activity month'));
           expect(
             tester
@@ -235,13 +283,16 @@ void main() {
   }
 
   testWidgets(
-    'portrait live progress and elapsed readout retain the same session while unfolding',
+    'portrait overview retains the paused session without inventing completion while unfolding',
     (tester) async {
       home.setViewport(tester, home.closed);
       final api = home.homeApi();
+      api.workoutSchedules[api.authenticatedAccountId!] = [
+        home.today.weekday % 7,
+      ];
       final storage = MemoryScheduleStorage();
       var elapsed = Duration.zero;
-      await home.pumpHome(
+      await pumpHome(
         tester,
         api,
         navigationRegions: home.outerPortraitRegions,
@@ -252,21 +303,47 @@ void main() {
           .widget<DashboardPage>(find.byType(DashboardPage))
           .session!;
       await visibleTap(tester, home.tab('Workout'));
-      await startWorkout(tester);
+      final workout = tester.widget<WorkoutsScreen>(
+        find.byType(WorkoutsScreen),
+      );
+      final assigned = workout.schedule!
+          .week(user: workout.user, date: home.today)
+          .firstWhere(
+            (d) =>
+                d.date ==
+                DateTime(home.today.year, home.today.month, home.today.day),
+          );
+      expect(
+        assigned.isWorkout,
+        isTrue,
+        reason: 'The fixture must schedule today.',
+      );
+      expect(
+        assigned.plan?.isRecovery,
+        isFalse,
+        reason: 'The fixture needs a training prescription.',
+      );
+      expect(
+        session.canStart,
+        isTrue,
+        reason: 'No unresolved fixture session may block starting.',
+      );
+      // Current checklist screens intentionally hide the retired timer UI.
+      // Restore a retained session through its public controller instead.
+      expect(find.byKey(const ValueKey('start-live-workout')), findsNothing);
+      session.start(assigned.plan!);
       elapsed = const Duration(minutes: 2, seconds: 15);
       await tester.pump(const Duration(seconds: 1));
-      await tapWithCountdown(
-        tester,
-        find.byKey(const ValueKey('pause-resume-workout')),
-      );
+      session.pause();
+      await tester.pumpAndSettle();
       await visibleTap(tester, home.tab('Home'));
-      expect(tester.widget<StatCard>(footer).value, '02:15');
-      final percent = tester
-          .widget<SegmentedProgressRing>(find.byType(SegmentedProgressRing))
-          .progress;
-      expect(percent, greaterThan(0));
+      final prescribedTime = tester.widget<StatCard>(workoutStat).value;
+      final data = tester.widget<DailyOverviewCard>(overview).data;
+      expect(session.elapsed.inSeconds, 135);
+      expect(data.workout, isNot(OverviewWorkoutStatus.completed));
+      expect(data.activeDays, 0);
       home.setViewport(tester, home.innerPortrait);
-      await home.pumpHome(
+      await pumpHome(
         tester,
         api,
         navigationRegions: home.innerPortraitRegions,
@@ -278,13 +355,12 @@ void main() {
         same(session),
       );
       expect(session.phase, WorkoutSessionPhase.paused);
-      expect(tester.widget<StatCard>(footer).value, '02:15');
-      expect(
-        tester
-            .widget<SegmentedProgressRing>(find.byType(SegmentedProgressRing))
-            .progress,
-        percent,
-      );
+      expect(session.elapsed.inSeconds, 135);
+      expect(tester.widget<StatCard>(workoutStat).value, prescribedTime);
+      final unfolded = tester.widget<DailyOverviewCard>(overview).data;
+      expect(unfolded.workout, data.workout);
+      expect(unfolded.activeDays, data.activeDays);
+      expect(unfolded.calories, data.calories);
       expect(home.startFromHome, findsNothing);
       expect(tester.takeException(), isNull);
     },
@@ -300,14 +376,11 @@ void main() {
       (home.innerPortrait, home.innerPortraitRegions),
     ]) {
       home.setViewport(tester, viewport);
-      await home.pumpHome(tester, home.homeApi(), navigationRegions: regions);
-      expect(
-        tester.getTopLeft(statistics).dx,
-        tester.getTopLeft(home.progress).dx,
-      );
+      await pumpHome(tester, home.homeApi(), navigationRegions: regions);
+      expect(tester.getTopLeft(statistics).dx, tester.getTopLeft(overview).dx);
       expect(
         tester.getTopLeft(statistics).dy,
-        greaterThan(tester.getBottomRight(home.progress).dy),
+        greaterThan(tester.getBottomRight(overview).dy),
       );
       expect(tester.takeException(), isNull);
     }
@@ -328,18 +401,23 @@ void main() {
           api.restoredProfile!
             ..weight = 180
             ..workoutTime = 120;
-          await home.pumpHome(tester, api, navigationRegions: regions);
-          if (scale == 1.25) {
-            expect(
-              tester.getTopLeft(statistics).dy,
-              closeTo(tester.getTopLeft(home.progress).dy, .01),
-            );
-            expect(
-              tester.getBottomRight(statistics).dy,
-              closeTo(tester.getBottomRight(home.progress).dy, .01),
-            );
-          }
-          expect(find.text('Calorie Goal'), findsOneWidget);
+          await pumpHome(tester, api, navigationRegions: regions);
+          final main = tester.getRect(overview);
+          final metrics = tester.getRect(statistics);
+          expect(metrics.left, main.left);
+          expect(metrics.top, greaterThan(main.bottom));
+          expect(
+            main.right,
+            lessThanOrEqualTo(viewport.size.width - viewport.padding.right),
+          );
+          expect(
+            metrics.right,
+            lessThanOrEqualTo(viewport.size.width - viewport.padding.right),
+          );
+          final data = tester.widget<DailyOverviewCard>(overview).data;
+          expect(data.target, greaterThan(0));
+          expect(data.historyStatus, OverviewHistoryStatus.ready);
+          expect(find.text('Calories'), findsOneWidget);
           expect(
             tester.takeException(),
             isNull,

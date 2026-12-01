@@ -27,7 +27,7 @@ import 'package:serverpod_auth_idp_flutter/serverpod_auth_idp_flutter.dart'
 import 'local_workout_plans_test.dart' show sample;
 import 'support/memory_schedule_storage.dart';
 
-class _DisposableHttpBackend {
+class DisposablePersistenceBackend {
   final Directory root = Directory('/private/tmp')
       .createTempSync('digigym-persistence-');
   final String serverPath =
@@ -35,7 +35,7 @@ class _DisposableHttpBackend {
   Process? process;
   String diagnostics = '';
   Map<String, dynamic> ready = {};
-  _DisposableHttpBackend() {
+  DisposablePersistenceBackend() {
     File('${root.path}/DISPOSABLE_TEST_ONLY')
         .writeAsStringSync('synthetic data only');
     final target = Directory('${root.path}/baseline-migrations')..createSync();
@@ -118,7 +118,7 @@ class _DisposableHttpBackend {
   }
 }
 
-Future<Client> _client(String url) async {
+Future<Client> persistenceClient(String url) async {
   final client = Client(url);
   client.authSessionManager = FlutterAuthSessionManager(
     storage: KeyValueClientAuthSuccessStorage(
@@ -131,14 +131,14 @@ Future<Client> _client(String url) async {
 
 void main() {
   test('real API: canonical upgrade, account lifecycle, second-device retrieval and PostgreSQL restart', () async {
-    final backend = _DisposableHttpBackend();
+    final backend = DisposablePersistenceBackend();
     addTearDown(backend.stop);
     const email = 'synthetic-persistence@example.test',
         password = 'SyntheticPassword123!';
     await backend.start(baseline: true);
     expect(backend.ready['version'], '20261128120000000-unified-schema');
     final baselineTables = backend.ready['tableCount'];
-    var client = await _client(backend.ready['url'] as String);
+    var client = await persistenceClient(backend.ready['url'] as String);
     var api = DigiGymApi(client: client);
     var source = ServerpodDigiGymDataSource(api: api);
     final request = await api.startRegistration(email);
@@ -186,7 +186,7 @@ void main() {
     expect(backend.ready['postgresStartedAt'], isNot(pgBefore));
     expect(backend.ready['tableCount'], (baselineTables as int) + 2);
     expect(backend.ready['version'], contains('plan-request-identities'));
-    client = await _client(backend.ready['url'] as String);
+    client = await persistenceClient(backend.ready['url'] as String);
     api = DigiGymApi(client: client);
     source = ServerpodDigiGymDataSource(api: api);
     final user = await api.login(email: email, password: password);
@@ -369,7 +369,7 @@ void main() {
     client.close();
 
     // A second completely fresh client and cache must retrieve server data.
-    client = await _client(backend.ready['url'] as String);
+    client = await persistenceClient(backend.ready['url'] as String);
     api = DigiGymApi(client: client);
     source = ServerpodDigiGymDataSource(api: api);
     await api.login(email: email, password: password);
@@ -472,7 +472,7 @@ void main() {
     await backend.stop();
     await backend.start();
     expect(backend.ready['postgresStartedAt'], isNot(previousStart));
-    client = await _client(backend.ready['url'] as String);
+    client = await persistenceClient(backend.ready['url'] as String);
     api = DigiGymApi(client: client);
     source = ServerpodDigiGymDataSource(api: api);
     await expectLater(
@@ -510,7 +510,7 @@ void main() {
     client.close();
 
     // A separate account cannot retrieve or mutate the first account's records.
-    client = await _client(backend.ready['url'] as String);
+    client = await persistenceClient(backend.ready['url'] as String);
     api = DigiGymApi(client: client);
     source = ServerpodDigiGymDataSource(api: api);
     final requestB = await api.startRegistration(
