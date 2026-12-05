@@ -45,6 +45,6 @@ The delivery candidate starts from published team main `d8ce734789877c9a5aac73ce
 
 ## Project team
 
-Isaac: UI/frontend integration; Genesis and Yoni: backend; Oscar: UI/UX and frontend; Danny: documentation and project planning; Shane: development and integration support; Pedro: project management.
+Pedro: Project Manager; Danny: Assistant PM, documentation and project planning; Genesis: Backend Engineer; Yoni: Backend Engineer; Isaac: UI/UX and Frontend Engineer; Oscar: UI and Frontend Engineer; Shane: QA Engineer.
 
 See the [documentation index](docs/README.md) and [license](LICENSE). Do not include private settings, database records, signing material, generated output, or compiled applications in a source submission.
