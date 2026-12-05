@@ -466,6 +466,9 @@ class NutritionController extends ChangeNotifier {
   int _libraryEpoch = 0;
   final Map<int, int> _itemEpoch = {};
   Future<void>? _pending;
+  Future<bool>? _planRefresh;
+  static const _planRefreshError =
+      'Could not refresh meal plans. Your last loaded plans and unsaved changes have been kept. Please retry.';
 
   NutritionController({
     required this.source,
@@ -571,6 +574,92 @@ class NutritionController extends ChangeNotifier {
       } else {
         unawaited(_ensureActivePlan());
       }
+    }
+  }
+
+  /// Passive, account-scoped refresh. Never recreates missing plans, writes a
+  /// default active selection, or replaces the saved recipe document.
+  bool get refreshingMealPlans => _planRefresh != null;
+
+  Future<bool> refreshMealPlans({bool Function()? canApply}) {
+    if (!current || busy || libraryLoading) return Future.value(false);
+    return _planRefresh ??= _refreshMealPlans(canApply)
+        .whenComplete(() => _planRefresh = null);
+  }
+
+  Future<bool> _refreshMealPlans(bool Function()? canApply) async {
+    final epoch = _libraryEpoch;
+    bool applicable() =>
+        current &&
+        !busy &&
+        epoch == _libraryEpoch &&
+        (canApply?.call() ?? true);
+    try {
+      final rows = await source.listPlans();
+      if (!applicable()) return false;
+      if (rows.any((plan) => plan.authUserId.toString() != accountId)) {
+        throw StateError('Meal plan account changed.');
+      }
+      final changed =
+          jsonEncode(rows.map((p) => p.toJson()).toList()) !=
+          jsonEncode(_plans.map((p) => p.toJson()).toList());
+      final hadError = libraryError == _planRefreshError;
+      if (changed) {
+        final ids = rows.map((p) => p.id).toSet();
+        for (final old in _plans) {
+          if (old.id != null && !ids.contains(old.id)) {
+            _items.remove(old.id);
+            _itemEpoch[old.id!] = (_itemEpoch[old.id!] ?? 0) + 1;
+          }
+        }
+        _plans = List.unmodifiable(rows);
+      }
+      _libraryLoaded = true;
+      if (hadError) libraryError = null;
+      if (changed || hadError) notifyListeners();
+      // Read the existing selection through its revision-protected adapter;
+      // conflicts/outboxes remain owned by that adapter, never merged here.
+      final selection = _mealPlanPreference;
+      if (selection != null && selection.ready && !selection.busy) {
+        await selection.retry();
+      }
+      if (!applicable()) return false;
+      final active = selection?.ready == true ? activeMealPlanId : null;
+      if (active == 0 && !_items.containsKey(0)) await loadItems(0);
+      final ids = _plans.map((plan) => plan.id).toSet();
+      final schedules = <int>{
+        ..._items.keys.where((id) => id > 0 && ids.contains(id)),
+        if (active != null && active > 0 && ids.contains(active)) active,
+      };
+      for (final planId in schedules) {
+        if (!applicable()) return false;
+        final itemEpoch = (_itemEpoch[planId] ?? 0) + 1;
+        _itemEpoch[planId] = itemEpoch;
+        final items = await source.planItems(planId);
+        if (!applicable() || _itemEpoch[planId] != itemEpoch) {
+          return false;
+        }
+        if (items.any((item) => item.planId != planId)) {
+          throw StateError('Meal schedule does not belong to this plan.');
+        }
+        // Keep unchanged lists mounted; a remote item edit need not rename its plan.
+        if (jsonEncode(items.map((item) => item.toJson()).toList()) !=
+            jsonEncode(
+              (_items[planId] ?? const <MealPlanItem>[])
+                  .map((item) => item.toJson())
+                  .toList(),
+            )) {
+          _items[planId] = List.unmodifiable(items);
+          notifyListeners();
+        }
+      }
+      return applicable();
+    } catch (_) {
+      if (current && epoch == _libraryEpoch && !busy) {
+        libraryError = _planRefreshError;
+        notifyListeners();
+      }
+      return false;
     }
   }
 

@@ -45,6 +45,28 @@ class AccountLocalQueuePending extends AccountSyncConflict {
   const AccountLocalQueuePending(super.namespace);
 }
 
+/// A read-only snapshot used for an explicit Nutrition Goals resolution.
+/// Raw local copies are retained so a concurrent edit cannot be retired unseen.
+class NutritionGoalsReview {
+  final String accountId;
+  final String key;
+  final String? local;
+  final String? revision;
+  final String? pending;
+  final String? draft;
+  final AccountDocument? server;
+
+  const NutritionGoalsReview._({
+    required this.accountId,
+    required this.key,
+    required this.local,
+    required this.revision,
+    required this.pending,
+    required this.draft,
+    required this.server,
+  });
+}
+
 /// Server-authoritative adapter for the existing account-scoped controller
 /// documents. Legacy keys stay intact; an outbox is written before every request.
 /// No write is silently rebased over a newer server revision.
@@ -159,6 +181,137 @@ class AccountDocumentStorage implements KeyValueStorage {
           await cache.set(_draftKey(key, scope), null);
         }
       });
+
+  void _nutritionKey(String key) {
+    _owned();
+    if (_namespace(key) != 'nutrition-goals') {
+      throw ArgumentError('Only Nutrition Goals can be resolved here.');
+    }
+  }
+
+  /// Reads the retained draft/outbox/cache without retrying a server mutation.
+  Future<String?> retainedNutritionGoals(String key) async {
+    _nutritionKey(key);
+    final pending = await _outbox(key, 'nutrition-goals');
+    final value =
+        await _draft(key, 'nutrition-goals') ??
+        pending?['payload'] as String? ??
+        await cache.get(key);
+    _owned();
+    return value;
+  }
+
+  Future<NutritionGoalsReview> _nutritionSnapshot(
+    String key,
+    AccountDocument? server,
+  ) async => NutritionGoalsReview._(
+    accountId: accountId,
+    key: key,
+    local: await cache.get(key),
+    revision: await cache.get(_meta(key, 'nutrition-goals')),
+    pending: await cache.get(_pending(key, 'nutrition-goals')),
+    draft: await cache.get(_draftKey(key, 'nutrition-goals')),
+    server: server,
+  );
+
+  bool _unchanged(NutritionGoalsReview a, NutritionGoalsReview b) =>
+      a.accountId == b.accountId &&
+      a.key == b.key &&
+      a.local == b.local &&
+      a.revision == b.revision &&
+      a.pending == b.pending &&
+      a.draft == b.draft;
+
+  /// No outbox replay or backend write is performed while reviewing a conflict.
+  Future<NutritionGoalsReview> reviewNutritionGoals(String key) =>
+      _serial('nutrition-goals', () async {
+        _nutritionKey(key);
+        final before = await _draftSerial(
+          'nutrition-goals',
+          () => _nutritionSnapshot(key, null),
+        );
+        final server = await remote
+            .readAccountDocument(accountId, 'nutrition-goals')
+            .timeout(timeout);
+        _owned();
+        if (server != null) _verify('nutrition-goals', server);
+        final reviewed = await _draftSerial(
+          'nutrition-goals',
+          () => _nutritionSnapshot(key, server),
+        );
+        _owned();
+        if (!_unchanged(before, reviewed)) {
+          throw StateError(
+            'Goals changed during review. Refresh to review them again.',
+          );
+        }
+        return reviewed;
+      });
+
+  /// Explicit local-only adoption. Preserve every reviewed version before retiring
+  /// this namespace's exact outbox. Other queued account documents are untouched.
+  Future<String> useServerNutritionGoals(
+    String key,
+    NutritionGoalsReview reviewed, {
+    String? formDraft,
+  }) => _serial(
+    'nutrition-goals',
+    () => _draftSerial('nutrition-goals', () async {
+      _nutritionKey(key);
+      if (reviewed.accountId != accountId ||
+          reviewed.key != key ||
+          reviewed.server == null) {
+        throw StateError('Refresh Nutrition Goals before choosing a version.');
+      }
+      final before = await _nutritionSnapshot(key, null);
+      if (!_unchanged(before, reviewed)) {
+        throw StateError(
+          'Local goals changed. Review them before choosing again.',
+        );
+      }
+      final server = await remote
+          .readAccountDocument(accountId, 'nutrition-goals')
+          .timeout(timeout);
+      _owned();
+      if (server == null) throw const AccountSyncConflict('nutrition-goals');
+      _verify('nutrition-goals', server);
+      if (server.revision != reviewed.server!.revision ||
+          !_same(server.payload, reviewed.server!.payload) ||
+          server.revision < (int.tryParse(before.revision ?? '') ?? 0)) {
+        throw StateError(
+          'Server goals changed. Review them before choosing again.',
+        );
+      }
+      final backup = jsonEncode({
+        'account': accountId,
+        'namespace': 'nutrition-goals',
+        'local': before.local,
+        'revision': before.revision,
+        'pending': before.pending,
+        'draft': before.draft,
+        'formDraft': formDraft,
+        'server': server.toJson(),
+      });
+      await cache.set('$key.reconciliation.v1.${const Uuid().v4()}', backup);
+      _owned();
+      if (!_unchanged(before, await _nutritionSnapshot(key, null))) {
+        throw StateError('Local goals changed. Both versions have been kept.');
+      }
+      await _remember(key, 'nutrition-goals', server);
+      _owned();
+      // Per-namespace and draft queues are held throughout adoption.
+      if (before.pending != null) {
+        await cache.set(_pending(key, 'nutrition-goals'), null);
+        _owned();
+      }
+      if (before.draft != null) {
+        await cache.set(_draftKey(key, 'nutrition-goals'), null);
+        _owned();
+      }
+      syncError = null;
+      return server.payload;
+    }),
+  );
 
   @override
   Future<String?> get(String key) {

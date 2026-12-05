@@ -1,13 +1,8 @@
-/// Content for the Exercise Tutorials tab on the Workout page.
+/// Standalone tutorial catalogue retained with ExerciseTutorialList and its tests.
+/// It is not wired into the current Workout tabs or the active exercise catalogue.
 ///
-/// This file is deliberately standalone: nothing in the workout plans,
-/// schedule or sessions reads from it, and it reads from none of them. Editing
-/// it only changes what the Exercise Tutorials tab shows.
-///
-/// To edit: change the text or video URL inside an entry below.
-/// To add an exercise: copy one `ExerciseTutorial(...)` block and paste it in.
-/// To reorder or remove: move or delete the block. The tab shows this list, in
-/// this order.
+/// Editing these entries changes only consumers of this list; workout plans,
+/// schedules and sessions use their own models and data.
 class ExerciseTutorial {
   final String name;
 

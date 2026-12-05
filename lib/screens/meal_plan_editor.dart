@@ -144,6 +144,12 @@ class _MealPlanEditorState extends State<MealPlanEditor> {
     _load();
   }
 
+  @override
+  void dispose() {
+    if (_customMealEditor != null) widget.onInteractionChanged?.call(false);
+    super.dispose();
+  }
+
   Future<void> _load() async {
     try {
       await widget.controller.loadItems(widget.plan.id!);
@@ -205,6 +211,9 @@ class _MealPlanEditorState extends State<MealPlanEditor> {
   Future<void> _createCustomMeal(int planId, int day, String category) async {
     if (!mounted || _customMealEditor != null) return;
     final controller = widget.controller;
+    // The picker interaction ends before this inline form is saved or cancelled.
+    // Keep the parent refresh guard held for the form's full lifetime.
+    widget.onInteractionChanged?.call(true);
     setState(() {
       _customMealEditor = FoodEntryEditor(
         key: GlobalKey(),
@@ -216,6 +225,7 @@ class _MealPlanEditorState extends State<MealPlanEditor> {
         onFinished: (_) {
           if (!mounted || !identical(widget.controller, controller)) return;
           setState(() => _customMealEditor = null);
+          widget.onInteractionChanged?.call(false);
         },
       );
     });

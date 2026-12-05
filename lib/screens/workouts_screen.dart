@@ -173,7 +173,20 @@ class _WorkoutsScreenState extends State<WorkoutsScreen>
     super.initState();
     _bind();
     _bindCustom();
-    unawaited(_schedule.reload());
+    // Owned controllers already initialize in _bind. Refresh a shared controller
+    // after mounting, so an unavailable account cannot notify Home during build.
+    final schedule = widget.schedule;
+    if (schedule == null) return;
+    final accountKey = _storageKey;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          _storageKey != accountKey ||
+          !identical(widget.schedule, schedule) ||
+          schedule.accountId != widget.user.accountId) {
+        return;
+      }
+      unawaited(schedule.reload());
+    });
   }
 
   @override

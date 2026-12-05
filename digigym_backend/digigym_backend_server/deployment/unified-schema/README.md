@@ -1,5 +1,11 @@
 # Unified schema deployment — Serverpod 4.0.2
 
+> Historical schema-transition record. This describes the unified-schema step;
+> the delivery also retains both later account-persistence migrations. Start
+> with the current [database guide](../../../../docs/database_setup.md).
+> The specific guarded repair below applies only to exactly matching older
+> histories and is not a generic setup or recovery command.
+
 Canonical migration: `20261128120000000-unified-schema`.
 Guarded Duo repair: `20261128120000001-duo-to-unified`.
 

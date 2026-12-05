@@ -1,6 +1,7 @@
 import '../config/platform_features.dart';
 import '../services/recommendation_preferences.dart';
 
+import 'dart:async';
 import 'dart:math' as math;
 
 import '../services/backend_meal_recommendations.dart';
@@ -63,7 +64,7 @@ class NutritionWorkspace extends StatefulWidget {
 }
 
 class _NutritionWorkspaceState extends State<NutritionWorkspace>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin, WidgetsBindingObserver {
   late TabController _tabs;
   List<int>? _visibleSections;
   List<int> get _sections => _visibleSections ?? const [0, 1, 2];
@@ -73,6 +74,8 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
   int? _selectedPlanId;
   bool _plansEmbedded = false;
   bool _postureSyncScheduled = false;
+  bool? _planRefreshQueued;
+  bool? _planRefreshDeferred;
   int _planInteractions = 0;
   final _foldedDetails = <_MealsDetail, Route<void>>{};
   Route<void>? _foodHistory;
@@ -193,12 +196,95 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    data.addListener(_planRefreshChanged);
     data.configureMeals(widget.recommendations);
     _tabs = TabController(length: 3, vsync: this, initialIndex: data.section);
     _tabs.addListener(_storeSection);
+    if (data.section == 2) _queuePlanRefresh();
   }
 
-  void _storeSection() => data.section = _sections[_tabs.index];
+  void _storeSection() {
+    final previous = data.section;
+    data.section = _sections[_tabs.index];
+    if (data.section == 2 && previous != 2) _queuePlanRefresh();
+  }
+
+  void _planRefreshChanged() {
+    if (_planRefreshDeferred == true && !data.busy && !data.libraryLoading) {
+      _queuePlanRefresh();
+    }
+  }
+
+  void _planInteractionChanged(bool active) {
+    if (!mounted) return;
+    _planInteractions = math.max(0, _planInteractions + (active ? 1 : -1));
+    if (!active) {
+      _syncFoldedDetails();
+      _queuePlanRefresh();
+    }
+  }
+
+  bool _canApplyPlanRefresh() =>
+      mounted &&
+      _planInteractions == 0 &&
+      _diaryEditor == null &&
+      ModalRoute.of(context)?.isCurrent != false;
+
+  void _queuePlanRefresh() {
+    if (_planRefreshQueued == true) return;
+    _planRefreshQueued = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _planRefreshQueued = false;
+      if (!mounted ||
+          widget.user.isDemo ||
+          !DigiGymFeatures.currentWorkflows(context) ||
+          !data.current) {
+        return;
+      }
+      // Modal routes and editor interactions retain their reviewed local data.
+      if (data.busy || data.libraryLoading || !_canApplyPlanRefresh()) {
+        _planRefreshDeferred = true;
+        return;
+      }
+      if (!data.refreshingMealPlans) _planRefreshDeferred = false;
+      unawaited(
+        data
+            .refreshMealPlans(
+              canApply: () {
+                if (_canApplyPlanRefresh()) return true;
+                _planRefreshDeferred = true;
+                return false;
+              },
+            )
+            .then((_) {
+              if (mounted &&
+                  _planRefreshDeferred == true &&
+                  !data.busy &&
+                  !data.libraryLoading &&
+                  _canApplyPlanRefresh()) {
+                _queuePlanRefresh();
+              }
+            }),
+      );
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _queuePlanRefresh();
+  }
+
+  @override
+  void reassemble() {
+    super.reassemble();
+    WidgetsBinding.instance.removeObserver(this);
+    WidgetsBinding.instance.addObserver(this);
+    data.removeListener(_planRefreshChanged);
+    data.addListener(_planRefreshChanged);
+    if (data.section == 2) _queuePlanRefresh();
+  }
 
   void _syncVisibleTabs({int? selectedSection}) {
     final visible = [
@@ -251,6 +337,10 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
       _selectedMealId = null;
     }
     if (oldWidget.controller != data) {
+      oldWidget.controller.removeListener(_planRefreshChanged);
+      data.addListener(_planRefreshChanged);
+      _planRefreshDeferred = false;
+      if (data.section == 2) _queuePlanRefresh();
       _syncVisibleTabs(selectedSection: data.section);
       _closeFoodHistory();
       _emptyPlanChecks?.clear();
@@ -265,6 +355,7 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
     super.didChangeDependencies();
     _syncVisibleTabs();
     _syncFoldedDetails();
+    if (_planRefreshDeferred == true) _queuePlanRefresh();
   }
 
   bool _inlineDetail(_MealsDetail kind) {
@@ -610,13 +701,13 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
                 !identical(_foldedDetails[_MealsDetail.plan], route)) {
               return;
             }
-            _planInteractions += active ? 1 : -1;
-            if (!active) _syncFoldedDetails();
+            _planInteractionChanged(active);
           },
         ),
       ),
     );
     await _pushDetail(_MealsDetail.plan, route);
+    if (mounted) _queuePlanRefresh();
   }
 
   Future<void> _planAction(MealPlan plan, String action) async {
@@ -1932,6 +2023,7 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
                     user: widget.user,
                     recommendations: widget.recommendations,
                     recommendationOptions: () => _visibleRecommendations,
+                    onInteractionChanged: _planInteractionChanged,
                   ),
           ),
         );
@@ -2027,6 +2119,8 @@ class _NutritionWorkspaceState extends State<NutritionWorkspace>
   );
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    data.removeListener(_planRefreshChanged);
     _closeFoodHistory();
     _search.dispose();
     _tabs.dispose();

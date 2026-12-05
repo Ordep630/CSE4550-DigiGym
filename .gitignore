@@ -50,3 +50,6 @@ app.*.map.json
 # Local environment files
 .env
 .env.*
+
+# Private delivery-preservation snapshots (never include in source delivery)
+/.delivery-preservation/

@@ -28,6 +28,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fake_digigym_api.dart';
+import 'support/mock_secure_storage.dart';
 
 WorkoutScheduleController testSchedule(UserProfile user) {
   final api = FakeDigiGymApi()
@@ -892,6 +893,7 @@ void main() {
   testWidgets(
     'real shell lifecycle isolates account schedules across logout login and app restoration',
     (tester) async {
+      mockSecureStorage();
       addTearDown(() {
         DigiGymSession.currentUser = null;
       });

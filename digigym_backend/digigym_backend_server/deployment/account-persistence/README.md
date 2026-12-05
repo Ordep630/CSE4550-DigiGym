@@ -1,5 +1,15 @@
 # Local account persistence — implementation and activation
 
+> Historical implementation/activation-planning record from November 30. Status
+> statements, the original feature-scope limits and the verification table below
+> describe that checkpoint, not the current delivery candidate. For current
+> instructions use [developer setup](../../../../docs/developer_setup.md),
+> [database setup](../../../../docs/database_setup.md), and
+> [known limitations](../../../../docs/known_limitations.md). The current source
+> includes session/checklist persistence and explicit Nutrition Goals resolution.
+> The variables in historical commands are operator-provided placeholders, not
+> authorization to run them against an existing database.
+
 Prepared 2026-11-30 in `isaac/duo-main-integration-20261127`, based on protected
 checkpoint `9eb3cd9724f3b5a014ad1e718b24851da24914c3`.
 No commit, active-database migration, production test-data write, service restart,
@@ -137,7 +147,7 @@ migration and coordinated presentation-backend activation.
 Verified non-secret runtime coordinates:
 
 - Configuration directory:
-  `/Users/isaac/Desktop/DigiGym-Local-Services/main-integration-20261128-055301-PST`.
+  `$DIGIGYM_RUNTIME`.
 - API port 8180; database `digigym_development`, existing PostgreSQL port 55433
   and its configured Unix socket. PostgreSQL must not be restarted/reset.
 - This runtime's `migrations` link already points to this integration worktree.
@@ -168,11 +178,11 @@ Procedure after authorization:
    manager, with the same source/package/configuration identity:
 
    ```sh
-   cd /Users/isaac/Desktop/DigiGym-Local-Services/main-integration-20261128-055301-PST
-   /Users/isaac/Desktop/flutter/bin/cache/dart-sdk/bin/dart \
-     --packages=/Users/isaac/Desktop/CSE4550-DigiGym-main-integration/digigym_backend/.dart_tool/package_config.json \
-     /Users/isaac/Desktop/CSE4550-DigiGym-main-integration/digigym_backend/digigym_backend_server/bin/main.dart \
-     --mode=development --server-id=integrated-duo-main-20261128 \
+   cd "$DIGIGYM_RUNTIME"
+   dart \
+     --packages="$DIGIGYM_ROOT/digigym_backend/.dart_tool/package_config.json" \
+     $DIGIGYM_ROOT/digigym_backend/digigym_backend_server/bin/main.dart \
+     --mode=development --server-id="$DIGIGYM_SERVER_ID" \
      --role=maintenance --apply-migrations
    ```
 

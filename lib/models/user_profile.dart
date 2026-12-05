@@ -1,5 +1,5 @@
 class UserProfile {
-  /// Stable Serverpod auth UUID, used only to scope device-local preferences.
+  /// Stable Serverpod auth UUID used to scope account data and local caches.
   final String? accountId;
   String name;
   String email;

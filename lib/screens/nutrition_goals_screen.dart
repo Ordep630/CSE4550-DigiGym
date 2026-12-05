@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 import '../models/user_profile.dart';
@@ -20,7 +22,8 @@ class NutritionGoalsScreen extends StatefulWidget {
   State<NutritionGoalsScreen> createState() => _NutritionGoalsScreenState();
 }
 
-class _NutritionGoalsScreenState extends State<NutritionGoalsScreen> {
+class _NutritionGoalsScreenState extends State<NutritionGoalsScreen>
+    with WidgetsBindingObserver {
   final _form = GlobalKey<FormState>();
   final _calories = TextEditingController();
   final _protein = TextEditingController();
@@ -28,6 +31,7 @@ class _NutritionGoalsScreenState extends State<NutritionGoalsScreen> {
   final _fat = TextEditingController();
   bool _loaded = false;
   bool _saving = false;
+  bool _dirty = false;
   int _generation = 0;
 
   NutritionGoalPreferences? get _preference =>
@@ -38,6 +42,7 @@ class _NutritionGoalsScreenState extends State<NutritionGoalsScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _bind();
   }
 
@@ -57,25 +62,53 @@ class _NutritionGoalsScreenState extends State<NutritionGoalsScreen> {
     _generation++;
     _loaded = false;
     _saving = false;
+    _dirty = false;
     _populate(const NutritionGoalValues());
     final preference = _preference;
     preference?.addListener(_changed);
-    if (preference?.ready == true) {
+    if (preference?.hasValues == true || preference?.ready == true) {
       _populate(preference!.values);
       _loaded = true;
     }
-    preference?.initialize();
+    if (preference?.hasValues == true ||
+        preference?.ready == true ||
+        preference?.error != null) {
+      preference?.refresh();
+    } else {
+      preference?.initialize();
+    }
   }
 
   void _changed() {
     if (!mounted) return;
     setState(() {
       final preference = _preference;
-      if (!_loaded && preference?.ready == true) {
+      if (!_dirty && !_saving && preference?.hasValues == true) {
         _populate(preference!.values);
         _loaded = true;
       }
     });
+  }
+
+  void _refresh() {
+    if (mounted && !_dirty && !_saving) _preference?.refresh();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        (ModalRoute.of(context)?.isCurrent ?? true)) {
+      _refresh();
+    }
+  }
+
+  @override
+  void reassemble() {
+    super.reassemble();
+    WidgetsBinding.instance.removeObserver(this);
+    WidgetsBinding.instance.addObserver(this);
+    // Also load conflict controls into an already-open form after hot reload.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _refresh());
   }
 
   @override
@@ -90,6 +123,7 @@ class _NutritionGoalsScreenState extends State<NutritionGoalsScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     widget.preference?.removeListener(_changed);
     for (final controller in [_calories, _protein, _carbs, _fat]) {
       controller.dispose();
@@ -116,7 +150,11 @@ class _NutritionGoalsScreenState extends State<NutritionGoalsScreen> {
 
   Future<void> _save({bool restore = false}) async {
     final preference = _preference;
-    if (_saving || preference == null || !preference.ready || preference.busy) {
+    if (_saving ||
+        preference == null ||
+        !preference.ready ||
+        preference.busy ||
+        preference.refreshing) {
       return;
     }
     FocusScope.of(context).unfocus();
@@ -149,6 +187,7 @@ class _NutritionGoalsScreenState extends State<NutritionGoalsScreen> {
       _saving = false;
       if (saved) {
         if (restore) _form.currentState!.reset();
+        _dirty = false;
         _populate(preference.values);
       }
     });
@@ -163,6 +202,77 @@ class _NutritionGoalsScreenState extends State<NutritionGoalsScreen> {
     }
   }
 
+  Future<void> _useServerGoals() async {
+    final preference = _preference;
+    if (_saving ||
+        preference == null ||
+        preference.busy ||
+        preference.refreshing ||
+        preference.serverValues == null) {
+      return;
+    }
+    final generation = _generation;
+    if (_dirty) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Use Server Goals?'),
+          content: const Text(
+            'Your unsaved values will be kept on this device for review. Replace the form with the saved server goals?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Use Server Goals'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true) return;
+    }
+    if (!mounted ||
+        generation != _generation ||
+        !identical(preference, _preference)) {
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    final draft = _dirty
+        ? jsonEncode({
+            'calories': _calories.text,
+            'proteinGrams': _protein.text,
+            'carbohydrateGrams': _carbs.text,
+            'fatGrams': _fat.text,
+          })
+        : null;
+    setState(() => _saving = true);
+    final adopted = await preference.useServerGoals(formDraft: draft);
+    if (!mounted ||
+        generation != _generation ||
+        !identical(preference, _preference)) {
+      return;
+    }
+    setState(() {
+      _saving = false;
+      if (adopted) {
+        _dirty = false;
+        _loaded = true;
+        _populate(preference.values);
+      }
+    });
+  }
+
+  String _serverSummary(NutritionGoalValues goals) {
+    String grams(double? value) => value == null
+        ? 'Not set'
+        : '${value == value.roundToDouble() ? value.toInt() : value} g';
+    return 'Server goals: ${goals.calories == null ? 'Suggested calories' : '${goals.calories} Cal'} · '
+        'Protein ${grams(goals.proteinGrams)} · Carbs ${grams(goals.carbohydrateGrams)} · Fat ${grams(goals.fatGrams)}';
+  }
+
   Widget _field(
     String id,
     String label,
@@ -175,6 +285,7 @@ class _NutritionGoalsScreenState extends State<NutritionGoalsScreen> {
       key: ValueKey('nutrition-goal-$id'),
       controller: controller,
       enabled: enabled,
+      onChanged: (_) => _dirty = true,
       keyboardType: TextInputType.numberWithOptions(decimal: !calories),
       textInputAction: id == 'fat'
           ? TextInputAction.done
@@ -195,7 +306,11 @@ class _NutritionGoalsScreenState extends State<NutritionGoalsScreen> {
   Widget build(BuildContext context) {
     final preference = _preference;
     final enabled =
-        _loaded && preference?.ready == true && !preference!.busy && !_saving;
+        _loaded &&
+        preference?.ready == true &&
+        !preference!.busy &&
+        !preference.refreshing &&
+        !_saving;
     final form = Form(
       key: _form,
       child: Column(
@@ -238,10 +353,30 @@ class _NutritionGoalsScreenState extends State<NutritionGoalsScreen> {
               preference!.error!,
               style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
+            if (preference.hasConflict && preference.serverValues != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                _serverSummary(preference.serverValues!),
+                style: TextStyle(
+                  color: Theme.of(context).textTheme.bodySmall?.color,
+                ),
+              ),
+              OutlinedButton(
+                key: const ValueKey('use-server-nutrition-goals'),
+                onPressed:
+                    !preference.busy && !preference.refreshing && !_saving
+                    ? _useServerGoals
+                    : null,
+                child: const Text('Use Server Goals'),
+              ),
+            ],
             if (!preference.ready)
               TextButton(
-                onPressed: preference.retryLoading,
-                child: const Text('Retry'),
+                onPressed:
+                    !preference.busy && !preference.refreshing && !_saving
+                    ? preference.retryLoading
+                    : null,
+                child: Text(preference.hasConflict ? 'Refresh Goals' : 'Retry'),
               ),
           ],
           const SizedBox(height: 25),

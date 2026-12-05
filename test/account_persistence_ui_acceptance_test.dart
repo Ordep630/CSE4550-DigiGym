@@ -467,6 +467,12 @@ void main() {
               ),
             ),
           );
+          // Screen entry refreshes the server revision before enabling edits.
+          // pumpAndSettle alone does not complete real HTTP in the test clock.
+          await network(
+            t,
+            () => goals.ready && !goals.refreshing && !goals.busy,
+          );
           await t.enterText(key('nutrition-goal-calories'), '2300');
           await tap(t, key('save-nutrition-goals'));
           await network(t, () => goals.values.calories == 2300 && !goals.busy);

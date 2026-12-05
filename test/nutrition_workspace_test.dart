@@ -60,7 +60,7 @@ void main() {
         find.byKey(const ValueKey('daily-calorie-progress')),
         findsOneWidget,
       );
-      await tester.tap(find.text('Discover'));
+      await tester.tap(find.text('Recommended'));
       await tester.pumpAndSettle();
       expect(find.byType(MealRecommendationCard), findsWidgets);
       await tester.drag(find.byType(TabBarView), const Offset(-380, 0));
